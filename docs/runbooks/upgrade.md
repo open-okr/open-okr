@@ -143,6 +143,87 @@ seals identity-provider tokens stored before they were encrypted needs the
 root key, and refuses to finish without it rather than report them sealed.
 [Security](../admin/security.md#what-is-encrypted-at-rest) says more.
 
+## 0.9 to 0.10
+
+Three migrations, **0172 to 0174**, all additive, and one data change,
+**0037**, which Compose and Helm run for you. Nothing needs setting on an
+instance that is already set up. Two things change what people see: a guest
+now sees only the KPIs shared with them, and the interface comes in ten
+languages. Read [KPIs and guests](#kpis-and-guests) before you upgrade if
+your workspaces have guests.
+
+### Migrations
+
+None of the three drops, renames or rewrites anything, so a rolling upgrade is
+safe: pods still on 0.9 keep working against the new schema.
+
+| Migration | What it does | What you do |
+|---|---|---|
+| 0172 | Widens the check on `access_bindings.tag` to admit `owner` and `share`, the two tags access to one KPI is written with. Every existing row still satisfies it | Nothing |
+| 0173 | Widens the check on `workspace_members.language` from two codes to the ten shipped languages. Every existing value still satisfies it. A 0.9 pod reads a member saved in a new language without an error, and sends that member's mail in English | Nothing |
+| 0174 | Creates `import_connections`, a workspace's connection to OKRI.io for importing in the browser, with row-level security and its tenant policy in the same migration. The access token is envelope-encrypted, so `pnpm keys:rotate` re-wraps it | Nothing |
+
+### Data changes
+
+| Data change | What it does | What you do |
+|---|---|---|
+| 0037 | Gives every existing KPI an access context of its own: a view binding for every human member, and a full binding for its owner. Then it points the KPI's search entries and feed rows at that context. Batched by workspace, and a second run changes nothing | Nothing on Compose or Helm, which run it [as every data change runs](#backfills-never-hold-up-a-boot). From a checkout, `pnpm db:change`. `./openokr status` names it until it has finished |
+
+Until 0037 reaches a KPI, every human member sees that KPI as in 0.9, and a
+guest does not see it at all. A Member who owns such a KPI cannot change its
+owner until then. The fallback stays for all of 0.10.x, because a 0.9 pod can
+still create a KPI while the data change runs.
+
+### KPIs and guests
+
+| Who | 0.9 | 0.10 |
+|---|---|---|
+| Owner, Admin, Member, Viewer and custom roles | Every KPI | Every KPI, as before |
+| A guest | Every KPI in the workspace could be read through the KPI list, even where a screen did not show it | Only the KPIs shared with them, on every screen, in search, in exports, in the copilot and through the agent endpoint |
+| A KPI's owner | Their role's level | Full on that KPI, so they may share it and hand it to another owner |
+
+**What you do:** on each KPI a guest should see, open the KPI and share it with
+them at View or Edit. The KPI's owner may share it, and so may an Owner, an
+Admin or a custom role with Manage on KPIs. The person is not notified, so
+tell them. A guest who can see no KPI in a space
+reads "No KPIs here that you can see." on the space home.
+
+A share covers only that KPI. Its parent, its children and the KPIs its formula
+reads keep their own access.
+
+### Importing from OKRI.io
+
+| Change | What you do |
+|---|---|
+| Admin, Import has a card that connects a workspace to OKRI.io and imports in the browser: connect, choose what to bring across, preview, import, then invite the people who came across. Nothing is sent to anybody until an administrator chooses people and presses Send | Nothing to start using it |
+| Four instance settings. `OPENOKR_FLOWYTEAM_URL`: empty means `https://okri.io`, and `off` hides the connect step. `OPENOKR_FLOWYTEAM_NAME`: the name shown on screen and in reports, OKRI.io by default. `OPENOKR_FLOWYTEAM_CLIENT_ID` and `OPENOKR_FLOWYTEAM_CLIENT_SECRET`: a registered OAuth client, and empty means this instance identifies itself with its own client metadata document | Nothing is contacted until an administrator presses Connect. On an instance that must not reach out, set `OPENOKR_FLOWYTEAM_URL=off`, as the [air-gap guide](air-gap.md) says. The card then shows the command line instead |
+| Preview and import run as background jobs | They are refused while `OPENOKR_SCHEDULER=off` is set on every process |
+| When the preview names KPIs that will become visible to more people than in the source, the import waits until an administrator accepts that. The command line does the same: `pnpm import:flowyteam --write` refuses such a company unless `--accept-broader-visibility` is given. The dry run never needs it | A script that imports with `--write` adds the flag, once somebody has read the dry run |
+| `--only kpi-shares` imports per-person KPI access as shares, and the card's Choose step can untick kinds of data, as `--only` does | Nothing |
+| A source cycle now lands on the workspace's existing cycle for the same period, instead of being skipped. Key result check-ins with no objective check-in are read, and a task with no project goes to its team's space | Nothing. "Import new data" on the card adds what is new and changes nothing already imported |
+
+If the preview says the source needs an update, OKRI.io has not yet deployed
+the export that matches this release. There is nothing to change on your side.
+
+### Languages
+
+| Change | What you do |
+|---|---|
+| Ten interface languages: English, Malay, Simplified Chinese, Spanish, Arabic, German, Portuguese (Brazil), French, Italian and Indonesian. Arabic lays out right to left. Chinese and Arabic render with fonts bundled in the image, so nothing is fetched | Nothing |
+| A member chooses a language in the top bar or in Your account, or follows the workspace's. A visitor can choose one on the sign-in page, and it becomes theirs when they sign in | Nothing |
+| `OPENOKR_DEFAULT_LANGUAGE`, the language new workspaces start in, takes any of `en`, `ms`, `zh-Hans`, `es`, `ar`, `de`, `pt`, `fr`, `it` and `id` | Nothing, unless new workspaces should start in another language |
+| The copilot and the writing assists answer in the member's language. Exports translate their headers and keep values machine-readable. The minutes PDF is in the requester's language. Account mail uses the language of the page it was requested from | Nothing |
+| The run log on Admin, Agents reads in the member's language for runs written from 0.10.0 on. Older runs keep their English lines | Nothing |
+| The translations have had no review by a native speaker yet | Report a wrong phrase as an issue |
+
+### Smaller changes
+
+| Change | What you do |
+|---|---|
+| `./openokr erase` works inside the image. The migrator layer now carries the two packages the settings registry needs | Nothing |
+| hono moves to 4.13.23 and @hono/node-server to 2.1.11, past seven published advisories. Both come in with the agent protocol library | Nothing |
+| Better Auth moves from 1.7.25 to 1.7.27, and the OKR diagram to React Flow 13 | Nothing |
+
 ## 0.9.0 to 0.9.1
 
 Data change `0036_session_role_permissions` fills the Sessions permission on
