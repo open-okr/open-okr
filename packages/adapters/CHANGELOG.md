@@ -2,8 +2,15 @@
 
 ## 0.10.0
 
+### Minor Changes
+
+- [#234](https://github.com/open-okr/open-okr/pull/234) [`d48cd0a`](https://github.com/open-okr/open-okr/commit/d48cd0a8c3739cf58ebfc1e34084e65a748610c7) Thanks [@agungksidik](https://github.com/agungksidik)! - A workspace admin can connect OKRI.io over OAuth with PKCE, approved by an OKRI.io company admin, and disconnect it again. The access token is envelope-encrypted, re-wrapped by `pnpm keys:rotate`, never logged and never returned, and a disconnect revokes it at OKRI.io. Migration 0174 adds `import_connections` with row-level security. Three new instance settings: `OPENOKR_FLOWYTEAM_URL` (empty means https://okri.io, and `off` hides the connect step), `OPENOKR_FLOWYTEAM_CLIENT_ID` and `OPENOKR_FLOWYTEAM_CLIENT_SECRET`.
+
+- [#234](https://github.com/open-okr/open-okr/pull/234) [`397c1f2`](https://github.com/open-okr/open-okr/commit/397c1f26c66efc7907c9ec6b2290eaf2fbc3276f) Thanks [@agungksidik](https://github.com/agungksidik)! - A connected workspace can preview and run the OKRI.io import from the server: `imports.flowyteamPreview` and `imports.flowyteamRun` record the run and queue a background job, which reads OKRI.io's read-only export over HTTPS (`POST /api/export/v1/query`, `GET /api/export/v1/files/{id}`), runs the same engine as `pnpm import:flowyteam`, and publishes progress per domain. A real run past ten minutes continues in a follow-up job from its next domain. The run is refused before any write when the latest preview named KPIs that will become more visible and the admin did not accept that, when OKRI.io runs another version of the query catalogue, when OKRI.io no longer accepts the token (the connection then reads as revoked), and when `OPENOKR_SCHEDULER=off` means nothing would run the job. `imports.listRuns` gains `via` (`export` for these runs). Every catalogue statement that is read in pages now has a deterministic order, so the catalogue version changes and OKRI.io must deploy the export build that carries it.
+
 ### Patch Changes
 
+- [#236](https://github.com/open-okr/open-okr/pull/236) [`548966e`](https://github.com/open-okr/open-okr/commit/548966ef9c796fe220f06aaf30c9acb6fe680481) Thanks [@akmalakhpah](https://github.com/akmalakhpah)! - Security: the web framework the agent protocol library brings in moves to hono 4.13.23 and @hono/node-server 2.1.11, past seven published advisories. An address made mostly of slashes no longer slows the OKRI.io connect step, the agent setup line or the import drivers, because trailing slashes are now trimmed in linear time everywhere.
 - Updated dependencies []:
   - @openokr/config@0.10.0
 

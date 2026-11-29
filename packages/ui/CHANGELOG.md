@@ -19,7 +19,9 @@
 - [#223](https://github.com/open-okr/open-okr/pull/223) [`43e2bfe`](https://github.com/open-okr/open-okr/commit/43e2bfe2d579f4f8ef64983a672cf9ca3d0462e4) Thanks [@agungksidik](https://github.com/agungksidik)! - Count messages pick their plural form with the language's own rules.
 
 - [#223](https://github.com/open-okr/open-okr/pull/223) [`afcc3ac`](https://github.com/open-okr/open-okr/commit/afcc3acf134bbe3a782c9fbd3369c74e41090c02) Thanks [@agungksidik](https://github.com/agungksidik)! - Dates, times and numbers follow the reader's language everywhere.
-- Updated dependencies [`53cea96`, [`43e2bfe`](https://github.com/open-okr/open-okr/commit/43e2bfe2d579f4f8ef64983a672cf9ca3d0462e4), [`afcc3ac`](https://github.com/open-okr/open-okr/commit/afcc3acf134bbe3a782c9fbd3369c74e41090c02)]:
+
+- [#235](https://github.com/open-okr/open-okr/pull/235) [`647dd08`](https://github.com/open-okr/open-okr/commit/647dd0809160d2a741ce33869f14ee748c476853) Thanks [@agungksidik](https://github.com/agungksidik)! - Admin > Import and the import report name the source OKRI.io, and connecting defaults to https://okri.io. An instance setting, `imports.flowyteam.displayName` (environment `OPENOKR_FLOWYTEAM_NAME`, default OKRI.io), changes the name shown on screen and in reports. Action names, routes, environment variables and stored values are unchanged. The spreadsheet import card now comes first on Admin > Import.
+- Updated dependencies [`53cea96`, [`43e2bfe`](https://github.com/open-okr/open-okr/commit/43e2bfe2d579f4f8ef64983a672cf9ca3d0462e4), [`afcc3ac`](https://github.com/open-okr/open-okr/commit/afcc3acf134bbe3a782c9fbd3369c74e41090c02), `548966e`]:
   - @openokr/method@0.10.0
   - @openokr/formats@0.10.0
 
