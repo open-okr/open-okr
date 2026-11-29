@@ -1,31 +1,11 @@
 /**
- * Trimming a base URL, in the one place everything that needs it can reach.
+ * Trimming a base URL, where every caller in this package already imports it
+ * from.
  *
- * **A module with no imports, on purpose.** Every caller here is a leaf of a
- * different subtree: OAuth discovery, the consent check, the device login and
- * the outbox's email handlers. Importing nothing means none of them can pull a
- * cycle in through this file, which is the same reason `ai/assist-keys.ts`
- * imports nothing.
+ * The loop lives in `@openokr/formats`, because a screen in the browser needs
+ * it too and this package does not reach the browser. Re-exported rather than
+ * moved so OAuth discovery, the consent check, the device login and the
+ * outbox's handlers keep their imports. `@openokr/formats` imports nothing, so
+ * this cannot pull a cycle in, which is why this file imported nothing before.
  */
-
-/**
- * A base URL with its trailing slashes removed, without a regular expression.
- *
- * **The regular expression is the reason this function exists.** It was written
- * four separate times as an anchored `/\/+$/` replace, and CodeQL classifies
- * that as a polynomial denial of service: a `+` anchored to the end is retried
- * from every position, so the work is quadratic in the number of slashes and a
- * URL made of them alone stalls the request that carries it. Two copies were
- * already rewritten as this loop, in `api/device.ts` and `outbox/handlers.ts`,
- * and the pattern came back in the OAuth code because there was nowhere to
- * import it from. Now there is.
- *
- * The loop is linear, and 47 is the character code for `/`.
- */
-export function withoutTrailingSlashes(value: string): string {
-  let end = value.length;
-  while (end > 0 && value.charCodeAt(end - 1) === 47) {
-    end -= 1;
-  }
-  return value.slice(0, end);
-}
+export { withoutTrailingSlashes } from "@openokr/formats";
