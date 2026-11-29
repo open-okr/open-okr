@@ -115,6 +115,18 @@ describe("the token exchange", () => {
     expect(form.has("client_secret")).toBe(false);
   });
 
+  it("reaches the same path when the base URL ends in slashes", async () => {
+    const answer = await gateway().exchangeCode({
+      baseUrl: `${baseUrl}///`,
+      clientId: "client",
+      code: "good-code",
+      codeVerifier: "verifier",
+      redirectUri: "https://okr.example.test/cb",
+    });
+    expect(answer.ok).toBe(true);
+    expect(seen[0]?.path).toBe("/oauth/token");
+  });
+
   it("reports a refused code by FlowyTeam's error code, never its description", async () => {
     const answer = await gateway().exchangeCode({
       baseUrl,

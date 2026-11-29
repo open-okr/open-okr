@@ -39,3 +39,28 @@ export function isWebUrl(
     url.protocol === "http:" && (!options.secure || isLoopback(url.hostname))
   );
 }
+
+/**
+ * A base URL with its trailing slashes removed, without a regular expression.
+ *
+ * **The regular expression is the reason this function exists.** An anchored
+ * `\/+$` replace is a polynomial denial of service to CodeQL: the `+` is
+ * retried from every slash, so the work grows with the square of the length
+ * and a URL made mostly of slashes stalls whatever carries it. The pattern
+ * came back twice because there was nowhere the code that needed it could
+ * import this from: first in the OAuth code, then in the FlowyTeam connect
+ * code and two screens. It lives here because this package is the one the
+ * browser and the server both reach, and `packages/core` re-exports it.
+ * `packages/adapters` may not import this package, so its drivers keep the
+ * same loop in `src/urls.ts`. A test in this package fails when the replace
+ * appears in any source file again.
+ *
+ * The loop is linear, and 47 is the character code for `/`.
+ */
+export function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}

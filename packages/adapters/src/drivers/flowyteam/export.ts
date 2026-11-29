@@ -28,6 +28,7 @@ import type {
   FlowyteamExportColumn,
   FlowyteamFailure,
 } from "../../ports/flowyteam.ts";
+import { withoutTrailingSlashes } from "../../urls.ts";
 
 export interface HttpFlowyteamSourceOptions {
   readonly baseUrl: string;
@@ -135,7 +136,7 @@ export function coerceExportValue(
 }
 
 function endpoint(baseUrl: string, path: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}${path}`;
+  return `${withoutTrailingSlashes(baseUrl)}${path}`;
 }
 
 function parseObject(body: string): Record<string, unknown> | null {
