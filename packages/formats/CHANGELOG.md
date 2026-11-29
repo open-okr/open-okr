@@ -8,6 +8,8 @@
 
 - [#223](https://github.com/open-okr/open-okr/pull/223) [`afcc3ac`](https://github.com/open-okr/open-okr/commit/afcc3acf134bbe3a782c9fbd3369c74e41090c02) Thanks [@agungksidik](https://github.com/agungksidik)! - Dates, times and numbers follow the reader's language everywhere.
 
+- [#236](https://github.com/open-okr/open-okr/pull/236) [`548966e`](https://github.com/open-okr/open-okr/commit/548966ef9c796fe220f06aaf30c9acb6fe680481) Thanks [@akmalakhpah](https://github.com/akmalakhpah)! - Security: the web framework the agent protocol library brings in moves to hono 4.13.23 and @hono/node-server 2.1.11, past seven published advisories. An address made mostly of slashes no longer slows the OKRI.io connect step, the agent setup line or the import drivers, because trailing slashes are now trimmed in linear time everywhere.
+
 ## 0.9.1
 
 No changes in this release.
