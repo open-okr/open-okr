@@ -16,6 +16,7 @@ import {
   parseFlowyteamImportJob,
   runFlowyteamImportJob,
   type Source,
+  withoutTrailingSlashes,
 } from "@openokr/core";
 import { getPool } from "./pool";
 import { getRealtime } from "./realtime";
@@ -42,7 +43,7 @@ export const revokeFlowyteam: FlowyteamGateway["revoke"] = async (input) =>
 
 /** The instance's own address, which FlowyTeam sends the administrator back to. */
 export function instanceOrigin(): string {
-  return loadEnv().BETTER_AUTH_URL.replace(/\/+$/, "");
+  return withoutTrailingSlashes(loadEnv().BETTER_AUTH_URL);
 }
 
 /**

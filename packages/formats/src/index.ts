@@ -75,7 +75,7 @@ export {
   listTimezones,
   matchListedTimezone,
 } from "./timezone.ts";
-export { isWebUrl } from "./url.ts";
+export { isWebUrl, withoutTrailingSlashes } from "./url.ts";
 export {
   isWallClock,
   normaliseWallClock,

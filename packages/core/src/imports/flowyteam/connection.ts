@@ -26,6 +26,7 @@ import {
   encryptSecret,
   type KeyRing,
 } from "../../secrets/key-ring.ts";
+import { withoutTrailingSlashes } from "../../urls.ts";
 
 export const FLOWYTEAM_SOURCE = "flowyteam" as const;
 /** Read-only, never granted together with another scope (§6 F1). */
@@ -187,7 +188,7 @@ export async function resolveFlowyteamSettings(
     configured.toLowerCase() === FLOWYTEAM_OFF
       ? null
       : configured !== ""
-        ? configured.replace(/\/+$/, "")
+        ? withoutTrailingSlashes(configured)
         : FLOWYTEAM_CLOUD_URL;
   return {
     baseUrl,
@@ -198,7 +199,7 @@ export async function resolveFlowyteamSettings(
 
 /** The address FlowyTeam sends the admin back to. */
 export function flowyteamRedirectUri(origin: string): string {
-  return `${origin.replace(/\/+$/, "")}${FLOWYTEAM_CALLBACK_PATH}`;
+  return `${withoutTrailingSlashes(origin)}${FLOWYTEAM_CALLBACK_PATH}`;
 }
 
 /** The client id this instance presents: registered, or its metadata document. */
@@ -208,7 +209,7 @@ export function flowyteamClientId(
 ): string {
   return settings.registeredClientId !== ""
     ? settings.registeredClientId
-    : `${origin.replace(/\/+$/, "")}${FLOWYTEAM_CLIENT_METADATA_PATH}`;
+    : `${withoutTrailingSlashes(origin)}${FLOWYTEAM_CLIENT_METADATA_PATH}`;
 }
 
 /**
@@ -245,7 +246,7 @@ export async function flowyteamClientCredentials(
  * `client_id` to equal the address it fetched the document from.
  */
 export function flowyteamClientMetadata(origin: string) {
-  const base = origin.replace(/\/+$/, "");
+  const base = withoutTrailingSlashes(origin);
   return {
     client_id: `${base}${FLOWYTEAM_CLIENT_METADATA_PATH}`,
     client_name: "OKRGoal",
@@ -416,7 +417,9 @@ export function flowyteamAuthorizeUrl(input: {
   readonly state: string;
   readonly challenge: string;
 }): string {
-  const url = new URL(`${input.baseUrl.replace(/\/+$/, "")}/oauth/authorize`);
+  const url = new URL(
+    `${withoutTrailingSlashes(input.baseUrl)}/oauth/authorize`,
+  );
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", input.clientId);
   url.searchParams.set("redirect_uri", input.redirectUri);

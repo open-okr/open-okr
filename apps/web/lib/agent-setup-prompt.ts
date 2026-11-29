@@ -12,6 +12,8 @@
  * line, which exists only in the answer that minted it.
  */
 
+import { withoutTrailingSlashes } from "@openokr/formats";
+
 /** The agents the prompt has a step for, in the order the pill shows them. */
 export const AGENT_PROMPT_AGENTS = [
   { id: "claude-code", name: "Claude Code" },
@@ -29,7 +31,7 @@ const SERVER_NAME = "openokr";
 const AGENT_SETUP_PATH = "/agent-setup/prompt.md";
 
 export function agentSetupUrl(origin: string): string {
-  return `${origin.replace(/\/+$/, "")}${AGENT_SETUP_PATH}`;
+  return `${withoutTrailingSlashes(origin)}${AGENT_SETUP_PATH}`;
 }
 
 export function agentSetupLine({
@@ -62,7 +64,7 @@ export function agentSetupMarkdown({
   readonly origin: string;
   readonly endpoint: string;
 }): string {
-  const base = origin.replace(/\/+$/, "");
+  const base = withoutTrailingSlashes(origin);
   const bearer = "Bearer <token>";
   const title = `${instanceName} Agent Setup Complete`;
   const width = Math.max(title.length + 6, 48);

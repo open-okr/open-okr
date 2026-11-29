@@ -18,6 +18,7 @@ import type {
   FlowyteamFailure,
   FlowyteamGateway,
 } from "../../ports/flowyteam.ts";
+import { withoutTrailingSlashes } from "../../urls.ts";
 
 export interface HttpFlowyteamGatewayOptions {
   /**
@@ -34,7 +35,7 @@ export interface HttpFlowyteamGatewayOptions {
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 function endpoint(baseUrl: string, path: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}${path}`;
+  return `${withoutTrailingSlashes(baseUrl)}${path}`;
 }
 
 function failureFor(status: number): FlowyteamFailure {

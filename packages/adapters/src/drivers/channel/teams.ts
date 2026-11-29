@@ -39,6 +39,7 @@ import type {
   InboundRequest,
   InboundSubmission,
 } from "../../ports/channel.ts";
+import { withoutTrailingSlashes } from "../../urls.ts";
 
 /** Where a bot's outbound token comes from. */
 const TOKEN_ENDPOINT =
@@ -129,15 +130,6 @@ export class TeamsPermanentError extends Error {
     super(`Teams refused this permanently: ${detail}`);
     this.detail = detail;
   }
-}
-
-/** Trims trailing slashes without a regular expression. 47 is `/`. */
-function withoutTrailingSlashes(value: string): string {
-  let end = value.length;
-  while (end > 0 && value.charCodeAt(end - 1) === 47) {
-    end -= 1;
-  }
-  return value.slice(0, end);
 }
 
 /** base64url, which is what a JWT's parts are encoded in. */
