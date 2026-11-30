@@ -69,23 +69,54 @@ Decisions already taken by Agung on 30 November 2026, as the benchmark plan reco
 | Native review of the Indonesian catalogue, the human screen-reader run | Human work, not code. Listed so it is not forgotten |
 | Anything that writes back to okri.io | The FlowyTeam connect design is one-way by decision |
 
-## 7. Decisions
+## 7. Decisions for Akmal
 
-| # | Question | Recommended | Cost of the recommendation |
-|---|---|---|---|
-| O-Q1 | Which branch does okri.io deploy from, and who deploys PR #1419 there? | Ask Akmal. O3 cannot start before it | None, but O1 ships unusable for okri.io if this waits |
-| K-Q1 | PLAN §5.1 allows a direct 0.9.x to 0.11.0 upgrade. During that rollout, 0.9.x pods still create KPIs with no context. The sweep runs before the 0.11.0 pods start, so those KPIs are missed, and 0.11.0 no longer has the fallback. What happens to them? | **Run 0038 a second time as a post-upgrade data change too**, and have `kpis.get` create a missing context lazily through `ensureKpiContextInTx` instead of answering not-found. Keep the straggler read rule out | One extra data change entry and a few lines. The alternative, telling admins to stop at 0.10.x, contradicts PLAN §5.1 |
-| K-Q2 | May `kpi_shares` be dropped? Migration 0026 created it, and the design says nothing ever wrote it | **Yes.** Confirm on one real instance first that the table is empty (`select count(*) from kpi_shares`) | Dropping is irreversible. If a row is found, stop and ask |
-| F-Q1 | May F3 spend money on a live run per locale, and on which provider key? | Yes, one run per locale on the production model, capped at about 1 US dollar in total | About 1 US dollar |
-| F-Q2 | R17: should a webhook owner without KPI access get a `null` summary? | **Keep `null`**, and add a field saying the summary was withheld for access | S |
-| B-Q2 | Which model and provider key does the benchmark use? | The model OKRGoal production uses; Akmal holds the key | About 1 US dollar a run |
-| B-Q3 | Does a prompt change in B4 need Akmal's approval? | **Yes.** It changes what every workspace receives | Each change waits for a review |
+Each question has the context needed to answer it on the spot. Write the answer in the last column: "as recommended", the letter of another option, or a sentence. Work that waits on a question is named in "Blocks".
+
+### 7.1 Scope and timing
+
+| # | Context | Question | Options | Recommended | Blocks | Akmal's answer |
+|---|---|---|---|---|---|---|
+| A-Q1 | 0.11.0 has no target date. K9 to K11 are about a week, F1 to F4 about a week, O3 depends on okri.io | When should 0.11.0 ship? | a) A fixed date. b) When sections 2 and 3 are done. c) Together with the okri.io migration | **b)**, so the release does not wait on another team's deploy | Release planning | |
+| A-Q2 | Sections 1 to 4 are the proposed scope. Section 6 lists what is left out | Is the scope right? Is anything missing that a customer or OKRGoal needs? | a) Approve as is. b) Add items. c) Remove items | **a)** | Everything | |
+| A-Q3 | C7 of the usability audit wants phase 7 gaps per team. METHOD.md phase 7 does not break down by space, so this is a METHOD.md change | Keep C7 out of 0.11.0? | a) Keep out. b) Bring in, with a METHOD.md change first | **a)** | Nothing | |
+
+### 7.2 okri.io import
+
+| # | Context | Question | Options | Recommended | Blocks | Akmal's answer |
+|---|---|---|---|---|---|---|
+| O-Q1 | 0.10.0 can import from okri.io, but okri.io must serve the export endpoint. That code is in FlowyTeam PR #1419, merged into `dev` only. No deploy pipeline for okri.io is in any repository | Which branch does okri.io deploy from, who deploys #1419 there, and when? | Free answer | Deploy #1419 to okri.io before 0.11.0 work on O3 starts | O2, O3 | |
+| O-Q2 | O3 imports a real okri.io company and may find bugs. 0.10.0 is already released | Where do import fixes go? | a) 0.10.x patch releases. b) Wait for 0.11.0 | **a)** when a fix blocks a customer migration, otherwise **b)** | O3 | |
+
+### 7.3 KPI access, second release
+
+| # | Context | Question | Options | Recommended | Blocks | Akmal's answer |
+|---|---|---|---|---|---|---|
+| K-Q1 | PLAN §5.1 lets an instance jump from 0.9.x straight to 0.11.0. During that rollout, 0.9.x pods keep creating KPIs with no access context. The sweep (0038) runs before 0.11.0 pods start, so it misses those KPIs. 0.11.0 has no fallback for them, so they would answer "not found" until something fixes them | How are KPIs created mid-upgrade by 0.9.x pods handled? | a) Run 0038 again after the upgrade and create a missing context when the KPI is read. b) Require 0.9.x instances to stop at 0.10.x first. c) Keep the 0.10.0 fallback one more release | **a)**. b) breaks PLAN §5.1; c) delays the cleanup to 0.12.0 | K9, K10 | |
+| K-Q2 | `kpi_shares` was created in migration 0026 and, per the design, nothing ever wrote to it. 0.10.0 moved shares to `access_bindings`. Dropping a table cannot be undone | May 0.11.0 drop `kpi_shares`? | a) Drop, after confirming it is empty on OKRGoal production (`select count(*) from kpi_shares`). b) Keep it one more release | **a)**. If a row is found, stop and ask again | K11 | |
+| K-Q3 | K9 to K11 are a migration and an access change, so CLAUDE.md requires an approved design first. The plan is already written in §4 of the KPI access design | Who approves the design update, and is "design approved" from Agung enough? | a) Agung. b) Akmal. c) Both | **a)**, as for the 0.10.0 half | K9 to K11 | |
+
+### 7.4 Follow-ups
+
+| # | Context | Question | Options | Recommended | Blocks | Akmal's answer |
+|---|---|---|---|---|---|---|
+| F-Q1 | `ai:evaluate` has never run against a real model in each of the ten languages. It costs real money | May F3 run once per language, and with which provider key? | a) Yes, production model, about 1 US dollar in total. b) Not now | **a)** | F3 | |
+| F-Q2 | When a webhook owner cannot see a KPI, the webhook summary is `null` (R17 in the KPI access design). The receiver cannot tell why | What should the summary say? | a) Stay `null`. b) `null` plus a field saying it was withheld for access | **b)** | F4 | |
+
+### 7.5 AI drafting benchmark
+
+Agung decided on 30 November 2026: a pass is no Block and no Warn, `draftObjective` is scored first, and the command lives in the repository.
+
+| # | Context | Question | Options | Recommended | Blocks | Akmal's answer |
+|---|---|---|---|---|---|---|
+| B-Q2 | The benchmark sends 30 requests to a real model. The baseline should use the model OKRGoal runs in production | Which provider and model, and which key? | Free answer | The production model, about 1 US dollar a run | B3 | |
+| B-Q3 | B4 improves the built-in drafting prompt. A prompt change reaches every workspace | Does each prompt change need Akmal's approval? | a) Yes, each one. b) Only the final one | **a)** | B4 | |
 
 ## 8. Suggested order
 
 | Step | Rows | Note |
 |---|---|---|
-| 1 | O-Q1, K-Q1 and K-Q2 asked | Questions first, because K9 to K11 and O3 wait on them |
+| 1 | Section 7 answered by Akmal | K9 to K11 and O3 wait on the answers |
 | 2 | F1, F2, B1, B2 | No open decisions. Can run in parallel |
 | 3 | Design update for K9 to K11, then "design approved" | One change |
 | 4 | K9, K10, K11 | One branch, three commits only if each is a complete change |
