@@ -15,6 +15,7 @@
 [Four ways to run it](#-four-ways-to-run-it) ·
 [Install it](#-install-it) ·
 [Documentation](docs/README.md) ·
+[Wiki](https://github.com/open-okr/open-okr/wiki) ·
 [The method](docs/specification/METHOD.md) ·
 [The specification](docs/specification/README.md) ·
 [Releases](https://github.com/open-okr/open-okr/releases) ·
@@ -386,6 +387,7 @@ deploy/             Docker Compose, the Helm chart, the demo and staging overlay
 | Read this | If you want |
 |---|---|
 | [**The documentation index**](docs/README.md) | Everything below, plus the administrator guide, the user guide, the API and the runbooks |
+| [The wiki](https://github.com/open-okr/open-okr/wiki) | A short page per task (install, upgrade, integrate, contribute) that links into these documents |
 | [Choose a setup](docs/install/setups.md) | To decide between a managed cloud, your own cloud, a group of companies and one organisation |
 | [Install on one server](docs/install/compose.md) · [on Kubernetes](docs/install/kubernetes.md) · [the first run](docs/install/first-run.md) | To put it on a machine |
 | [The OKR handbook](docs/handbook/README.md) | To run your organisation's OKRs, rather than to build the software |
