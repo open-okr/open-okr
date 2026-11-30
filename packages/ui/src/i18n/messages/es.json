@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "Invitado",
   "avatarMenu.badge.support": "Acceso de soporte",
   "avatarMenu.sourceCode": "Código fuente",
+  "avatarMenu.reportBug": "Informar de un error",
   "board.aBoardIsA": "Un tablero muestra las tareas de un espacio según su estado. Este espacio de trabajo aún no tiene espacios.",
   "board.actions.checklistLineNeedsWords": "La línea de la lista debe tener texto.",
   "board.actions.notAColumnThisBoardHas": "Ese tablero no tiene esa columna.",

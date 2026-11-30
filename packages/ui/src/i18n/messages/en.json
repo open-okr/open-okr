@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "Guest",
   "avatarMenu.badge.support": "Support access",
   "avatarMenu.sourceCode": "Source code",
+  "avatarMenu.reportBug": "Report a bug",
   "board.aBoardIsA": "A board shows a space's tasks by status, and this workspace has no space yet.",
   "board.actions.checklistLineNeedsWords": "A checklist line needs some words.",
   "board.actions.notAColumnThisBoardHas": "That is not a column this board has.",
