@@ -61,6 +61,25 @@ test.describe("a Malay browser", () => {
   });
 });
 
+test("a language chosen on sign-up holds on sign-in, and the reverse", async ({
+  page,
+}) => {
+  await page.goto("/sign-up");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.getByTestId("visitor-language").click();
+  await page.getByTestId("visitor-language-ms").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ms");
+
+  await page.goto("/sign-in");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ms");
+  await page.getByTestId("visitor-language").click();
+  await page.getByTestId("visitor-language-en").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+  await page.goto("/sign-up");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
+
 test("signed in, the member's and the workspace's language still win over a Malay browser", async ({
   page,
   playwright,

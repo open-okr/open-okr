@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { authClient } from "../../../lib/auth-client";
 import { AuthCard, Field, FormError } from "../auth-card";
 import { ResendLink } from "../resend-link";
+import { VisitorLanguageMenu } from "../visitor-language-menu";
 
 /**
  * The registration form (screen S-35). Rendered only when registration is
@@ -175,12 +176,15 @@ export function SignUpForm({
     <AuthCard
       title={t("auth.signUp.signUpForm.createYourAccount")}
       footer={
-        <Link
-          href="/sign-in"
-          className="font-medium text-brand-text hover:underline"
-        >
-          {t("auth.signUp.signUpForm.alreadyHaveAnAccount")}
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            href="/sign-in"
+            className="font-medium text-brand-text hover:underline"
+          >
+            {t("auth.signUp.signUpForm.alreadyHaveAnAccount")}
+          </Link>
+          <VisitorLanguageMenu />
+        </div>
       }
     >
       <form onSubmit={submit} className="flex flex-col gap-3">
