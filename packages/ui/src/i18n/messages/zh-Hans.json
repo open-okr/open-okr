@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "访客",
   "avatarMenu.badge.support": "支持访问",
   "avatarMenu.sourceCode": "源代码",
+  "avatarMenu.reportBug": "报告问题",
   "board.aBoardIsA": "看板按状态显示空间中的任务，而此工作区还没有空间。",
   "board.actions.checklistLineNeedsWords": "清单项不能为空。",
   "board.actions.notAColumnThisBoardHas": "此看板中没有该列。",

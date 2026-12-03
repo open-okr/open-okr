@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "Tetamu",
   "avatarMenu.badge.support": "Akses sokongan",
   "avatarMenu.sourceCode": "Kod sumber",
+  "avatarMenu.reportBug": "Laporkan pepijat",
   "board.aBoardIsA": "Papan menunjukkan tugasan sesuatu ruang mengikut status, dan ruang kerja ini belum mempunyai ruang.",
   "board.actions.checklistLineNeedsWords": "Baris senarai semak memerlukan beberapa perkataan.",
   "board.actions.notAColumnThisBoardHas": "Itu bukan lajur yang ada pada papan ini.",
