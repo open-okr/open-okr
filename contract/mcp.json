@@ -8711,10 +8711,6 @@
             "maxLength": 1000,
             "description": "One sentence on how this goal contributes to the one it aligns to."
           },
-          "guided": {
-            "type": "boolean",
-            "description": "Accepted and ignored. Leave it out."
-          },
           "reason": {
             "type": "string",
             "minLength": 1,
@@ -9256,10 +9252,6 @@
               "exceeds"
             ],
             "description": "Whether the work fits the team's capacity: fits, tight or exceeds."
-          },
-          "guided": {
-            "type": "boolean",
-            "description": "Accepted and ignored. Leave it out."
           },
           "reason": {
             "type": "string",

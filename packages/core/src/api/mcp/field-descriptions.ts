@@ -72,7 +72,6 @@ const FIELDS: Readonly<Record<string, string>> = {
   targetReason: "Why the target moved, kept with the change.",
   carryForward: "True to carry the key result into the next cycle.",
   checkInFrequency: "How often the goal is checked in.",
-  guided: "Accepted and ignored. Leave it out.",
   unit: "The unit the value is measured in, such as %, customers or days.",
   direction:
     "Which way success moves: increase, reduce, maintain or move to a value.",

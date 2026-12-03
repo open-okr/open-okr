@@ -7696,12 +7696,6 @@
           "required": false
         },
         {
-          "name": "guided",
-          "field": "guided",
-          "type": "boolean",
-          "required": false
-        },
-        {
           "name": "reason",
           "field": "reason",
           "type": "string",
@@ -8116,12 +8110,6 @@
           "name": "legacy",
           "field": "legacy",
           "type": "object",
-          "required": false
-        },
-        {
-          "name": "guided",
-          "field": "guided",
-          "type": "boolean",
           "required": false
         },
         {

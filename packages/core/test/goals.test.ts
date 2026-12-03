@@ -9,7 +9,7 @@ import { workerDb } from "@openokr/test-support/db";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { callAction } from "../src/actions/registry.ts";
+import { callAction, getAction } from "../src/actions/registry.ts";
 import { sweepStaleness } from "../src/cadence/service.ts";
 import { runOperation } from "../src/operations/operation.ts";
 import { provisionWorkspaceForUser } from "../src/workspaces/provisioning.ts";
@@ -1205,5 +1205,36 @@ describe("the cadence on a goal", () => {
     );
     expect(swept.examined).toBe(0);
     expect(swept.flipped).toBe(0);
+  });
+});
+
+describe("the retired guided flag", () => {
+  const someId = "00000000-0000-4000-8000-000000000001";
+
+  it("is still accepted by goals.create and goals.addKeyResult from a client that sends it", () => {
+    const create = getAction("goals.create");
+    const addKeyResult = getAction("goals.addKeyResult");
+    expect(
+      create?.input.safeParse({
+        title: "Make onboarding the reason new customers stay",
+        cycleId: someId,
+        level: "company",
+        ownerKind: "workspace",
+        weight: 1,
+        guided: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      addKeyResult?.input.safeParse({
+        goalId: someId,
+        title: "Raise activation from 41% to 60%",
+        direction: "increase",
+        indicatorType: "leading",
+        baselineValue: 41,
+        targetValue: 60,
+        weight: 1,
+        guided: true,
+      }).success,
+    ).toBe(true);
   });
 });
