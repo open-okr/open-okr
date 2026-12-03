@@ -14,6 +14,7 @@ import { getInstanceName } from "../../../lib/instance-name";
 import { pageTitle } from "../../../lib/page-title.ts";
 import { getTranslations } from "../../../lib/translations";
 import { AuthCard } from "../auth-card";
+import { VisitorLanguageMenu } from "../visitor-language-menu";
 import { SignUpForm } from "./sign-up-form";
 
 export const generateMetadata = pageTitle("pageTitle.signUp");
@@ -48,12 +49,17 @@ export default async function SignUpPage() {
       <AuthCard
         title={t("auth.signUp.registrationIsClosed")}
         footer={
-          <Link
-            href="/sign-in"
-            className="font-medium text-brand-text hover:underline"
-          >
-            {t("common.backToSignIn")}
-          </Link>
+          // The picker shows here too: a visitor told registration is
+          // closed should be able to read that in their own language.
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              href="/sign-in"
+              className="font-medium text-brand-text hover:underline"
+            >
+              {t("common.backToSignIn")}
+            </Link>
+            <VisitorLanguageMenu />
+          </div>
         }
       >
         <p className="text-sm text-ink-2">{REGISTRATION_CLOSED_MESSAGE}</p>
