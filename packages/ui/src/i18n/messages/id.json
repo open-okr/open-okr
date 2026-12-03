@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "Tamu",
   "avatarMenu.badge.support": "Akses dukungan",
   "avatarMenu.sourceCode": "Kode sumber",
+  "avatarMenu.reportBug": "Laporkan bug",
   "board.aBoardIsA": "Papan menampilkan tugas dalam suatu Ruang berdasarkan status. Ruang kerja ini belum memiliki Ruang.",
   "board.actions.checklistLineNeedsWords": "Baris daftar periksa harus berisi teks.",
   "board.actions.notAColumnThisBoardHas": "Papan ini tidak memiliki kolom tersebut.",

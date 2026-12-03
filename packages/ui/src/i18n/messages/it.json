@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "Ospite",
   "avatarMenu.badge.support": "Accesso assistenza",
   "avatarMenu.sourceCode": "Codice sorgente",
+  "avatarMenu.reportBug": "Segnala un bug",
   "board.aBoardIsA": "Una bacheca mostra le attività di uno spazio in base allo stato. In questo spazio di lavoro non ci sono ancora spazi.",
   "board.actions.checklistLineNeedsWords": "Una voce della lista di controllo non può essere vuota.",
   "board.actions.notAColumnThisBoardHas": "Questa bacheca non contiene quella colonna.",

@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "Convidado",
   "avatarMenu.badge.support": "Acesso de suporte",
   "avatarMenu.sourceCode": "Código-fonte",
+  "avatarMenu.reportBug": "Reportar um erro",
   "board.aBoardIsA": "Um quadro mostra as tarefas de um Espaço por status, e este Espaço de trabalho ainda não tem nenhum Espaço.",
   "board.actions.checklistLineNeedsWords": "Escreva algo nesta linha da lista.",
   "board.actions.notAColumnThisBoardHas": "Essa coluna não existe neste quadro.",
