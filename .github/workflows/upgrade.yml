@@ -168,9 +168,18 @@ jobs:
           # The request below is the one the smoke test makes internally, so
           # the rows asserted on afterwards are still written by the product
           # rather than inserted behind it.
+          #
+          # Since 0.9.0 the first account needs the setup code `up` wrote
+          # (docs/design/setup-code.md). An older baseline writes none and
+          # needs none, so the header goes only when the code exists.
+          setup_header=()
+          if grep -q '^OPENOKR_SETUP_CODE=' secrets/app.env 2>/dev/null; then
+            setup_header=(-H "x-openokr-setup-code: $(grep '^OPENOKR_SETUP_CODE=' secrets/app.env | cut -d= -f2-)")
+          fi
           code="$(curl -s -o /dev/null -w '%{http_code}' \
             -X POST "http://localhost/api/auth/sign-up/email" \
             -H 'Content-Type: application/json' \
+            "${setup_header[@]}" \
             -d '{"email":"admin@example.com","password":"correct-horse-battery-staple","name":"Ada Lovelace"}')"
           [ "$code" = "200" ] || {
             echo "creating the first account on the baseline returned $code" >&2
