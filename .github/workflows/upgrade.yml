@@ -221,18 +221,22 @@ jobs:
             echo "openokr_app is '${attrs}', expected false,false" >&2
             exit 1
           }
-          health=""
+          # The public health answer says only `{"status":"ok"}` since it
+          # stopped telling strangers whether the floor is off. The floor is
+          # the role check above; the scheduler is read from `/api/status`,
+          # as deploy/docker/smoke-test.sh does.
+          status=""
           for _ in $(seq 1 30); do
-            health="$(curl -s http://localhost/api/health || true)"
-            case "$health" in
-              *'"scheduler":"running"'*'"tenantFloor":"enforced"'*) break ;;
+            status="$(curl -s http://localhost/api/status || true)"
+            case "$status" in
+              *'"scheduler":{"status":"operational"}'*) break ;;
             esac
             sleep 2
           done
-          echo "health: ${health}"
-          case "$health" in
-            *'"scheduler":"running"'*'"tenantFloor":"enforced"'*) ;;
-            *) echo "expected a running scheduler and an enforced floor" >&2; exit 1 ;;
+          echo "status: ${status}"
+          case "$status" in
+            *'"scheduler":{"status":"operational"}'*) ;;
+            *) echo "expected an operational scheduler" >&2; exit 1 ;;
           esac
 
       - name: The workspace is intact and a member can sign in
