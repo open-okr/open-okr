@@ -5,6 +5,7 @@ import {
   isShippedLocale,
   LOCALES,
   type ShippedLocaleCode,
+  sortLocalesByLabel,
 } from "@openokr/formats";
 import { useTranslations } from "@openokr/ui";
 import { Check, ChevronDown, Globe } from "lucide-react";
@@ -37,6 +38,8 @@ export function LanguageMenu({
 }) {
   const { t } = useTranslations();
   const active = SHIPPED.find((l) => l.code === current);
+  // Endonyms are the same in every UI language, so one fixed collation.
+  const sorted = sortLocalesByLabel(SHIPPED, (l) => t(l.endonymKey));
   const rowClass = `${menuRowClass} flex items-center justify-between gap-2`;
 
   return (
@@ -86,7 +89,7 @@ export function LanguageMenu({
                   </Menu.RadioItemIndicator>
                 </Menu.RadioItem>
               ) : null}
-              {SHIPPED.map((l) => (
+              {sorted.map((l) => (
                 <Menu.RadioItem
                   key={l.code}
                   value={l.code}
