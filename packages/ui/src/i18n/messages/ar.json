@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "ضيف",
   "avatarMenu.badge.support": "وصول الدعم",
   "avatarMenu.sourceCode": "الشيفرة المصدرية",
+  "avatarMenu.reportBug": "الإبلاغ عن خطأ",
   "board.aBoardIsA": "تعرض اللوحة مهام مساحة بحسب الحالة، ولا توجد مساحة في مساحة العمل هذه بعد.",
   "board.actions.checklistLineNeedsWords": "يجب أن يتضمن بند القائمة كلمات.",
   "board.actions.notAColumnThisBoardHas": "هذا ليس عمودًا في هذه اللوحة.",

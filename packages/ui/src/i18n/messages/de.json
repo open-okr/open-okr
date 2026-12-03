@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "Gast",
   "avatarMenu.badge.support": "Supportzugriff",
   "avatarMenu.sourceCode": "Quellcode",
+  "avatarMenu.reportBug": "Fehler melden",
   "board.aBoardIsA": "Ein Board zeigt die Aufgaben eines Bereichs nach Status. In diesem Arbeitsbereich gibt es noch keinen Bereich.",
   "board.actions.checklistLineNeedsWords": "Ein Checklistenpunkt braucht einen Text.",
   "board.actions.notAColumnThisBoardHas": "Diese Spalte gibt es auf diesem Board nicht.",

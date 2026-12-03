@@ -14,6 +14,8 @@ import type { ReactNode } from "react";
 import { startTourAgain } from "../lib/product-tour.tsx";
 import { menuRowClass } from "./menu-row-class.ts";
 
+const ISSUES_URL = "https://github.com/open-okr/open-okr/issues";
+
 /**
  * The avatar menu's last row: signing out.
  *
@@ -193,6 +195,19 @@ export function AvatarMenu({
               className={`${menuRowClass} flex items-center justify-between gap-3`}
             >
               {t("avatarMenu.sourceCode")}
+              <ExternalLink
+                aria-hidden="true"
+                className="size-3.5 text-ink-4"
+              />
+            </Menu.Item>
+            {/* Always the upstream tracker, even when `sourceUrl` names a
+             * fork: bugs in the product are fixed upstream. */}
+            <Menu.Item
+              render={<a href={ISSUES_URL} target="_blank" rel="noreferrer" />}
+              className={`${menuRowClass} flex items-center justify-between gap-3`}
+              data-testid="report-bug"
+            >
+              {t("avatarMenu.reportBug")}
               <ExternalLink
                 aria-hidden="true"
                 className="size-3.5 text-ink-4"

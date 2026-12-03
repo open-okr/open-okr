@@ -1711,6 +1711,7 @@
   "avatarMenu.badge.guest": "Invité",
   "avatarMenu.badge.support": "Accès de l’assistance",
   "avatarMenu.sourceCode": "Code source",
+  "avatarMenu.reportBug": "Signaler un bug",
   "board.aBoardIsA": "Un tableau affiche les tâches d’un espace selon leur statut. Cet espace de travail n’en contient encore aucun.",
   "board.actions.checklistLineNeedsWords": "Une ligne de liste de contrôle doit contenir du texte.",
   "board.actions.notAColumnThisBoardHas": "Cette colonne ne figure pas sur ce tableau.",

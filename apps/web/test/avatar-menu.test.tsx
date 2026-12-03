@@ -130,16 +130,38 @@ describe("the avatar menu", () => {
     expect(signOut?.getAttribute("type")).toBe("submit");
     expect(signOut?.closest("form")).not.toBeNull();
 
-    // Down from the row above it, the source code link, lands on it.
-    const source = document.querySelector<HTMLElement>(
-      'a[href="https://github.com/open-okr/open-okr"]',
+    // Down from the row above it, the report-a-bug link, lands on it.
+    const reportBug = document.querySelector<HTMLElement>(
+      '[data-testid="report-bug"]',
     );
-    await act(async () => source?.focus());
+    await act(async () => reportBug?.focus());
     await act(async () => {
       document.activeElement?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
       );
     });
     expect(document.activeElement).toBe(signOut);
+  });
+
+  test("Report a bug sits under Source code and opens the upstream issue tracker", async () => {
+    await render({ sourceUrl: "https://example.com/our-fork" });
+    await open();
+
+    const labels = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].map((item) => item.textContent);
+    expect(labels.indexOf("Report a bug")).toBe(
+      labels.indexOf("Source code") + 1,
+    );
+
+    const link = document.querySelector<HTMLAnchorElement>(
+      '[data-testid="report-bug"]',
+    );
+    // Upstream even when the instance names a fork as its source.
+    expect(link?.getAttribute("href")).toBe(
+      "https://github.com/open-okr/open-okr/issues",
+    );
+    expect(link?.getAttribute("target")).toBe("_blank");
+    expect(link?.getAttribute("rel")).toBe("noreferrer");
   });
 });
