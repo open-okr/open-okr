@@ -20,7 +20,7 @@
     "@openokr/formats": "workspace:*",
     "@openokr/method": "workspace:*",
     "@openokr/ui": "workspace:*",
-    "@react-pdf/renderer": "^4.9.0",
+    "@react-pdf/renderer": "^4.9.2",
     "@xyflow/react": "catalog:",
     "better-auth": "catalog:",
     "lucide-react": "catalog:",
