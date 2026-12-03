@@ -15,10 +15,10 @@
  * acceptance criterion, and suspension already removes every access: both
  * `resolveMemberAccessLevel` and `resolveActor` exclude non-active members.
  *
- * **The table above is the state for Users** (P8-T08a): create, list, read,
- * deactivate and reactivate all go through those actions now. **Groups are
- * still unbuilt**, so space membership is not mapped from the directory yet;
- * P8-T08b is the row that closes that.
+ * **Users** (P8-T08a): create, list, read, deactivate and reactivate all go
+ * through those actions. **Groups** (P8-T08b) are built too: the Groups
+ * routes under `apps/web/app/api/scim/v2/Groups` and `groups.ts` in this
+ * folder map a directory group to space membership.
  */
 import { withWorkspace } from "@openokr/db";
 import { sql } from "drizzle-orm";

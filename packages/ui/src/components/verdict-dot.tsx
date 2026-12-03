@@ -32,9 +32,8 @@ export interface VerdictDotProps extends HTMLAttributes<HTMLSpanElement> {
  * `.vd`/`.vd.pass`/`.vd.warn`/`.vd.fail`/`.vd.todo` from the mockups'
  * style.css. UIUX-PLAN.md §4's "Coaching inline" pattern: "a coloured dot,
  * a short label, and on click the coaching prompt" — this is only the dot.
- * The click-to-reveal coaching prompt is `RuleVerdict` (§5), built once a
- * rule engine exists to show one (packages/method's rule surface, not yet
- * wired into any screen).
+ * The click-to-reveal coaching prompt is `RuleVerdict` (§5), which lives in
+ * `apps/web/app/cycle/rule-verdict.tsx` and is wired into the cycle screens.
  */
 export function VerdictDot({
   state,
