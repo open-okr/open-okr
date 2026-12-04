@@ -11,8 +11,10 @@ import {
 } from "../lib/error-messages.ts";
 import { operationMessage, refusalOf } from "../lib/refusal.ts";
 
-const tIn = (locale: keyof typeof CATALOGUES) => (key: string) =>
-  translate(CATALOGUES[locale] ?? {}, key, undefined, {}, locale);
+const tIn =
+  (locale: keyof typeof CATALOGUES) =>
+  (key: string, values?: Parameters<typeof translate>[2]) =>
+    translate(CATALOGUES[locale] ?? {}, key, values, {}, locale);
 
 describe("operationMessage", () => {
   it("says a listed domain sentence in the reader's language", () => {

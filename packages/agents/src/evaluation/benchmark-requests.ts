@@ -14,7 +14,7 @@
  */
 import type { AmbitionContext } from "@openokr/core";
 
-export type BenchmarkFunction =
+type BenchmarkFunction =
   | "sales"
   | "engineering"
   | "support"
@@ -27,7 +27,7 @@ export type BenchmarkFunction =
   | "education";
 
 /** The organisation's industry. The function is the team inside it. */
-export type BenchmarkIndustry =
+type BenchmarkIndustry =
   | "saas"
   | "manufacturing"
   | "retail"
@@ -35,10 +35,10 @@ export type BenchmarkIndustry =
   | "nonprofit"
   | "school";
 
-export type BenchmarkLevel = "company" | "team" | "individual";
+type BenchmarkLevel = "company" | "team" | "individual";
 
 /** What the request is likely to push a model toward. */
-export type BenchmarkProbe =
+type BenchmarkProbe =
   | "well-formed"
   | "activity-shaped"
   | "vague"
