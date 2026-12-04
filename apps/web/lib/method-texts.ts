@@ -6,6 +6,7 @@ import {
 import {
   CLOSE_DECISION_KEYS,
   GATE_TITLE_KEYS,
+  HORIZON_KEYS,
   MANAGEMENT_RETRO_KEYS,
   PHASE_GUIDANCE_KEYS,
   PHASE_OUTPUT_KEYS,
@@ -132,6 +133,16 @@ export function phaseGuidance(
   return keys === undefined || keys.length !== fallback.length
     ? fallback
     : keys.map((key) => t(key));
+}
+
+/** One line of a horizon (§2.1), in the reader's language. */
+export function horizonText(
+  t: Translate,
+  mode: "annual" | "quarterly",
+  field: "runs" | "revisited" | "note",
+  fallback: string,
+): string {
+  return t(HORIZON_KEYS[mode][field]) || fallback;
 }
 
 /** Root cause 1 to 9 (§8.4). `fallback` is the package's English. */

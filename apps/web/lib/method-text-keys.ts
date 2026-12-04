@@ -287,3 +287,25 @@ export const PHASE_GUIDANCE_KEYS: Readonly<Record<number, readonly string[]>> =
       "method.phase.7.guidance.4",
     ],
   };
+
+/**
+ * §2.1 what each horizon runs on, when it is revisited and its closing note,
+ * by mode. `sets` is not shown on a screen and has no key.
+ */
+export const HORIZON_KEYS: Readonly<
+  Record<
+    "annual" | "quarterly",
+    Readonly<Record<"runs" | "revisited" | "note", string>>
+  >
+> = {
+  annual: {
+    runs: "method.horizon.annual.runs",
+    revisited: "method.horizon.annual.revisited",
+    note: "method.horizon.annual.note",
+  },
+  quarterly: {
+    runs: "method.horizon.quarterly.runs",
+    revisited: "method.horizon.quarterly.revisited",
+    note: "method.horizon.quarterly.note",
+  },
+};

@@ -1,6 +1,7 @@
 import {
   CLOSE_DECISION_MEANINGS,
   GATE_TITLES,
+  HORIZONS,
   MANAGEMENT_RETRO_QUESTIONS,
   OBJECTIVE_CHECKS,
   PHASE_GUIDANCE,
@@ -18,6 +19,7 @@ import { TRIGGER_NAME_KEYS } from "../lib/identifier-names.ts";
 import {
   closeDecisionMeaning,
   gateTitle,
+  horizonText,
   managementRetroQuestion,
   managementRetroQuestionText,
   phaseGuidance,
@@ -113,6 +115,18 @@ it("shows the Malay phase, gate, stage, statement and trigger words", () => {
   );
   expect(triggerRecipient(t, "checkin.due", "Owner")).toBe("Pemilik");
   expect(triggerFires(t, "no.such.rule", "As written")).toBe("As written");
+});
+
+it("keys the horizon lines on the cycle guidance rail, English equal to the package", () => {
+  const en = (key: string) => translate(CATALOGUES.en, key);
+  for (const mode of ["annual", "quarterly"] as const) {
+    for (const field of ["runs", "revisited", "note"] as const) {
+      expect(horizonText(en, mode, field, "")).toBe(HORIZONS[mode][field]);
+    }
+  }
+  expect(horizonText(t, "quarterly", "revisited", "As written")).toBe(
+    "Dinilai dan ditutup pada akhir suku tahun",
+  );
 });
 
 it("keys every root cause, retro question, close meaning, guidance line and trigger name", () => {

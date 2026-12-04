@@ -12,6 +12,7 @@
  * unused.
  */
 import type { MessageValues } from "@openokr/ui";
+import { translateErrorMessage } from "../../lib/error-messages";
 
 /** The code and values a reason carries, as the server sends them. */
 export interface ReasonView {
@@ -84,5 +85,6 @@ export function reasonMessage(
   } else if (reason.code && CODE_KEYS[reason.code]) {
     return t(CODE_KEYS[reason.code] as string);
   }
-  return sentence ?? null;
+  // A budget sentence has no code; the error map words it by pattern.
+  return sentence == null ? null : translateErrorMessage(sentence, t);
 }

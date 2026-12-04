@@ -43,7 +43,7 @@ export interface AgentRunLogEntry {
 
 One catalogue key per code, `agents.runLog.<code>`, in all ten languages. The list is `AGENT_RUN_LOG_CODES` in `packages/db/src/schema/agents.ts`.
 
-Implementation note: the step's `asAgent` helper writes two texts, one for a read and one for a direct write, so the read got its own code, `read`. Thirteen codes, not twelve.
+Implementation note: the step's `asAgent` helper writes two texts, one for a read and one for a direct write, so the read got its own code, `read`. Thirteen codes, not twelve, and twenty since 0.11.0 added the Coach's and the Champion's seven.
 
 | Code | Written where today | English (equal to today's `message`) | Values |
 |---|---|---|---|
@@ -60,6 +60,13 @@ Implementation note: the step's `asAgent` helper writes two texts, one for a rea
 | `read` | step, read action (any mode) | Read "{action}". | `action` |
 | `applied` | step, direct write | Applied "{action}". | `action` |
 | `failed` | step, error | "{action}" failed: {error} | `action`, `error` |
+| `haltedNoSpend` | Coach or Champion, halt before starting (0.11.0) | Halted before starting: the cost cap is {cap} and a run may not spend. | `cap` |
+| `ruleDelivered` | Coach or Champion, one rule delivered (0.11.0) | {ruleKey}: delivered | `ruleKey` |
+| `deliveredHeld` | Coach or Champion, nudge totals (0.11.0) | {recorded} delivered, {suppressed} held with a reason. | `recorded`, `suppressed` |
+| `stalenessFlipped` | Champion, staleness sweep (0.11.0) | cadence.staleness: {count} goals flipped to outdated. | `count` |
+| `changesProposed` | Coach or Champion, proposals (0.11.0) | {count} change(s) proposed, pending a human. | `count` |
+| `divergenceFindings` | Coach, divergence check (0.11.0) | quality.divergence: {count} finding(s) written or refreshed. | `count` |
+| `semanticReview` | Coach, semantic review (0.11.0) | Semantic review: {count} finding(s) written or refreshed. | `count` |
 
 Two values are themselves sentences: `reason` (budget refusals from `packages/core/src/ai/budgets.ts`) and `error` (an `OperationError` message). They are passed through the same map the screens use for refusals (`apps/web/lib/error-messages.ts` and `operationMessage`), so a known sentence is translated and an unknown one stays as written. `action` stays the action's registry name, because it is a citation an administrator can look up.
 
@@ -71,7 +78,7 @@ Three sentence values are written by the executor itself rather than by the doma
 | `agents.runLog.reason.noProvider` | `reason` of `aiUnavailable`, no provider for the tier |
 | `agents.runLog.reason.privacy` | `reason` of `aiUnavailable`, egress blocked |
 
-The budget refusals from `budgets.ts` are not in the error map, so they stay English inside the translated `workspaceBudget` and `agentBudget` lines.
+Since 0.11.0 (plan row F6) the budget refusals from `budgets.ts` are in the error map as `error.budget.*`, so they are translated inside the `workspaceBudget` and `agentBudget` lines too.
 
 Current wording note: the stored `simulated` sentence uses an em dash. The catalogue's English value replaces it with a comma; the stored `message` keeps whatever the code writes.
 
@@ -79,7 +86,7 @@ Current wording note: the stored `simulated` sentence uses an em dash. The catal
 
 `/admin/agents` renders `entry.code ? t("agents.runLog." + entry.code, values) : entry.message`, through `runLogText` in `apps/web/lib/agent-run-log.ts`. A code this release does not know also falls back to `message`. Nothing else reads the log as text for a person. The API returns the entry as stored, now with the two optional fields: `agents.startRun` and `agents.readRun` (the shared run output) and `agents.listRuns`, which the contract regeneration shows.
 
-Only the custom-run executor writes codes. The Coach's and the Champion's own log lines (`packages/core/src/actions/agents.ts`, the `log.push` sites) carry no code and are shown in English as before.
+The custom-run executor writes codes, and since 0.11.0 (plan row F6) so do the Coach's and the Champion's own log lines (`packages/core/src/actions/agents.ts`, the `log.push` sites), with seven more codes in §4's list. A line either agent wrote before 0.11.0 has no code and is still shown by its stored English `message`.
 
 ## 6. What does not change
 

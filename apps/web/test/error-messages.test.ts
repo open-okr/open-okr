@@ -6,6 +6,7 @@ import { CATALOGUES } from "@openokr/ui/catalogues";
 import { describe, expect, it } from "vitest";
 import {
   ERROR_MESSAGE_KEYS,
+  ERROR_MESSAGE_PATTERNS,
   translateErrorMessage,
 } from "../lib/error-messages.ts";
 import { operationMessage, refusalOf } from "../lib/refusal.ts";
@@ -42,6 +43,38 @@ describe("operationMessage", () => {
     expect(translateErrorMessage("No such goal.", undefined)).toBe(
       "No such goal.",
     );
+  });
+
+  it("says an AI budget refusal in the reader's language, with its values", () => {
+    const de = tIn("de");
+    expect(
+      translateErrorMessage(
+        "This workspace has reached its AI budget (12 of 10).",
+        de,
+      ),
+    ).toBe("Dieser Arbeitsbereich hat sein KI-Budget erreicht (12 von 10).");
+    const metric = translateErrorMessage(
+      "This agent's tokens budget is at 900 of 800 for the current month.",
+      de,
+    );
+    expect(metric).toContain("Tokens");
+    expect(metric).toContain("Monat");
+    expect(metric).not.toContain("tokens budget");
+  });
+
+  it("keeps each budget sentence as written in English", () => {
+    const sentences = [
+      '"copilot" is turned off for this workspace.',
+      "This workspace has reached its AI budget (3 of 2).",
+      "You have reached your own AI budget (3 of 2).",
+      "This agent has reached its own AI budget (3 of 2).",
+      "This workspace's cost budget is at 3 of 2 for the current day.",
+      "This agent's calls budget is at 3 of 2 for the current month.",
+    ];
+    expect(sentences).toHaveLength(ERROR_MESSAGE_PATTERNS.length);
+    for (const sentence of sentences) {
+      expect(translateErrorMessage(sentence, tIn("en"))).toBe(sentence);
+    }
   });
 
   it("has an English catalogue value equal to each listed sentence", () => {

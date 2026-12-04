@@ -22179,7 +22179,14 @@
                                   "proposed",
                                   "read",
                                   "applied",
-                                  "failed"
+                                  "failed",
+                                  "haltedNoSpend",
+                                  "ruleDelivered",
+                                  "deliveredHeld",
+                                  "stalenessFlipped",
+                                  "changesProposed",
+                                  "divergenceFindings",
+                                  "semanticReview"
                                 ]
                               },
                               "values": {
@@ -22422,7 +22429,14 @@
                                   "proposed",
                                   "read",
                                   "applied",
-                                  "failed"
+                                  "failed",
+                                  "haltedNoSpend",
+                                  "ruleDelivered",
+                                  "deliveredHeld",
+                                  "stalenessFlipped",
+                                  "changesProposed",
+                                  "divergenceFindings",
+                                  "semanticReview"
                                 ]
                               },
                               "values": {
@@ -23169,7 +23183,14 @@
                                     "proposed",
                                     "read",
                                     "applied",
-                                    "failed"
+                                    "failed",
+                                    "haltedNoSpend",
+                                    "ruleDelivered",
+                                    "deliveredHeld",
+                                    "stalenessFlipped",
+                                    "changesProposed",
+                                    "divergenceFindings",
+                                    "semanticReview"
                                   ]
                                 },
                                 "values": {

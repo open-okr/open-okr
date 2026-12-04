@@ -143,15 +143,98 @@ export const ERROR_MESSAGE_KEYS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * Translates an error's sentence by exact match, for the screens that hold a
- * caught `Error` rather than an `OperationError`: a client component sees a
- * server action's failure as a plain `Error` carrying the same message. Any
- * other sentence is shown as it was written. Imports nothing from the domain,
- * so a client component may use it.
+ * Sentences that carry values, so an exact match cannot hold them: the AI
+ * budget refusals from `packages/core/src/ai/budgets.ts`. Each pattern names
+ * its holes in order. `metric` and `period` are the words `cost`, `tokens`,
+ * `calls`, `day` and `month`, said from their own keys; every other value is
+ * shown as written. `error-messages.test.ts` builds a sentence for each and
+ * fails when the English catalogue value stops equal to it.
+ */
+interface SentencePattern {
+  readonly pattern: RegExp;
+  readonly key: string;
+  readonly holes: readonly string[];
+}
+
+export const ERROR_MESSAGE_PATTERNS: readonly SentencePattern[] = [
+  {
+    pattern: /^"(.+)" is turned off for this workspace\.$/,
+    key: "error.budget.featureOff",
+    holes: ["feature"],
+  },
+  {
+    pattern: /^This workspace has reached its AI budget \((.+) of (.+)\)\.$/,
+    key: "error.budget.workspaceReached",
+    holes: ["current", "limit"],
+  },
+  {
+    pattern: /^You have reached your own AI budget \((.+) of (.+)\)\.$/,
+    key: "error.budget.userReached",
+    holes: ["current", "limit"],
+  },
+  {
+    pattern: /^This agent has reached its own AI budget \((.+) of (.+)\)\.$/,
+    key: "error.budget.agentReached",
+    holes: ["current", "limit"],
+  },
+  {
+    pattern:
+      /^This workspace's (cost|tokens|calls) budget is at (.+) of (.+) for the current (day|month)\.$/,
+    key: "error.budget.workspaceMetric",
+    holes: ["metric", "current", "limit", "period"],
+  },
+  {
+    pattern:
+      /^This agent's (cost|tokens|calls) budget is at (.+) of (.+) for the current (day|month)\.$/,
+    key: "error.budget.agentMetric",
+    holes: ["metric", "current", "limit", "period"],
+  },
+];
+
+const BUDGET_WORD_KEYS: Readonly<Record<string, string>> = {
+  cost: "error.budget.metric.cost",
+  tokens: "error.budget.metric.tokens",
+  calls: "error.budget.metric.calls",
+  day: "error.budget.period.day",
+  month: "error.budget.period.month",
+};
+
+type Translate = (
+  key: string,
+  values?: Record<string, string | number>,
+) => string;
+
+/** A sentence with values, in the reader's language, or null when it matches none. */
+function translatePattern(message: string, t: Translate): string | null {
+  for (const { pattern, key, holes } of ERROR_MESSAGE_PATTERNS) {
+    const match = pattern.exec(message);
+    if (!match) {
+      continue;
+    }
+    const values: Record<string, string> = {};
+    holes.forEach((hole, index) => {
+      const found = match[index + 1] ?? "";
+      const wordKey =
+        hole === "metric" || hole === "period"
+          ? BUDGET_WORD_KEYS[found]
+          : undefined;
+      values[hole] = wordKey === undefined ? found : t(wordKey);
+    });
+    return t(key, values);
+  }
+  return null;
+}
+
+/**
+ * Translates an error's sentence by exact match, then by the patterns above,
+ * for the screens that hold a caught `Error` rather than an `OperationError`:
+ * a client component sees a server action's failure as a plain `Error`
+ * carrying the same message. Any other sentence is shown as it was written.
+ * Imports nothing from the domain, so a client component may use it.
  */
 export function translateErrorMessage(
   message: string,
-  t: ((key: string) => string) | undefined,
+  t: Translate | undefined,
 ): string {
   if (!t) {
     return message;
@@ -160,5 +243,5 @@ export function translateErrorMessage(
     return t("refusal.forbidden");
   }
   const key = ERROR_MESSAGE_KEYS.get(message);
-  return key === undefined ? message : t(key);
+  return key === undefined ? (translatePattern(message, t) ?? message) : t(key);
 }
