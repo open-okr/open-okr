@@ -30,6 +30,9 @@ describe("locales registry", () => {
     expect(LOCALES).toHaveLength(10);
   });
 
+  // languages AC-15 (the `dir="rtl"` source for `ar`; the rendered <html> is
+  // asserted in e2e/s43-accessibility.spec.ts and s43b, the bar fill and
+  // mirrored charts in apps/web/test/chart-direction.test.tsx).
   it("assigns Intl tags and directions exactly as languages §3", () => {
     const expected: Record<
       LocaleCode,

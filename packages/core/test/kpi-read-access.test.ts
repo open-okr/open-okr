@@ -1,7 +1,7 @@
 /**
  * Per-KPI read access enforcement (0.10.0 K4, docs/design/kpi-access.md §4, §5, §6, §12).
  *
- * AC-11, AC-12, AC-15 to AC-25, AC-28, AC-31, and the §5 straggler test.
+ * AC-11 to AC-25, AC-28, AC-31, AC-39, and the §5 straggler test.
  */
 import {
   accessBindings,
@@ -21,10 +21,17 @@ import { ACCESS_LEVELS } from "../src/access/levels.ts";
 import type { ActionCallContext } from "../src/actions/define.ts";
 import { callAction } from "../src/actions/registry.ts";
 import type { AgentScope } from "../src/agents/scope.ts";
+import { createRefTable, runRead } from "../src/copilot/read-tools.ts";
+import { runEmbedJob } from "../src/embeddings/worker.ts";
 import { gather } from "../src/exports/lists.ts";
+import { dispatchTool } from "../src/index.ts";
 import { ensureKpiContextInTx, requireKpiAccess } from "../src/kpis/access.ts";
 import { dueKpiCorridorNudges } from "../src/nudges/sweep.ts";
 import { OperationError } from "../src/operations/errors.ts";
+import { runIndexJob } from "../src/search/worker.ts";
+import { parseKeyRing } from "../src/secrets/key-ring.ts";
+import { deliverWebhook, type WebhookPost } from "../src/webhooks/deliver.ts";
+import { newEventId } from "../src/webhooks/jobs.ts";
 import { provisionWorkspaceForUser } from "../src/workspaces/provisioning.ts";
 
 const OWNER_USER = "kpi-read-owner";
@@ -52,6 +59,28 @@ const context = (userId: string): ActionCallContext => ({
   workspaceId,
   actor: { kind: "human" as const, userId },
 });
+
+async function indexKpis(): Promise<void> {
+  const wb = await workerDb();
+  for (const id of [kpiAId, kpiBId, kpiCId]) {
+    await runEmbedJob(
+      { workspaceId, entityType: "kpi", entityId: id },
+      { pool: wb.appPool, embed: null },
+    );
+    await runIndexJob(
+      { workspaceId, entityType: "kpi", entityId: id },
+      { pool: wb.appPool },
+    );
+  }
+}
+
+const mcpAsGuest = async (name: string, input: Record<string, unknown>) =>
+  dispatchTool(
+    appPool,
+    { workspaceId, userId: GUEST_USER, scopes: ["read"] },
+    name,
+    input,
+  );
 
 async function withTx<T>(fn: (tx: WorkspaceTx) => Promise<T>): Promise<T> {
   const wb = await workerDb();
@@ -301,18 +330,134 @@ describe("KPI read access enforcement", () => {
     expect(spaceTrees.trees).toEqual([]);
   });
 
-  it("AC-18: webhook delivery for KPI-C has null summary for guest", async () => {
-    // Deliver summary for KPI-C as guest
-    const guestCtx = {
-      pool: (await workerDb()).appPool,
-      workspaceId,
-      actor: { kind: "human" as const, userId: GUEST_USER },
+  it("AC-13: a guest searching for KPI-C's title finds nothing, in the app and through MCP", async () => {
+    await indexKpis();
+    const kpiAFound = await callAction(context(OWNER_USER), "search.query", {
+      text: "Unshared",
+    });
+    // Positive control: the index holds the KPIs, so an empty guest result
+    // is the access filter and not a missing row.
+    expect(
+      (kpiAFound as Array<{ entityId: string }>).some(
+        (hit) => hit.entityId === kpiAId,
+      ),
+    ).toBe(true);
+
+    const app = (await callAction(context(GUEST_USER), "search.query", {
+      text: "KPI-C In Space",
+    })) as Array<{ entityId: string }>;
+    expect(app.some((hit) => hit.entityId === kpiCId)).toBe(false);
+
+    const shared = (await callAction(context(GUEST_USER), "search.query", {
+      text: "KPI-B Shared",
+    })) as Array<{ entityId: string }>;
+    expect(shared.some((hit) => hit.entityId === kpiBId)).toBe(true);
+
+    const mcp = await mcpAsGuest("search", { query: "KPI-C In Space" });
+    expect(mcp.isError).toBe(false);
+    const hits = (JSON.parse(mcp.text) as { results: Array<{ id: string }> })
+      .results;
+    expect(hits.some((hit) => hit.id === kpiCId)).toBe(false);
+  });
+
+  it("AC-14: the copilot cannot read KPI-C and MCP fetch on its address is not-found", async () => {
+    await indexKpis();
+    const guest = context(GUEST_USER);
+    const refs = createRefTable();
+
+    const listed = await runRead(guest, refs, "kpis.list", {});
+    expect(listed.text).not.toContain("KPI-C");
+    expect(listed.text).toContain("KPI-B");
+
+    const passages = await runRead(guest, createRefTable(), "passages", {
+      query: "KPI-C In Space",
+    });
+    expect(passages.text).not.toContain("KPI-C");
+
+    // A number the guest was never shown cannot be guessed into the record.
+    const forged = createRefTable();
+    const ref = forged.add("kpi", kpiCId, "KPI-C In Space");
+    const detail = await runRead(guest, forged, "kpis.detail", { kpiId: ref });
+    expect(detail.outcome).not.toBe("ok");
+    expect(detail.text).not.toContain("KPI-C In Space");
+
+    const fetched = await mcpAsGuest("fetch", { url: `/kpis/${kpiCId}` });
+    expect(fetched.isError).toBe(true);
+    const visible = await mcpAsGuest("fetch", { url: `/kpis/${kpiBId}` });
+    expect(visible.isError).toBe(false);
+  });
+
+  it("AC-18: delivering an event on KPI-C to a webhook owned by the guest is withheld", async () => {
+    const ring = parseKeyRing({
+      current: "5UB2Ez1oQ0Rr8sT1n5x7yWl4qKcM9vHfJbGdApXeZi0=",
+    });
+    const hook = (await callAction(
+      {
+        ...context(OWNER_USER),
+        ring,
+        checkOutboundUrl: async () => ({ ok: true }),
+      },
+      "webhooks.create",
+      {
+        name: "Receiver",
+        url: "https://hooks.example/okr",
+        events: ["kpi.recorded"],
+      },
+    )) as { id: string };
+    // Only administrators create hooks, so the guest becomes the owner here
+    // to stand for an owner whose access is narrower than the workspace's.
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update webhooks set owner_member_id = $1 where id = $2",
+      [guestMemberId, hook.id],
+    );
+
+    const posted: string[] = [];
+    const post: WebhookPost = async (_url, request) => {
+      posted.push(request.body);
+      return { ok: true, status: 200 };
     };
-    const list = (await callAction(guestCtx, "kpis.list", {})) as {
+    const attempt = (kpiId: string) =>
+      deliverWebhook(
+        {
+          workspaceId,
+          webhookId: hook.id,
+          event: "kpi.recorded",
+          eventId: newEventId(),
+          occurredAt: new Date().toISOString(),
+          subjectType: "kpi",
+          subjectId: kpiId,
+          checkInId: null,
+        },
+        { pool: wb.appPool, ring, post, attempt: 1, lastAttempt: 5 },
+      );
+
+    expect(await attempt(kpiBId)).toEqual({ kind: "delivered" });
+    posted.length = 0;
+
+    expect(await attempt(kpiCId)).toEqual({ kind: "withheld" });
+    expect(posted).toEqual([]);
+  });
+
+  it("AC-39: with no AI provider configured, the guest's KPI results are the same", async () => {
+    // The harness configures no provider, which is the product's default, and
+    // the embedding worker runs with `embed: null`. Every read below is the
+    // deterministic path.
+    await indexKpis();
+    const list = (await callAction(context(GUEST_USER), "kpis.list", {})) as {
       kpis: Array<{ id: string }>;
     };
-    const summary = list.kpis.find((k) => k.id === kpiCId) ?? null;
-    expect(summary).toBeNull();
+    expect(list.kpis.map((k) => k.id)).toEqual([kpiBId]);
+    await expect(
+      callAction(context(GUEST_USER), "kpis.detail", {
+        kpiId: kpiCId,
+        periods: 12,
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    const hits = (await callAction(context(GUEST_USER), "search.query", {
+      text: "KPI",
+    })) as Array<{ entityId: string }>;
+    expect(hits.map((hit) => hit.entityId)).not.toContain(kpiCId);
   });
 
   it("AC-19: unhealthy KPI nudge sweep skips guest in the space without a share", async () => {

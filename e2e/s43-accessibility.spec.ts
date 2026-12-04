@@ -484,6 +484,8 @@ async function assertAccessible(
   ).toEqual([]);
 }
 
+// languages AC-20: the Arabic run asserts `lang="ar"` and fails on any serious
+// or critical axe finding; s43b is the keyboard half (also AC-15 `dir="rtl"`).
 function registerSignedInScans(arabic: boolean) {
   let labels: Readonly<Record<string, string>> = {};
   if (arabic) {

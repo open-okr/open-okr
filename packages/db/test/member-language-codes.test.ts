@@ -1,6 +1,8 @@
 import { workerDb } from "@openokr/test-support/db";
 import { expect, it } from "vitest";
 
+// languages AC-11: `zh-Hans` is accepted, `xx` fails on
+// `workspace_members_language_known`.
 it("stores a new member language and refuses a code outside the registry", async () => {
   const { admin } = await workerDb();
   const workspace = await admin.query<{ id: string }>(
