@@ -24,6 +24,8 @@ Written 12 November 2026 by Agung. Agung's Q4 2026 key result: "At least 80% of 
 | B4 | **Improve.** Read the most frequent failing checks and change the `draft.objective` prompt, or have the drafter run `rewriteForRule` once on a failing check before it answers. Rerun after each change on the same set | Prompt changes through the normal `ai.updatePrompt` gate, each with its new pass rate | M |
 | B5 | **Keep it.** The usage card shows the latest benchmark beside the evaluation result, so a prompt change that lowers it is visible | A line in the AI console | S |
 
+B1 set: `packages/agents/src/evaluation/benchmark-requests.ts` (30 requests, ids B1-01 to B1-30).
+
 ## 3. Schedule
 
 | Week | Work | Key result value after it |
