@@ -357,11 +357,11 @@ async function proposeRecoveryTo(title: string): Promise<string> {
     }
     await pool.query(
       `insert into access_bindings (id, workspace_id, group_id, context_id, level, tag)
-       select gen_random_uuid(), $1, g.id, $2, 10, null
+       select gen_random_uuid(), $1::uuid, g.id, $2::uuid, 10, null::text
          from access_groups g
-        where g.workspace_id = $1 and g.kind = 'workspace_standard' and g.deleted_at is null
+        where g.workspace_id = $1::uuid and g.kind = 'workspace_standard' and g.deleted_at is null
        union all
-       select gen_random_uuid(), $1, $3, $2, 100, 'owner'`,
+       select gen_random_uuid(), $1::uuid, $3::uuid, $2::uuid, 100, 'owner'`,
       [member.workspace_id, context?.id, group?.id],
     );
   }
