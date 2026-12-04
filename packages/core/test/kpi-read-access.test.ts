@@ -1,7 +1,8 @@
 /**
  * Per-KPI read access enforcement (0.10.0 K4, docs/design/kpi-access.md §4, §5, §6, §12).
  *
- * AC-11 to AC-25, AC-28, AC-31, AC-39, and the §5 straggler test.
+ * AC-11 to AC-23, AC-28, AC-31, AC-39, AC-49 and AC-50. AC-24 and AC-25, the
+ * 0.10.x no-context fallback, were retired with it in 0.11.0 (K10).
  */
 import {
   accessBindings,
@@ -18,6 +19,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { beforeEach, describe, expect, it } from "vitest";
 import { bindGroup, ensureMemberGroup } from "../src/access/contexts.ts";
 import { ACCESS_LEVELS } from "../src/access/levels.ts";
+import { getAccessScoped } from "../src/access/reads.ts";
 import type { ActionCallContext } from "../src/actions/define.ts";
 import { callAction } from "../src/actions/registry.ts";
 import type { AgentScope } from "../src/agents/scope.ts";
@@ -551,69 +553,76 @@ describe("KPI read access enforcement", () => {
     expect(ids).toContain(kpiCId);
   });
 
-  it("AC-24 & §5 straggler test: space KPI with no context (straggler) respects straggler rule", async () => {
-    // Delete KPI-C's context to turn it into a straggler
+  it("AC-49: a live KPI with no context is not-found for every member and absent from the grid and list", async () => {
+    // KPI-C loses its context, as a KPI built by raw insert would have none.
     await withTx(async (tx) => {
       await tx
         .delete(accessContexts)
-        .where(eq(accessContexts.resourceType, "kpi"));
+        .where(eq(accessContexts.resourceId, kpiCId));
     });
 
     await withTx(async (tx) => {
-      // Member reads it at view
-      const memberAccess = await requireKpiAccess(tx, {
+      for (const memberId of [
+        ownerMemberId,
+        memberMemberId,
+        viewerMemberId,
+        guestMemberId,
+      ]) {
+        await expect(
+          requireKpiAccess(tx, {
+            workspaceId,
+            memberId,
+            kpiId: kpiCId,
+            requires: ACCESS_LEVELS.view,
+          }),
+        ).rejects.toThrow(OperationError);
+      }
+    });
+
+    await expect(
+      callAction(context(MEMBER_USER), "kpis.detail", {
+        kpiId: kpiCId,
+        periods: 12,
+      }),
+    ).rejects.toThrow(OperationError);
+    await expect(
+      callAction(context(VIEWER_USER), "kpis.record", {
+        kpiId: kpiCId,
+        on: "2026-11-01",
+        actualValue: 1,
+      }),
+    ).rejects.toThrow(OperationError);
+
+    for (const user of [OWNER_USER, MEMBER_USER, VIEWER_USER, GUEST_USER]) {
+      const grid = (await callAction(context(user), "kpis.grid", {
+        periods: 12,
+      })) as { kpis: Array<{ id: string }> };
+      expect(grid.kpis.map((k) => k.id)).not.toContain(kpiCId);
+      const list = (await callAction(context(user), "kpis.list", {})) as {
+        kpis: Array<{ id: string }>;
+      };
+      expect(list.kpis.map((k) => k.id)).not.toContain(kpiCId);
+    }
+  });
+
+  it("AC-50: requireKpiAccess and getAccessScoped agree on a KPI with its context", async () => {
+    await withTx(async (tx) => {
+      const viaKpi = await requireKpiAccess(tx, {
         workspaceId,
         memberId: memberMemberId,
         kpiId: kpiCId,
         requires: ACCESS_LEVELS.view,
       });
-      expect(memberAccess.level).toBeGreaterThanOrEqual(ACCESS_LEVELS.view);
-      expect(memberAccess.contextId).toBeNull();
-
-      // Viewer reads it at view
-      const viewerAccess = await requireKpiAccess(tx, {
+      const viaGetter = await getAccessScoped(tx, {
         workspaceId,
-        memberId: viewerMemberId,
-        kpiId: kpiCId,
+        memberId: memberMemberId,
+        resourceType: "kpi",
+        resourceId: kpiCId,
         requires: ACCESS_LEVELS.view,
       });
-      expect(viewerAccess.level).toBe(ACCESS_LEVELS.view);
-      expect(viewerAccess.contextId).toBeNull();
-
-      // §5 straggler test: Viewer refused edit on straggler
-      await expect(
-        requireKpiAccess(tx, {
-          workspaceId,
-          memberId: viewerMemberId,
-          kpiId: kpiCId,
-          requires: ACCESS_LEVELS.edit,
-        }),
-      ).rejects.toThrow(OperationError);
-
-      // Guest refused view on straggler
-      await expect(
-        requireKpiAccess(tx, {
-          workspaceId,
-          memberId: guestMemberId,
-          kpiId: kpiCId,
-          requires: ACCESS_LEVELS.view,
-        }),
-      ).rejects.toThrow(OperationError);
+      expect(viaKpi.contextId).not.toBeNull();
+      expect(viaKpi).toEqual(viaGetter);
     });
-  });
-
-  it("AC-25: when 0037 has not run (all stragglers), any human lists every KPI in grid", async () => {
-    // Delete all KPI access contexts
-    await withTx(async (tx) => {
-      await tx
-        .delete(accessContexts)
-        .where(eq(accessContexts.resourceType, "kpi"));
-    });
-
-    const grid = (await callAction(context(VIEWER_USER), "kpis.grid", {
-      periods: 12,
-    })) as { kpis: Array<{ id: string }> };
-    expect(grid.kpis.length).toBe(3);
   });
 
   it("AC-28: agent bound to space S then unbound loses sight of S's KPIs", async () => {

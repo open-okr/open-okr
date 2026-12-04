@@ -27,7 +27,7 @@ import {
   type WorkspaceTx,
   withWorkspace,
 } from "@openokr/db";
-import { eq, type SQL, sql } from "drizzle-orm";
+import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Pool } from "pg";
@@ -482,34 +482,30 @@ const ownContextResolver = (resourceType: string): SubjectResolver => {
 };
 
 /**
- * Resolves a KPI's context (0.10.0 K2, §4).
- * Own context when present; for a straggler (live KPI with no context yet),
- * falls back to the workspace context. Deleted or unknown KPI returns undefined.
+ * Resolves a KPI to its own context, and nothing else (0.11.0 K10,
+ * docs/design/kpi-access.md §4.1.5). A live KPI with no context, an unknown
+ * one and a soft-deleted one all resolve to `undefined`, so the access getter
+ * answers not-found. The KPI row is joined rather than skipped, because a
+ * KPI's context outlives a soft delete of the KPI and must not keep it
+ * readable. The 0.10.x fallback to the workspace context is gone: data change
+ * 0038 and the archive import give every KPI its own.
  */
 export const kpiContextResolver: SubjectResolver = async (
   tx,
   subjectId,
   workspaceId,
 ) => {
-  const [kpi] = await tx
-    .select({ id: kpis.id })
-    .from(kpis)
-    .where(
-      activeOnly(
-        kpis,
-        eq(kpis.workspaceId, workspaceId),
-        eq(kpis.id, subjectId),
-      ),
-    )
-    .limit(1);
-
-  if (!kpi) {
-    return undefined;
-  }
-
   const [row] = await tx
     .select({ id: accessContexts.id })
     .from(accessContexts)
+    .innerJoin(
+      kpis,
+      and(
+        eq(kpis.id, accessContexts.resourceId),
+        eq(kpis.workspaceId, accessContexts.workspaceId),
+        isNull(kpis.deletedAt),
+      ),
+    )
     .where(
       activeOnly(
         accessContexts,
@@ -519,26 +515,7 @@ export const kpiContextResolver: SubjectResolver = async (
       ),
     )
     .limit(1);
-
-  if (row) {
-    return { contextId: row.id };
-  }
-
-  // Straggler: fall back to workspace context
-  const [wsContext] = await tx
-    .select({ id: accessContexts.id })
-    .from(accessContexts)
-    .where(
-      activeOnly(
-        accessContexts,
-        eq(accessContexts.workspaceId, workspaceId),
-        eq(accessContexts.resourceType, "workspace"),
-        eq(accessContexts.resourceId, workspaceId),
-      ),
-    )
-    .limit(1);
-
-  return wsContext ? { contextId: wsContext.id } : undefined;
+  return row ? { contextId: row.id } : undefined;
 };
 
 /**

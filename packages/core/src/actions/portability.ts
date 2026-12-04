@@ -255,6 +255,17 @@ const importDifferenceSchema = z.object({
    * not travel. Zero for a report stored before this field existed.
    */
   proposalsLeftBehind: z.number().int().default(0),
+  /**
+   * KPIs given their own access context and bindings on the way in, because
+   * the archive came from a release before 0.10.0 (kpi-access.md §4.1.3).
+   * Zero for a report stored before this field existed.
+   */
+  kpiAccess: z
+    .object({
+      contextsCreated: z.number().int(),
+      bindingsAdded: z.number().int(),
+    })
+    .default({ contextsCreated: 0, bindingsAdded: 0 }),
 });
 
 /**

@@ -768,9 +768,12 @@ export const TABLE_POLICY: readonly TablePolicy[] = [
     reason: "Every KPI measurement, which is the KPI's whole history.",
   },
   {
+    // Kept as an entry while the table exists, because the policy test checks
+    // the live database. Dropped in 0.12.0 (K13), and this entry with it.
     table: "kpi_shares",
-    decision: "export",
-    reason: "Retired in 0.10.0, never written. Shares live in access_bindings.",
+    decision: "exclude",
+    reason:
+      "Retired in 0.10.0, never written, not read since 0.11.0; dropped in 0.12.0. Shares live in access_bindings.",
   },
   {
     table: "performance_snapshots",

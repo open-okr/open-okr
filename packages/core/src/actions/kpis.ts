@@ -3215,10 +3215,6 @@ export const readKpiShares = defineReadAction({
           }
         }
 
-        if (!contextId) {
-          return { owner, shares: [] };
-        }
-
         const shareRows = await tx
           .select({
             bindingId: accessBindings.id,

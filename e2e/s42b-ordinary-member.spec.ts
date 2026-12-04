@@ -327,6 +327,44 @@ async function proposeRecoveryTo(title: string): Promise<string> {
       ],
     )
   ).rows[0];
+  if (kpi) {
+    // Its access context with the standard and owner bindings, as kpis.create
+    // writes them: since 0.11.0 (K10) a KPI with no context is not found for
+    // everybody, so the recovery could not be accepted.
+    const context = (
+      await pool.query<{ id: string }>(
+        `insert into access_contexts (id, workspace_id, resource_type, resource_id)
+         values (gen_random_uuid(), $1, 'kpi', $2) returning id`,
+        [member.workspace_id, kpi.id],
+      )
+    ).rows[0];
+    let group = (
+      await pool.query<{ id: string }>(
+        `select id from access_groups
+          where workspace_id = $1 and kind = 'member' and member_id = $2
+            and deleted_at is null`,
+        [member.workspace_id, member.id],
+      )
+    ).rows[0];
+    if (!group) {
+      group = (
+        await pool.query<{ id: string }>(
+          `insert into access_groups (id, workspace_id, kind, member_id)
+           values (gen_random_uuid(), $1, 'member', $2) returning id`,
+          [member.workspace_id, member.id],
+        )
+      ).rows[0];
+    }
+    await pool.query(
+      `insert into access_bindings (id, workspace_id, group_id, context_id, level, tag)
+       select gen_random_uuid(), $1, g.id, $2, 10, null
+         from access_groups g
+        where g.workspace_id = $1 and g.kind = 'workspace_standard' and g.deleted_at is null
+       union all
+       select gen_random_uuid(), $1, $3, $2, 100, 'owner'`,
+      [member.workspace_id, context?.id, group?.id],
+    );
+  }
   const run = (
     await pool.query<{ id: string }>(
       `insert into agent_runs (id, workspace_id, agent_id, trigger, status)

@@ -694,18 +694,21 @@ describe("the value history", () => {
   it("refuses a manual value on a KPI-linked key result", async () => {
     const wb = await workerDb();
     const created = await createGoal();
-    // A real KPI row. This used to be a synthetic uuid with a comment saying
-    // "KPIs arrive at P3-T12", and P3-T12's foreign key now refuses it, which is
-    // the stronger test: the link it drives is a link to something that exists.
-    // P3-T01 hit the same thing when `spaces` landed.
-    const kpi = await wb.admin.query<{ id: string }>(
-      `insert into kpis (id, workspace_id, short_id, title, frequency, direction)
-       values (gen_random_uuid(), $1, 'kpi-cost', 'Support cost per ticket',
-               'monthly', 'lower_better')
-       returning id`,
-      [workspaceId],
-    );
-    const kpiId = kpi.rows[0]?.id as string;
+    // A real KPI, made through the action so it has its access context: since
+    // 0.11.0 (K10) a KPI with none is visible to nobody, and linking a key
+    // result to it is refused as not found.
+    const { id: kpiId } = (await callAction(
+      { pool: wb.appPool, ...context() },
+      "kpis.create",
+      {
+        title: "Support cost per ticket",
+        frequency: "monthly",
+        direction: "lower_better",
+        indicatorType: "lagging",
+        aggregate: "avg",
+        ownerKind: "workspace",
+      },
+    )) as { id: string };
     const keyResult = await callAction(
       { pool: wb.appPool, ...context() },
       "goals.addKeyResult",
