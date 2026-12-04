@@ -1,7 +1,8 @@
 /**
  * Per-KPI read access enforcement (0.10.0 K4, docs/design/kpi-access.md §4, §5, §6, §12).
  *
- * AC-11, AC-12, AC-15 to AC-25, AC-28, AC-31, and the §5 straggler test.
+ * AC-11 to AC-23, AC-28, AC-31, AC-39, AC-49 and AC-50. AC-24 and AC-25, the
+ * 0.10.x no-context fallback, were retired with it in 0.11.0 (K10).
  */
 import {
   accessBindings,
@@ -18,13 +19,21 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { beforeEach, describe, expect, it } from "vitest";
 import { bindGroup, ensureMemberGroup } from "../src/access/contexts.ts";
 import { ACCESS_LEVELS } from "../src/access/levels.ts";
+import { getAccessScoped } from "../src/access/reads.ts";
 import type { ActionCallContext } from "../src/actions/define.ts";
 import { callAction } from "../src/actions/registry.ts";
 import type { AgentScope } from "../src/agents/scope.ts";
+import { createRefTable, runRead } from "../src/copilot/read-tools.ts";
+import { runEmbedJob } from "../src/embeddings/worker.ts";
 import { gather } from "../src/exports/lists.ts";
+import { dispatchTool } from "../src/index.ts";
 import { ensureKpiContextInTx, requireKpiAccess } from "../src/kpis/access.ts";
 import { dueKpiCorridorNudges } from "../src/nudges/sweep.ts";
 import { OperationError } from "../src/operations/errors.ts";
+import { runIndexJob } from "../src/search/worker.ts";
+import { parseKeyRing } from "../src/secrets/key-ring.ts";
+import { deliverWebhook, type WebhookPost } from "../src/webhooks/deliver.ts";
+import { newEventId } from "../src/webhooks/jobs.ts";
 import { provisionWorkspaceForUser } from "../src/workspaces/provisioning.ts";
 
 const OWNER_USER = "kpi-read-owner";
@@ -52,6 +61,28 @@ const context = (userId: string): ActionCallContext => ({
   workspaceId,
   actor: { kind: "human" as const, userId },
 });
+
+async function indexKpis(): Promise<void> {
+  const wb = await workerDb();
+  for (const id of [kpiAId, kpiBId, kpiCId]) {
+    await runEmbedJob(
+      { workspaceId, entityType: "kpi", entityId: id },
+      { pool: wb.appPool, embed: null },
+    );
+    await runIndexJob(
+      { workspaceId, entityType: "kpi", entityId: id },
+      { pool: wb.appPool },
+    );
+  }
+}
+
+const mcpAsGuest = async (name: string, input: Record<string, unknown>) =>
+  dispatchTool(
+    appPool,
+    { workspaceId, userId: GUEST_USER, scopes: ["read"] },
+    name,
+    input,
+  );
 
 async function withTx<T>(fn: (tx: WorkspaceTx) => Promise<T>): Promise<T> {
   const wb = await workerDb();
@@ -301,18 +332,134 @@ describe("KPI read access enforcement", () => {
     expect(spaceTrees.trees).toEqual([]);
   });
 
-  it("AC-18: webhook delivery for KPI-C has null summary for guest", async () => {
-    // Deliver summary for KPI-C as guest
-    const guestCtx = {
-      pool: (await workerDb()).appPool,
-      workspaceId,
-      actor: { kind: "human" as const, userId: GUEST_USER },
+  it("AC-13: a guest searching for KPI-C's title finds nothing, in the app and through MCP", async () => {
+    await indexKpis();
+    const kpiAFound = await callAction(context(OWNER_USER), "search.query", {
+      text: "Unshared",
+    });
+    // Positive control: the index holds the KPIs, so an empty guest result
+    // is the access filter and not a missing row.
+    expect(
+      (kpiAFound as Array<{ entityId: string }>).some(
+        (hit) => hit.entityId === kpiAId,
+      ),
+    ).toBe(true);
+
+    const app = (await callAction(context(GUEST_USER), "search.query", {
+      text: "KPI-C In Space",
+    })) as Array<{ entityId: string }>;
+    expect(app.some((hit) => hit.entityId === kpiCId)).toBe(false);
+
+    const shared = (await callAction(context(GUEST_USER), "search.query", {
+      text: "KPI-B Shared",
+    })) as Array<{ entityId: string }>;
+    expect(shared.some((hit) => hit.entityId === kpiBId)).toBe(true);
+
+    const mcp = await mcpAsGuest("search", { query: "KPI-C In Space" });
+    expect(mcp.isError).toBe(false);
+    const hits = (JSON.parse(mcp.text) as { results: Array<{ id: string }> })
+      .results;
+    expect(hits.some((hit) => hit.id === kpiCId)).toBe(false);
+  });
+
+  it("AC-14: the copilot cannot read KPI-C and MCP fetch on its address is not-found", async () => {
+    await indexKpis();
+    const guest = context(GUEST_USER);
+    const refs = createRefTable();
+
+    const listed = await runRead(guest, refs, "kpis.list", {});
+    expect(listed.text).not.toContain("KPI-C");
+    expect(listed.text).toContain("KPI-B");
+
+    const passages = await runRead(guest, createRefTable(), "passages", {
+      query: "KPI-C In Space",
+    });
+    expect(passages.text).not.toContain("KPI-C");
+
+    // A number the guest was never shown cannot be guessed into the record.
+    const forged = createRefTable();
+    const ref = forged.add("kpi", kpiCId, "KPI-C In Space");
+    const detail = await runRead(guest, forged, "kpis.detail", { kpiId: ref });
+    expect(detail.outcome).not.toBe("ok");
+    expect(detail.text).not.toContain("KPI-C In Space");
+
+    const fetched = await mcpAsGuest("fetch", { url: `/kpis/${kpiCId}` });
+    expect(fetched.isError).toBe(true);
+    const visible = await mcpAsGuest("fetch", { url: `/kpis/${kpiBId}` });
+    expect(visible.isError).toBe(false);
+  });
+
+  it("AC-18: delivering an event on KPI-C to a webhook owned by the guest is withheld", async () => {
+    const ring = parseKeyRing({
+      current: "5UB2Ez1oQ0Rr8sT1n5x7yWl4qKcM9vHfJbGdApXeZi0=",
+    });
+    const hook = (await callAction(
+      {
+        ...context(OWNER_USER),
+        ring,
+        checkOutboundUrl: async () => ({ ok: true }),
+      },
+      "webhooks.create",
+      {
+        name: "Receiver",
+        url: "https://hooks.example/okr",
+        events: ["kpi.recorded"],
+      },
+    )) as { id: string };
+    // Only administrators create hooks, so the guest becomes the owner here
+    // to stand for an owner whose access is narrower than the workspace's.
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update webhooks set owner_member_id = $1 where id = $2",
+      [guestMemberId, hook.id],
+    );
+
+    const posted: string[] = [];
+    const post: WebhookPost = async (_url, request) => {
+      posted.push(request.body);
+      return { ok: true, status: 200 };
     };
-    const list = (await callAction(guestCtx, "kpis.list", {})) as {
+    const attempt = (kpiId: string) =>
+      deliverWebhook(
+        {
+          workspaceId,
+          webhookId: hook.id,
+          event: "kpi.recorded",
+          eventId: newEventId(),
+          occurredAt: new Date().toISOString(),
+          subjectType: "kpi",
+          subjectId: kpiId,
+          checkInId: null,
+        },
+        { pool: wb.appPool, ring, post, attempt: 1, lastAttempt: 5 },
+      );
+
+    expect(await attempt(kpiBId)).toEqual({ kind: "delivered" });
+    posted.length = 0;
+
+    expect(await attempt(kpiCId)).toEqual({ kind: "withheld" });
+    expect(posted).toEqual([]);
+  });
+
+  it("AC-39: with no AI provider configured, the guest's KPI results are the same", async () => {
+    // The harness configures no provider, which is the product's default, and
+    // the embedding worker runs with `embed: null`. Every read below is the
+    // deterministic path.
+    await indexKpis();
+    const list = (await callAction(context(GUEST_USER), "kpis.list", {})) as {
       kpis: Array<{ id: string }>;
     };
-    const summary = list.kpis.find((k) => k.id === kpiCId) ?? null;
-    expect(summary).toBeNull();
+    expect(list.kpis.map((k) => k.id)).toEqual([kpiBId]);
+    await expect(
+      callAction(context(GUEST_USER), "kpis.detail", {
+        kpiId: kpiCId,
+        periods: 12,
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    const hits = (await callAction(context(GUEST_USER), "search.query", {
+      text: "KPI",
+    })) as Array<{ entityId: string }>;
+    expect(hits.map((hit) => hit.entityId)).not.toContain(kpiCId);
   });
 
   it("AC-19: unhealthy KPI nudge sweep skips guest in the space without a share", async () => {
@@ -406,69 +553,76 @@ describe("KPI read access enforcement", () => {
     expect(ids).toContain(kpiCId);
   });
 
-  it("AC-24 & §5 straggler test: space KPI with no context (straggler) respects straggler rule", async () => {
-    // Delete KPI-C's context to turn it into a straggler
+  it("AC-49: a live KPI with no context is not-found for every member and absent from the grid and list", async () => {
+    // KPI-C loses its context, as a KPI built by raw insert would have none.
     await withTx(async (tx) => {
       await tx
         .delete(accessContexts)
-        .where(eq(accessContexts.resourceType, "kpi"));
+        .where(eq(accessContexts.resourceId, kpiCId));
     });
 
     await withTx(async (tx) => {
-      // Member reads it at view
-      const memberAccess = await requireKpiAccess(tx, {
+      for (const memberId of [
+        ownerMemberId,
+        memberMemberId,
+        viewerMemberId,
+        guestMemberId,
+      ]) {
+        await expect(
+          requireKpiAccess(tx, {
+            workspaceId,
+            memberId,
+            kpiId: kpiCId,
+            requires: ACCESS_LEVELS.view,
+          }),
+        ).rejects.toThrow(OperationError);
+      }
+    });
+
+    await expect(
+      callAction(context(MEMBER_USER), "kpis.detail", {
+        kpiId: kpiCId,
+        periods: 12,
+      }),
+    ).rejects.toThrow(OperationError);
+    await expect(
+      callAction(context(VIEWER_USER), "kpis.record", {
+        kpiId: kpiCId,
+        on: "2026-11-01",
+        actualValue: 1,
+      }),
+    ).rejects.toThrow(OperationError);
+
+    for (const user of [OWNER_USER, MEMBER_USER, VIEWER_USER, GUEST_USER]) {
+      const grid = (await callAction(context(user), "kpis.grid", {
+        periods: 12,
+      })) as { kpis: Array<{ id: string }> };
+      expect(grid.kpis.map((k) => k.id)).not.toContain(kpiCId);
+      const list = (await callAction(context(user), "kpis.list", {})) as {
+        kpis: Array<{ id: string }>;
+      };
+      expect(list.kpis.map((k) => k.id)).not.toContain(kpiCId);
+    }
+  });
+
+  it("AC-50: requireKpiAccess and getAccessScoped agree on a KPI with its context", async () => {
+    await withTx(async (tx) => {
+      const viaKpi = await requireKpiAccess(tx, {
         workspaceId,
         memberId: memberMemberId,
         kpiId: kpiCId,
         requires: ACCESS_LEVELS.view,
       });
-      expect(memberAccess.level).toBeGreaterThanOrEqual(ACCESS_LEVELS.view);
-      expect(memberAccess.contextId).toBeNull();
-
-      // Viewer reads it at view
-      const viewerAccess = await requireKpiAccess(tx, {
+      const viaGetter = await getAccessScoped(tx, {
         workspaceId,
-        memberId: viewerMemberId,
-        kpiId: kpiCId,
+        memberId: memberMemberId,
+        resourceType: "kpi",
+        resourceId: kpiCId,
         requires: ACCESS_LEVELS.view,
       });
-      expect(viewerAccess.level).toBe(ACCESS_LEVELS.view);
-      expect(viewerAccess.contextId).toBeNull();
-
-      // §5 straggler test: Viewer refused edit on straggler
-      await expect(
-        requireKpiAccess(tx, {
-          workspaceId,
-          memberId: viewerMemberId,
-          kpiId: kpiCId,
-          requires: ACCESS_LEVELS.edit,
-        }),
-      ).rejects.toThrow(OperationError);
-
-      // Guest refused view on straggler
-      await expect(
-        requireKpiAccess(tx, {
-          workspaceId,
-          memberId: guestMemberId,
-          kpiId: kpiCId,
-          requires: ACCESS_LEVELS.view,
-        }),
-      ).rejects.toThrow(OperationError);
+      expect(viaKpi.contextId).not.toBeNull();
+      expect(viaKpi).toEqual(viaGetter);
     });
-  });
-
-  it("AC-25: when 0037 has not run (all stragglers), any human lists every KPI in grid", async () => {
-    // Delete all KPI access contexts
-    await withTx(async (tx) => {
-      await tx
-        .delete(accessContexts)
-        .where(eq(accessContexts.resourceType, "kpi"));
-    });
-
-    const grid = (await callAction(context(VIEWER_USER), "kpis.grid", {
-      periods: 12,
-    })) as { kpis: Array<{ id: string }> };
-    expect(grid.kpis.length).toBe(3);
   });
 
   it("AC-28: agent bound to space S then unbound loses sight of S's KPIs", async () => {

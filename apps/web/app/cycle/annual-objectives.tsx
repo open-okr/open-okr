@@ -68,7 +68,7 @@ async function Objective({
           href={`/goals/${objective.id}`}
           className="min-w-0 text-sm text-ink hover:underline"
         >
-          {objective.title}
+          <span dir="auto">{objective.title}</span>
           <span className="ms-1.5 text-xs text-ink-3">
             {objective.championName ??
               t("cycle.annualObjectives.noChampionNamed")}

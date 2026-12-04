@@ -12,9 +12,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 let language = "en";
+let requestLocale: string | undefined;
 
 vi.mock("../lib/instance-name", () => ({
   getInstanceName: async () => "Northwind OKR",
+}));
+vi.mock("../lib/locale", () => ({
+  visitorLocaleFromRequest: async () => requestLocale,
 }));
 vi.mock("../lib/pool", () => ({ getPool: () => ({}) }));
 vi.mock("@openokr/core", async (importOriginal) => ({
@@ -31,6 +35,7 @@ const RESET =
 
 beforeEach(() => {
   language = "en";
+  requestLocale = undefined;
 });
 
 describe("the password reset mail", () => {
@@ -50,6 +55,24 @@ describe("the password reset mail", () => {
     language = "ms";
     const mail = await resetPasswordMail("sara@example.com", RESET);
     expect(mail.subject).toBe("Tetapkan semula kata laluan Northwind OKR anda");
+    expect(mail.html).toContain('<html lang="ms" dir="ltr">');
+  });
+});
+
+describe("the password reset mail's language follows the request (languages AC-33, A-8)", () => {
+  it("is German for a visitor on the German sign-in page, whatever the instance language", async () => {
+    language = "en";
+    requestLocale = "de";
+    const mail = await resetPasswordMail("sara@example.com", RESET);
+    expect(mail.html).toContain('<html lang="de" dir="ltr">');
+    expect(mail.subject).not.toBe("Reset your Northwind OKR password");
+    expect(mail.subject).toContain("Northwind OKR");
+  });
+
+  it("falls back to the instance language when there is no request locale", async () => {
+    language = "ms";
+    requestLocale = undefined;
+    const mail = await resetPasswordMail("sara@example.com", RESET);
     expect(mail.html).toContain('<html lang="ms" dir="ltr">');
   });
 });

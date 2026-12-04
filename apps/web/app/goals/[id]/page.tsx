@@ -412,7 +412,9 @@ export default async function GoalPage({
                     : null
                 }
               />
-              <h1 className="text-lg font-bold text-ink">{goal.title}</h1>
+              <h1 dir="auto" className="text-lg font-bold text-ink">
+                {goal.title}
+              </h1>
               <p className="text-xs text-ink-3">
                 {goal.reviewer
                   ? t("common.championsItReviewsItWeight", {
@@ -556,7 +558,7 @@ export default async function GoalPage({
                         hard against the line of metadata above it, which reads
                         as the chart overlapping the row. */}
                     <span className="flex min-w-0 flex-col gap-1">
-                      <span className="text-sm text-ink">
+                      <span dir="auto" className="text-sm text-ink">
                         {keyResult.title}
                       </span>
                       <span className="text-xs text-ink-3">

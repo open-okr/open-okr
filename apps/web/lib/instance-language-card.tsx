@@ -1,4 +1,4 @@
-import { isShippedLocale, LOCALES } from "@openokr/formats";
+import { isShippedLocale, LOCALES, sortLocalesByLabel } from "@openokr/formats";
 import { Button, Card, CardBody, CardHeader, SelectInput } from "@openokr/ui";
 import { getTranslations } from "./translations";
 
@@ -24,7 +24,10 @@ export async function InstanceLanguageCard({
             name="language"
             defaultValue={language}
           >
-            {LOCALES.filter((entry) => entry.shipped).map((entry) => (
+            {sortLocalesByLabel(
+              LOCALES.filter((entry) => entry.shipped),
+              (entry) => t(entry.endonymKey),
+            ).map((entry) => (
               <option key={entry.code} value={entry.code} lang={entry.code}>
                 {t(entry.endonymKey)}
               </option>

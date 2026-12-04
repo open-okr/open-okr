@@ -30,6 +30,7 @@ function inEnglish(children: ReactNode) {
 }
 
 describe("a text field", () => {
+  // languages AC-18: free-text fields carry `dir="auto"`.
   it("follows the direction of user-written text in inputs and text areas", () => {
     inEnglish(
       <>

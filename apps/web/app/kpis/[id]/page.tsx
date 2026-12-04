@@ -218,7 +218,7 @@ export default async function KpiDetailPage({
         <CardHeader className="justify-between">
           <div className="flex min-w-0 flex-col">
             <div className="flex items-center gap-2">
-              <h1 className="truncate text-lg font-bold text-ink">
+              <h1 dir="auto" className="truncate text-lg font-bold text-ink">
                 {kpi.title}
               </h1>
               <Chip tone={stateTone(kpi.state)} dot>
@@ -556,6 +556,7 @@ export default async function KpiDetailPage({
               </p>
               {detail.parent ? (
                 <Link
+                  dir="auto"
                   href={`/kpis/${detail.parent.id}`}
                   className="text-sm text-brand-text hover:underline"
                 >
@@ -583,6 +584,7 @@ export default async function KpiDetailPage({
                       className="flex items-center justify-between gap-2"
                     >
                       <Link
+                        dir="auto"
                         href={`/kpis/${child.id}`}
                         className="min-w-0 flex-1 truncate text-sm text-brand-text hover:underline"
                       >
@@ -610,6 +612,7 @@ export default async function KpiDetailPage({
                   {detail.linkedKeyResults.map((keyResult) => (
                     <li key={keyResult.id}>
                       <Link
+                        dir="auto"
                         href={`/goals/${keyResult.goalId}`}
                         className="text-sm text-brand-text hover:underline"
                       >

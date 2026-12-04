@@ -122,7 +122,7 @@ export async function Capacity({
                 data-testid="capacity-row"
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="truncate text-sm text-ink">
+                  <span dir="auto" className="truncate text-sm text-ink">
                     {keyResult.title}
                   </span>
                   <span className="truncate text-xs text-ink-3">
@@ -145,7 +145,7 @@ export async function Capacity({
                               href={`/initiatives/${initiativeId}`}
                               className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-xs text-ink-2 hover:border-brand"
                             >
-                              {initiative.title}
+                              <span dir="auto">{initiative.title}</span>
                               <Chip
                                 tone={
                                   CAPACITY_TONE[

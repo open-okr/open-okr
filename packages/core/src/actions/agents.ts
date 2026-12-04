@@ -882,6 +882,8 @@ function asSimulated(log: readonly AgentRunLogEntry[]): AgentRunLogEntry[] {
           ...entry,
           kind: "simulated",
           message: `${entry.message} (sandbox: simulated, nothing was committed)`,
+          // `sandbox` tells the screen to wrap the line in its sandbox note.
+          ...(entry.code ? { values: { ...entry.values, sandbox: 1 } } : {}),
         }
       : entry,
   );
@@ -985,6 +987,8 @@ export const runChampion = defineWriteAction({
           taskIndex: 0,
           kind: "denied",
           message: `Halted before starting: the cost cap is ${loaded.costCapUsd} and a run may not spend.`,
+          code: "haltedNoSpend",
+          values: { cap: loaded.costCapUsd },
         });
         // openokr:allow-mutation: the operation's own execute.
         const [halted] = await tx
@@ -1097,6 +1101,8 @@ export const runChampion = defineWriteAction({
           taskIndex: index,
           kind: "applied",
           message: `${ruleKey}: delivered`,
+          code: "ruleDelivered",
+          values: { ruleKey },
         });
       }
       log.push({
@@ -1104,6 +1110,8 @@ export const runChampion = defineWriteAction({
         taskIndex: run.ruleKeys.length,
         kind: "applied",
         message: `${run.recorded} delivered, ${run.suppressed} held with a reason.`,
+        code: "deliveredHeld",
+        values: { recorded: run.recorded, suppressed: run.suppressed },
       });
       if (run.staleFlipped > 0) {
         // The one thing a run does that is not a message. It earns its own line
@@ -1114,6 +1122,8 @@ export const runChampion = defineWriteAction({
           taskIndex: run.ruleKeys.length + 1,
           kind: "applied",
           message: `cadence.staleness: ${run.staleFlipped} goals flipped to outdated.`,
+          code: "stalenessFlipped",
+          values: { count: run.staleFlipped },
         });
       }
 
@@ -1127,6 +1137,8 @@ export const runChampion = defineWriteAction({
           taskIndex: run.ruleKeys.length + 2,
           kind: "applied",
           message: `${run.proposed} change(s) proposed, pending a human.`,
+          code: "changesProposed",
+          values: { count: run.proposed },
         });
       }
 
@@ -1303,6 +1315,8 @@ export const runCoach = defineWriteAction({
           taskIndex: index,
           kind: "applied",
           message: `${ruleKey}: delivered`,
+          code: "ruleDelivered",
+          values: { ruleKey },
         });
       }
       log.push({
@@ -1310,6 +1324,8 @@ export const runCoach = defineWriteAction({
         taskIndex: run.ruleKeys.length,
         kind: "applied",
         message: `${run.recorded} delivered, ${run.suppressed} held with a reason.`,
+        code: "deliveredHeld",
+        values: { recorded: run.recorded, suppressed: run.suppressed },
       });
       if (run.diverged > 0) {
         // A finding is not a message, so it earns its own line. A count of
@@ -1319,6 +1335,8 @@ export const runCoach = defineWriteAction({
           taskIndex: run.ruleKeys.length + 1,
           kind: "applied",
           message: `quality.divergence: ${run.diverged} finding(s) written or refreshed.`,
+          code: "divergenceFindings",
+          values: { count: run.diverged },
         });
       }
       if (run.reviewed > 0) {
@@ -1327,6 +1345,8 @@ export const runCoach = defineWriteAction({
           taskIndex: run.ruleKeys.length + 2,
           kind: "applied",
           message: `Semantic review: ${run.reviewed} finding(s) written or refreshed.`,
+          code: "semanticReview",
+          values: { count: run.reviewed },
         });
       }
 

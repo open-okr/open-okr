@@ -154,7 +154,7 @@ export async function digestItemsFor(
       continue;
     }
     items.push({
-      summary: summaryFor(row, input.locale),
+      summary: summaryFor(row, input.locale, input.memberId),
       reason: row.reason,
       actorName: row.actorName ?? null,
       // The inbox is the fallback target, not the workspace root: a line whose
@@ -179,9 +179,15 @@ function summaryFor(
     readonly reason: string;
   },
   locale?: string,
+  readerMemberId?: string,
 ): string {
   if (row.activityKind) {
-    return renderActivity(row.activityKind, row.activityPayload ?? {}, locale);
+    return renderActivity(
+      row.activityKind,
+      row.activityPayload ?? {},
+      locale,
+      readerMemberId,
+    );
   }
   if (row.ruleKey) {
     // The condition METHOD.md states, not a sentence invented here. Per-rule

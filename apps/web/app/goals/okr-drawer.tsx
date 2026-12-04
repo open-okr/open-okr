@@ -930,6 +930,7 @@ function DrawerKeyResultInitiatives({
       ) : (
         initiatives.data.map((initiative) => (
           <Link
+            dir="auto"
             key={initiative.id}
             href={`/initiatives/${initiative.id}`}
             className="text-brand-text hover:underline"
@@ -1058,7 +1059,7 @@ function History({
             className="flex flex-col gap-1.5"
             aria-label={t("okrDrawer.historyOf", { title: keyResult.title })}
           >
-            <h3 className="text-xs font-semibold text-ink">
+            <h3 dir="auto" className="text-xs font-semibold text-ink">
               {keyResult.title}
             </h3>
             {!history ||

@@ -266,6 +266,7 @@
   "activity.kpi.responded.fixNow": "KPI yang tidak sihat sedang dibaiki sekarang, sebagai tugasan dengan pemilik dan tarikh",
   "activity.kpi.responded.keyResult": "KPI yang tidak sihat dijawab dengan satu keputusan utama pada objektif sedia ada",
   "activity.kpi.shared": "KPI dikongsi pada tahap {level}",
+  "activity.kpi.sharedWithYou": "KPI dikongsi dengan anda pada tahap {level}",
   "activity.kpi.tree_created": "Pokok KPI \"{name}\" telah dinamakan",
   "activity.kpi.unshared": "Perkongsian KPI telah dibuang",
   "activity.kpi.updated": "KPI telah disunting ({fields})",

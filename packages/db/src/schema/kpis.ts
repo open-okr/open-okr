@@ -78,9 +78,6 @@ export type KpiStateValue = (typeof KPI_STATES)[number];
 export const KPI_OWNER_KINDS = ["workspace", "space", "member"] as const;
 export type KpiOwnerKind = (typeof KPI_OWNER_KINDS)[number];
 
-export const KPI_SHARE_ACCESS = ["read", "update"] as const;
-export type KpiShareAccess = (typeof KPI_SHARE_ACCESS)[number];
-
 export const kpiTrees = pgTable("kpi_trees", {
   id: uuid("id").primaryKey().$defaultFn(newId),
   workspaceId: uuid("workspace_id")
@@ -267,30 +264,6 @@ export const kpiRecords = pgTable("kpi_records", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
-export const kpiShares = pgTable("kpi_shares", {
-  id: uuid("id").primaryKey().$defaultFn(newId),
-  workspaceId: uuid("workspace_id")
-    .notNull()
-    .references(() => workspaces.id, { onDelete: "cascade" }),
-  kpiId: uuid("kpi_id")
-    .notNull()
-    .references(() => kpis.id, { onDelete: "cascade" }),
-  memberId: uuid("member_id")
-    .notNull()
-    .references(() => workspaceMembers.id, { onDelete: "cascade" }),
-  access: text("access", { enum: KPI_SHARE_ACCESS }).notNull(),
-  createdById: uuid("created_by_id")
-    .notNull()
-    .references(() => workspaceMembers.id),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-});
-
 export const kpiDependencies = pgTable("kpi_dependencies", {
   id: uuid("id").primaryKey().$defaultFn(newId),
   workspaceId: uuid("workspace_id")
@@ -318,4 +291,3 @@ export type KpiTreeRow = typeof kpiTrees.$inferSelect;
 export type KpiCategoryRow = typeof kpiCategories.$inferSelect;
 export type KpiRow = typeof kpis.$inferSelect;
 export type KpiRecordRow = typeof kpiRecords.$inferSelect;
-export type KpiShareRow = typeof kpiShares.$inferSelect;

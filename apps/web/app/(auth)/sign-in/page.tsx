@@ -1,6 +1,5 @@
 "use client";
 
-import { isShippedLocale } from "@openokr/formats";
 import {
   Button,
   CodeInput,
@@ -9,15 +8,14 @@ import {
   useTranslations,
 } from "@openokr/ui";
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { authClient } from "../../../lib/auth-client";
 import { DemoPill } from "../../../lib/demo-pill";
 import { useInstanceName } from "../../../lib/instance-name-context";
-import { LanguageMenu } from "../../../lib/language-menu";
 import { AuthCard, FormError } from "../auth-card";
 import { ResendLink, useLinkHours } from "../resend-link";
+import { VisitorLanguageMenu } from "../visitor-language-menu";
 import { pathAfterSignIn } from "./deletion-actions";
-import { setVisitorLanguage } from "./language-action";
 
 /**
  * What Better Auth answers a sign-in with while the account is being erased
@@ -51,11 +49,10 @@ interface DemoPersona {
  * one-time code challenge when a second factor is enrolled.
  */
 export default function SignInPage() {
-  const { t, locale } = useTranslations();
+  const { t } = useTranslations();
   // The instance this is, not the software it runs (M-33).
   const instanceName = useInstanceName();
 
-  const [languagePending, startLanguage] = useTransition();
   const [error, setError] = useState("");
   // A sign-in hold, in whole minutes, kept apart from `error` because its
   // message carries a link to the reset page (account-lockout.md D12).
@@ -340,22 +337,7 @@ export default function SignInPage() {
           >
             {t("common.createAnAccount")}
           </Link>
-          <LanguageMenu
-            value={isShippedLocale(locale) ? locale : null}
-            current={locale}
-            testId="visitor-language"
-            pending={languagePending}
-            onChoose={(code) => {
-              if (!code) {
-                return;
-              }
-              const data = new FormData();
-              data.set("language", code);
-              startLanguage(async () => {
-                await setVisitorLanguage(data);
-              });
-            }}
-          />
+          <VisitorLanguageMenu />
         </div>
       }
     >

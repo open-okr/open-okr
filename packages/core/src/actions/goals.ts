@@ -1153,15 +1153,6 @@ export const createGoal = defineWriteAction({
        */
       legacy: legacyKey.optional(),
       /**
-       * Accepted and ignored since P9-T02, for one release (PLAN.md §5.1).
-       *
-       * It used to make this action wait for the planning phases, and only
-       * the cycle screen set it, so the API, the command line and the copilot
-       * never waited (completeness review H-09). Whether drafting waits is now
-       * the workspace's practice, decided by `requirePolicy` for every caller.
-       */
-      guided: z.boolean().optional(),
-      /**
        * Why it starts now, when it is added mid-cycle (METHOD.md §2.9,
        * P9-T13-a). Required where the workspace asks for it; kept in the
        * activity either way.
@@ -2274,8 +2265,6 @@ export const createKeyResult = defineWriteAction({
       capacity: z.enum(CAPACITY_VERDICTS).optional(),
       /** The source-system identity, when an import is creating this (P6-T01a). */
       legacy: legacyKey.optional(),
-      /** Accepted and ignored since P9-T02, as on `goals.create`. */
-      guided: z.boolean().optional(),
       /** Why it starts now, when added mid-cycle (§2.9), as on `goals.create`. */
       reason: z.string().trim().min(1).max(500).optional(),
     })

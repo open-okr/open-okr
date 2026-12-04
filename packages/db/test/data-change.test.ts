@@ -59,6 +59,7 @@ import { attachmentRowsFromText } from "../src/data-changes/0033_attachment_rows
 import { shortIds } from "../src/data-changes/0034_short_ids.ts";
 import { indexContentNeverQueued } from "../src/data-changes/0035_index_content_never_queued.ts";
 import { kpiAccessContexts } from "../src/data-changes/0037_kpi_access_contexts.ts";
+import { kpiContextsSweep } from "../src/data-changes/0038_kpi_contexts_sweep.ts";
 import { plainTextDocument } from "../src/data-changes/plain-text-document.ts";
 import { registeredDataChanges } from "../src/data-changes/registry.ts";
 import { runMigrations } from "../src/migrate.ts";
@@ -2381,7 +2382,8 @@ describe("0144: the plain prose columns go, but only once every row has its docu
     expect(outcomes.map((outcome) => outcome.rowsChanged)).toEqual([
       0, 0, 0, 0, 0, 0,
     ]);
-    // The six, and 0034, which migration 0165 ran on its way (plan 0.8.0 C1).
+    // The six, 0034, which migration 0165 ran on its way (plan 0.8.0 C1),
+    // and 0038, which migration 0175 ran on its way (plan 0.11.0 K9).
     const { rows } = await client.query<{ name: string }>(
       "select name from _data_changes where completed_at is not null order by name",
     );
@@ -2393,6 +2395,7 @@ describe("0144: the plain prose columns go, but only once every row has its docu
       "0031_digest_note_document",
       "0032_revalidation_note_documents",
       "0034_short_ids",
+      "0038_kpi_contexts_sweep",
     ]);
   });
 });
@@ -3490,4 +3493,253 @@ describe("0037: kpi access contexts and owner bindings (AC-26, AC-27)", () => {
     });
     expect(secondOutcomes[0]?.rowsChanged).toBe(0);
   });
+});
+
+describe("0038 and 0175: every KPI has its own context in 0.11.0 (AC-45 to AC-48)", () => {
+  /** Every migration before 0175, which needs 0038 and guards on it. */
+  const beforeKpiContextsRequired = (): string => migrationsBefore("0175");
+
+  interface Seeded {
+    readonly workspaceId: string;
+    readonly anaId: string;
+    readonly kpiId: string;
+    readonly workspaceContextId: string;
+  }
+
+  /**
+   * A workspace as 0.10.x leaves it after a 0.9.x pod wrote a space KPI
+   * during the rolling upgrade: the KPI has no context, one activity about
+   * it sits on the workspace context (what the 0.10.x resolver stamped), and
+   * the `kpi.created` activity names the workspace as its subject.
+   */
+  async function seedStraggler(
+    db: DataChangeClient,
+    slug: string,
+  ): Promise<Seeded> {
+    const { rows: fresh } = await db.query<{ id: string }>(
+      "select gen_random_uuid() as id",
+    );
+    const workspaceId = fresh[0]?.id as string;
+    await db.query("select set_config('app.workspace_id', $1, false)", [
+      workspaceId,
+    ]);
+    const { rows } = await db.query<{
+      ana_id: string;
+      kpi_id: string;
+      ws_ctx_id: string;
+    }>(
+      `with w as (
+         insert into workspaces (id, name, slug) values ($1, $2, $2)
+         returning id
+       ), ws_ctx as (
+         insert into access_contexts (id, workspace_id, resource_type, resource_id)
+         select gen_random_uuid(), w.id, 'workspace', w.id from w
+         returning id, workspace_id
+       ), ws_grp as (
+         insert into access_groups (id, workspace_id, kind)
+         select gen_random_uuid(), w.id, 'workspace_standard' from w
+         returning id
+       ), ana as (
+         insert into workspace_members (id, workspace_id, name, kind, status)
+         select gen_random_uuid(), w.id, 'Ana', 'human', 'active' from w
+         returning id, workspace_id
+       ), s as (
+         insert into spaces (id, workspace_id, name)
+         select gen_random_uuid(), w.id, 'Product' from w
+         returning id, workspace_id
+       ), k as (
+         insert into kpis (id, workspace_id, short_id, title, frequency, direction,
+                           target_type, indicator_type, aggregate, owner_kind,
+                           space_id, owner_member_id)
+         select gen_random_uuid(), s.workspace_id, 'K-38-1', 'Space KPI',
+                'monthly', 'higher_better', 'at_least', 'lagging', 'sum',
+                'space', s.id, ana.id
+           from s, ana
+         returning id, workspace_id
+       ), act as (
+         insert into activities (id, workspace_id, kind, actor_kind,
+                                 subject_type, subject_id, context_id, payload)
+         select gen_random_uuid(), k.workspace_id, 'kpi.value_recorded', 'human',
+                'kpi', k.id, ws_ctx.id, '{}'::jsonb
+           from k, ws_ctx
+         union all
+         select gen_random_uuid(), w.id, 'kpi.created', 'human',
+                'workspace', w.id, ws_ctx.id, '{}'::jsonb
+           from w, ws_ctx
+         returning id
+       )
+       select ana.id as ana_id, k.id as kpi_id, ws_ctx.id as ws_ctx_id
+         from ana, k, ws_ctx, (select count(*) from ws_grp) g,
+              (select count(*) from act) a`,
+      [workspaceId, slug],
+    );
+    await db.query("select set_config('app.workspace_id', '', false)");
+    const row = rows[0];
+    if (!row) throw new Error("Seeding failed for 0038");
+    return {
+      workspaceId,
+      anaId: row.ana_id,
+      kpiId: row.kpi_id,
+      workspaceContextId: row.ws_ctx_id,
+    };
+  }
+
+  /** What the sweep is meant to leave, read inside the tenant setting. */
+  async function stateOf(db: DataChangeClient, seeded: Seeded) {
+    await db.query("select set_config('app.workspace_id', $1, false)", [
+      seeded.workspaceId,
+    ]);
+    const contexts = await db.query<{ id: string }>(
+      `select id from access_contexts
+        where resource_type = 'kpi' and resource_id = $1
+          and deleted_at is null`,
+      [seeded.kpiId],
+    );
+    const contextId = contexts.rows[0]?.id ?? null;
+    const bindings = await db.query<{ binding: string }>(
+      `select concat_ws(':', g.kind, coalesce(g.member_id::text, '-'),
+                        b.level, coalesce(b.tag, '-')) as binding
+         from access_bindings b join access_groups g on g.id = b.group_id
+        where b.context_id = $1 and b.deleted_at is null
+        order by 1`,
+      [contextId],
+    );
+    const activities = await db.query<{ kind: string; context_id: string }>(
+      "select kind, context_id from activities order by kind",
+    );
+    await db.query("select set_config('app.workspace_id', '', false)");
+    return {
+      contexts: contexts.rows.length,
+      contextId,
+      bindings: bindings.rows.map((row) => row.binding),
+      activities: activities.rows,
+    };
+  }
+
+  function expectSwept(
+    state: Awaited<ReturnType<typeof stateOf>>,
+    seeded: Seeded,
+  ) {
+    expect(state.contexts).toBe(1);
+    expect(state.bindings).toEqual([
+      `member:${seeded.anaId}:100:owner`,
+      "workspace_standard:-:10:-",
+    ]);
+    expect(state.activities).toEqual([
+      // kpi.created names the workspace, and stays on its context.
+      { kind: "kpi.created", context_id: seeded.workspaceContextId },
+      { kind: "kpi.value_recorded", context_id: state.contextId },
+    ]);
+  }
+
+  /** A scratch database the owner role owns, as a deployment's migrator. */
+  async function asOwner(
+    run: (owner: pg.Client) => Promise<void>,
+  ): Promise<void> {
+    const wb = await workerDb();
+    const ownerDb = `${scratchDb}_owner`;
+    await wb.admin.query(`drop database if exists ${ownerDb} with (force)`);
+    await wb.admin.query(
+      `create database ${ownerDb} owner ${testDbEnv.ownerRole} ` +
+        `encoding 'UTF8' lc_collate 'C' lc_ctype 'C' template template0`,
+    );
+    const owner = new pg.Client(
+      connectionOptions(ownerDb, testDbEnv.ownerRole),
+    );
+    await owner.connect();
+    try {
+      await run(owner);
+    } finally {
+      await owner.end();
+      await wb.admin.query(`drop database if exists ${ownerDb} with (force)`);
+    }
+  }
+
+  it("AC-45 and AC-46: gives the KPI its context and bindings, moves its activity off the workspace context, and runs again as nothing", async () => {
+    await runMigrations(client, { dirs: [beforeKpiContextsRequired()] });
+    const seeded = await seedStraggler(client, "acme-38");
+
+    const [first] = await runDataChanges(client, {
+      scripts: [kpiContextsSweep],
+    });
+    expect(first?.rowsChanged).toBeGreaterThan(0);
+    expectSwept(await stateOf(client, seeded), seeded);
+
+    await client.query("delete from _data_changes");
+    const [second] = await runDataChanges(client, {
+      scripts: [kpiContextsSweep],
+    });
+    expect(second?.rowsChanged).toBe(0);
+  });
+
+  it("sees every workspace when it runs as the table owner, under the tenant floor", async () => {
+    await asOwner(async (owner) => {
+      await runMigrations(owner, { dirs: [beforeKpiContextsRequired()] });
+      const acme = await seedStraggler(owner, "acme-38");
+      const other = await seedStraggler(owner, "other-38");
+
+      await runDataChanges(owner, { scripts: [kpiContextsSweep] });
+
+      expectSwept(await stateOf(owner, acme), acme);
+      expectSwept(await stateOf(owner, other), other);
+    });
+  }, 60_000);
+
+  it("AC-47: the migrator runs 0038 on a 0.10.x instance that never ran it, then the guard passes", async () => {
+    await asOwner(async (owner) => {
+      await runMigrations(owner, { dirs: [beforeKpiContextsRequired()] });
+      const seeded = await seedStraggler(owner, "acme-38");
+
+      const lines: string[] = [];
+      const applied = await runMigrations(owner, {
+        dirs: [MIGRATIONS],
+        log: (line) => lines.push(line),
+      });
+
+      expect(applied).toContain("0175_kpi_contexts_required.sql");
+      expect(lines.join("\n")).toMatch(
+        /0175_kpi_contexts_required\.sql needs data change 0038_kpi_contexts_sweep/,
+      );
+      const { rows } = await owner.query(
+        "select completed_at from _data_changes where name = '0038_kpi_contexts_sweep'",
+      );
+      expect(rows[0]?.completed_at).not.toBeNull();
+      expectSwept(await stateOf(owner, seeded), seeded);
+    });
+  }, 60_000);
+
+  it("AC-48: refuses, naming the count and the fix, when a KPI with no context arrived after 0038 finished", async () => {
+    await asOwner(async (owner) => {
+      await runMigrations(owner, { dirs: [beforeKpiContextsRequired()] });
+      await runDataChanges(owner, { scripts: [kpiContextsSweep] });
+      const seeded = await seedStraggler(owner, "acme-38");
+
+      const refused = await runMigrations(owner, { dirs: [MIGRATIONS] }).then(
+        () => null,
+        (error: unknown) => error as Error,
+      );
+      expect(refused?.message).toMatch(
+        /0175_kpi_contexts_required\.sql failed/,
+      );
+      expect(refused?.message).toContain(
+        "1 KPI(s) still have no access context",
+      );
+      expect(refused?.message).toContain(
+        "delete from _data_changes where name = '0038_kpi_contexts_sweep'",
+      );
+      const { rows } = await owner.query<{ n: string }>(
+        "select count(*)::text as n from _migrations where name = '0175_kpi_contexts_required.sql'",
+      );
+      expect(rows[0]?.n).toBe("0");
+      expect((await stateOf(owner, seeded)).contexts).toBe(0);
+
+      // What the message says to do, and the start that follows.
+      await owner.query(
+        "delete from _data_changes where name = '0038_kpi_contexts_sweep'",
+      );
+      const applied = await runMigrations(owner, { dirs: [MIGRATIONS] });
+      expect(applied).toContain("0175_kpi_contexts_required.sql");
+      expectSwept(await stateOf(owner, seeded), seeded);
+    });
+  }, 60_000);
 });

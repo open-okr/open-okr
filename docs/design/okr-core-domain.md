@@ -289,7 +289,7 @@ quarter.
 | Header | S-04's mode toggle (Quarterly, Annual) where a chip used to name the mode, and a picker of every cycle in the chosen horizon when there is more than one. Planning happens before a period starts (§2.4), which is when the cycle being planned is not the one containing today |
 | Links inside the screen | A cycle opened by id or through the annual horizon travels with every phase link and every gate remedy that points back at `/cycle`. The quarter keeps the short address |
 | Create | Makes a cycle in the horizon being read, then opens it. The empty annual horizon says what the annual cycle holds and offers the create to a member with full access |
-| Phase 6 calibration | §7.6's own sentences from `packages/method`, which `pnpm method:check` compares word for word, and a calibration recorded before P9-T13-c-b, shown read-only. The form that made one is gone: METHOD v2 retired the once-a-cycle calibration (migration 0118), and a target now moves under §2.9's rule |
+| Phase 6 calibration | §7.6's own sentences from `packages/method`, which `pnpm method:check` compares word for word, and a calibration recorded before P9-T13-c-b, shown read-only. The form that made one is gone: METHOD v2 retired the once-a-cycle calibration (migration 0118), and a target now moves under §2.9's rule. 0.11.0 stops showing the old record (awaiting design approval, [adaptable-practice.md](adaptable-practice.md) §3.1) |
 
 **Given** a workspace with only its provisioned quarter, **when** a member with
 full access opens the annual horizon, enters a day in this year and presses

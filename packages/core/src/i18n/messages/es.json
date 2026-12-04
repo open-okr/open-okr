@@ -266,6 +266,7 @@
   "activity.kpi.responded.fixNow": "Se está corrigiendo un indicador en mal estado mediante una tarea con responsable y fecha",
   "activity.kpi.responded.keyResult": "Se respondió a un indicador en mal estado con un resultado clave de un objetivo existente",
   "activity.kpi.shared": "Se compartió un indicador en {level}",
+  "activity.kpi.sharedWithYou": "Se compartió contigo un indicador con acceso de {level}",
   "activity.kpi.tree_created": "Se nombró el árbol de indicadores «{name}»",
   "activity.kpi.unshared": "Se dejó de compartir un indicador",
   "activity.kpi.updated": "Se editó un indicador ({fields})",

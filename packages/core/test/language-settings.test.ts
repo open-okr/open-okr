@@ -42,6 +42,9 @@ beforeEach(async () => {
   await (await workerDb()).truncateAllTables();
 });
 
+// languages AC-13 (resolution half): members resolve to the instance language
+// and saving another field keeps `xx`. The picker half is
+// `apps/web/test/general-language-unavailable.test.tsx`.
 it("skips an unavailable workspace language and preserves it when another setting is saved", async () => {
   const call = await context();
   const { admin } = await workerDb();

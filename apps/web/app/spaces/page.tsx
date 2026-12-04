@@ -87,7 +87,9 @@ export default async function SpacesPage() {
                     className="flex items-center justify-between gap-3 rounded-md px-3 py-2 hover:bg-bg-2"
                   >
                     <span className="flex flex-col">
-                      <span className="font-medium text-ink">{space.name}</span>
+                      <span dir="auto" className="font-medium text-ink">
+                        {space.name}
+                      </span>
                       {space.mission ? (
                         <span className="text-sm text-ink-3">
                           {space.mission}

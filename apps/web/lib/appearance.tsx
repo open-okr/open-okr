@@ -1,6 +1,11 @@
 "use client";
 
-import { isShippedLocale, LOCALES, type LocaleCode } from "@openokr/formats";
+import {
+  isShippedLocale,
+  LOCALES,
+  type LocaleCode,
+  sortLocalesByLabel,
+} from "@openokr/formats";
 import { SelectInput, Tooltip, useTheme, useTranslations } from "@openokr/ui";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -68,6 +73,8 @@ export function AppearanceControl({
   readonly language?: LocaleCode | null;
 }) {
   const { t } = useTranslations();
+  // Endonyms are the same in every UI language, so one fixed collation.
+  const languages = sortLocalesByLabel(LANGUAGES, (o) => t(o.label));
   const { theme, density, width, setTheme, setDensity, setWidth } = useTheme();
   const [problem, setProblem] = useState<string | null>(null);
   const [pendingLanguage, setPendingLanguage] = useState<LocaleCode | null>(
@@ -166,7 +173,7 @@ export function AppearanceControl({
           }}
         >
           <option value="">{t("appearance.followWorkspace")}</option>
-          {LANGUAGES.map((option) => (
+          {languages.map((option) => (
             <option key={option.value} value={option.value} lang={option.value}>
               {t(option.label)}
             </option>

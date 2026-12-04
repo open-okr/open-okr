@@ -46,6 +46,7 @@ import { shortIds } from "./0034_short_ids.ts";
 import { indexContentNeverQueued } from "./0035_index_content_never_queued.ts";
 import { sessionRolePermissions } from "./0036_session_role_permissions.ts";
 import { kpiAccessContexts } from "./0037_kpi_access_contexts.ts";
+import { kpiContextsSweep } from "./0038_kpi_contexts_sweep.ts";
 
 export function registeredDataChanges(
   encryptionKey: string | undefined,
@@ -106,5 +107,6 @@ export function registeredDataChanges(
     indexContentNeverQueued,
     sessionRolePermissions,
     kpiAccessContexts,
+    kpiContextsSweep,
   ];
 }

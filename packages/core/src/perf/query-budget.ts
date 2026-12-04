@@ -140,10 +140,12 @@ export const LIST_BUDGETS: readonly ListBudget[] = [
   { action: "initiatives.list", input: {}, queries: 6 },
   { action: "spaces.list", input: {}, queries: 3 },
   { action: "people.directory", input: {}, queries: 2 },
-  { action: "review.inbox", input: {}, queries: 17 },
+  { action: "review.inbox", input: {}, queries: 13 },
   { action: "cycles.list", input: {}, queries: 5 },
-  { action: "notifications.list", input: {}, queries: 7 },
-  // Includes the constant cost of the KPI access filter.
+  { action: "notifications.list", input: {}, queries: 3 },
+  // Includes the constant cost of the KPI access filter. Measured again at
+  // 0.11.0 K10, which took the filter from two statements to one: still 5
+  // here, because this workspace holds no KPI and the filter does not run.
   { action: "kpis.grid", input: {}, queries: 5 },
 ];
 

@@ -266,6 +266,7 @@
   "activity.kpi.responded.fixNow": "Un ICP en difficulté est en cours de redressement sous forme de tâche avec un responsable et une échéance",
   "activity.kpi.responded.keyResult": "Un ICP en difficulté a été pris en charge par un résultat clé dans un objectif existant",
   "activity.kpi.shared": "Un ICP a été partagé avec {level}",
+  "activity.kpi.sharedWithYou": "Un ICP a été partagé avec vous en {level}",
   "activity.kpi.tree_created": "L’arborescence d’ICP « {name} » a été nommée",
   "activity.kpi.unshared": "Le partage d’un ICP a été supprimé",
   "activity.kpi.updated": "Un ICP a été modifié ({fields})",

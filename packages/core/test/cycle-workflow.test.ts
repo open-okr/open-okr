@@ -790,18 +790,11 @@ describe("the workflow actions", () => {
     );
   });
 
-  it("still reads back a calibration recorded before it retired, and who recorded it", async () => {
-    // Completeness review M-06 made phase 6 read the row; it is history now,
-    // and the table stays one more release (PLAN.md §5.1). Written straight
-    // into the table because no action can write one any more.
+  it("CAL-1: no longer reads a calibration recorded before it retired; calibration is null and the row stays", async () => {
+    // 0.11.0 R1 (adaptable-practice.md §3.1): `workflow.read` stops reading
+    // the retired table and keeps the key, always null, until 0.12.0. Written
+    // straight into the table because no action can write one any more.
     const wb = await workerDb();
-    const before = await callAction(
-      { pool: wb.appPool, ...context() },
-      "workflow.read",
-      { cycleId },
-    );
-    expect(before.calibration).toBeNull();
-
     await wb.admin.query(
       `insert into cycle_calibrations (id, workspace_id, cycle_id, reason, author_member_id)
        values (gen_random_uuid(), $1, $2, $3,
@@ -813,16 +806,18 @@ describe("the workflow actions", () => {
       ],
     );
 
-    const after = await callAction(
+    const read = await callAction(
       { pool: wb.appPool, ...context() },
       "workflow.read",
       { cycleId },
     );
-    expect(after.calibration?.reason).toBe(
-      "The regulator moved the launch window to November",
+    expect(read).toHaveProperty("calibration", null);
+
+    const { rows } = await wb.admin.query<{ n: string }>(
+      "select count(*)::text as n from cycle_calibrations where cycle_id = $1",
+      [cycleId],
     );
-    expect(after.calibration?.authorName).toBe("Workflow Owner");
-    expect(Number.isNaN(Date.parse(after.calibration?.at ?? ""))).toBe(false);
+    expect(rows[0]?.n).toBe("1");
   });
 
   it("promotes an issue into a priority in one write", async () => {

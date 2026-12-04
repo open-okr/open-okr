@@ -34,11 +34,15 @@ export const SAME_AS_ENGLISH: Record<string, Record<string, string>> = {
     ...ENDONYMS,
     ...VENDOR_NAMES,
     "search.exportButton.excel": "Product name",
+    "error.budget.metric.tokens":
+      'The AI term "tokens" is used as is in this language.',
   },
   pt: {
     ...ENDONYMS,
     ...VENDOR_NAMES,
     "search.exportButton.excel": "Product name",
+    "error.budget.metric.tokens":
+      'The AI term "tokens" is used as is in this language.',
   },
   ar: {
     ...ENDONYMS,

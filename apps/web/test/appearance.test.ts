@@ -163,8 +163,9 @@ describe("the appearance control", () => {
     expect(locale).toContain("resolveMemberLanguage");
     // Member first, then the workspace: the more specific answer wins, and an
     // organisation that set a language meant it for the people in it.
-    expect(memberLanguage.indexOf("people.readMember")).toBeLessThan(
-      memberLanguage.indexOf("workspace.overview"),
+    expect(memberLanguage.indexOf("return stored.member")).toBeGreaterThan(0);
+    expect(memberLanguage.indexOf("return stored.member")).toBeLessThan(
+      memberLanguage.indexOf("return stored.workspace"),
     );
     const layout = at("../app/layout.tsx");
     expect(layout).toContain("lang={locale}");

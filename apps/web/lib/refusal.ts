@@ -1,6 +1,6 @@
 import { OperationError } from "@openokr/core";
 import type { MessageValues } from "@openokr/ui";
-import { ERROR_MESSAGE_KEYS } from "./error-messages";
+import { translateErrorMessage } from "./error-messages";
 
 /**
  * The sentence a refused save is shown with, or null when it was not refused
@@ -57,8 +57,7 @@ export function operationMessage(
   if (error.code === "forbidden" && ACCESS_REFUSAL.test(error.message)) {
     return t("refusal.forbidden");
   }
-  const key = ERROR_MESSAGE_KEYS.get(error.message);
-  return key === undefined ? error.message : t(key);
+  return translateErrorMessage(error.message, t);
 }
 
 /** One refused field, as a Zod issue carries it. Read by shape, as above. */

@@ -10,6 +10,7 @@ import {
   type LocaleDirection,
   languageName,
   SHIPPED_LOCALES,
+  sortLocalesByLabel,
 } from "../src/locales.ts";
 
 describe("locales registry", () => {
@@ -29,6 +30,9 @@ describe("locales registry", () => {
     expect(LOCALES).toHaveLength(10);
   });
 
+  // languages AC-15 (the `dir="rtl"` source for `ar`; the rendered <html> is
+  // asserted in e2e/s43-accessibility.spec.ts and s43b, the bar fill and
+  // mirrored charts in apps/web/test/chart-direction.test.tsx).
   it("assigns Intl tags and directions exactly as languages §3", () => {
     const expected: Record<
       LocaleCode,
@@ -121,5 +125,45 @@ describe("locales registry", () => {
     expect(languageName("fr")).toBe("French (Français)");
     expect(languageName("it")).toBe("Italian (Italiano)");
     expect(languageName("id")).toBe("Indonesian (Bahasa Indonesia)");
+  });
+});
+
+describe("sortLocalesByLabel", () => {
+  const endonyms: Record<string, string> = {
+    en: "English",
+    ms: "Bahasa Melayu",
+    "zh-Hans": "简体中文",
+    es: "Español",
+    ar: "العربية",
+    de: "Deutsch",
+    pt: "Português",
+    fr: "Français",
+    it: "Italiano",
+    id: "Bahasa Indonesia",
+  };
+
+  it("orders the shipped languages alphabetically by endonym", () => {
+    const sorted = sortLocalesByLabel(
+      LOCALES.filter((l) => l.shipped),
+      (l) => endonyms[l.code] ?? l.code,
+    ).map((l) => l.code);
+    expect(sorted).toEqual([
+      "id",
+      "ms",
+      "de",
+      "en",
+      "es",
+      "fr",
+      "it",
+      "pt",
+      "ar",
+      "zh-Hans",
+    ]);
+  });
+
+  it("does not change the registry order", () => {
+    const before = LOCALES.map((l) => l.code);
+    sortLocalesByLabel(LOCALES, (l) => endonyms[l.code] ?? l.code);
+    expect(LOCALES.map((l) => l.code)).toEqual(before);
   });
 });

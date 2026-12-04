@@ -75,6 +75,7 @@ export function MyWeek({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <span className="flex min-w-0 flex-col">
                   <Link
+                    dir="auto"
                     href={`/goals/${goal.id}`}
                     className="text-sm font-semibold text-ink hover:underline"
                   >
@@ -122,7 +123,7 @@ export function MyWeek({
                       key={keyResult.id}
                       className="flex items-center justify-between gap-2 text-xs"
                     >
-                      <span className="min-w-0 truncate text-ink-2">
+                      <span dir="auto" className="min-w-0 truncate text-ink-2">
                         {keyResult.title}
                       </span>
                       <span className="flex-none text-ink-3">

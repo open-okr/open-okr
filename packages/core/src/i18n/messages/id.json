@@ -266,6 +266,7 @@
   "activity.kpi.responded.fixNow": "KPI yang tidak sehat sedang ditangani sebagai tugas dengan pemilik dan tenggat",
   "activity.kpi.responded.keyResult": "KPI yang tidak sehat ditangani dengan hasil utama pada sasaran yang sudah ada",
   "activity.kpi.shared": "KPI dibagikan di {level}",
+  "activity.kpi.sharedWithYou": "KPI dibagikan kepada Anda dengan akses {level}",
   "activity.kpi.tree_created": "Pohon KPI diberi nama \"{name}\"",
   "activity.kpi.unshared": "Pembagian KPI dihentikan",
   "activity.kpi.updated": "KPI diubah ({fields})",

@@ -263,7 +263,9 @@ export async function Drafting({
            * few characters (usability review N4). */}
           <CardHeader className="flex-wrap justify-between">
             <div className="flex min-w-0 flex-1 basis-64 flex-col">
-              <h2 className="text-sm font-bold text-ink">{goal.title}</h2>
+              <h2 dir="auto" className="text-sm font-bold text-ink">
+                {goal.title}
+              </h2>
               <p className="text-xs text-ink-3">
                 {goal.reviewer
                   ? t("common.championsItReviewsIt", {
@@ -397,7 +399,7 @@ export async function Drafting({
                     >
                       <div className="flex items-start justify-between gap-2.5">
                         <span className="flex min-w-0 flex-col">
-                          <span className="text-sm text-ink">
+                          <span dir="auto" className="text-sm text-ink">
                             {keyResult.title}
                           </span>
                           <span className="text-xs text-ink-3">

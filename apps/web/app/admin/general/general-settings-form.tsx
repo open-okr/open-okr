@@ -1,6 +1,6 @@
 "use client";
 
-import { isShippedLocale, LOCALES } from "@openokr/formats";
+import { isShippedLocale, LOCALES, sortLocalesByLabel } from "@openokr/formats";
 import {
   Button,
   Card,
@@ -196,7 +196,10 @@ export function GeneralSettingsForm({
             <option value="">
               {t("admin.general.generalSettingsForm.followInstance")}
             </option>
-            {LOCALES.filter((l) => l.shipped).map((l) => (
+            {sortLocalesByLabel(
+              LOCALES.filter((l) => l.shipped),
+              (l) => t(l.endonymKey),
+            ).map((l) => (
               <option key={l.code} value={l.code}>
                 {t(l.endonymKey)}
               </option>

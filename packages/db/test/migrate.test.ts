@@ -451,5 +451,9 @@ describe("a migration that declares a data change it needs", () => {
     expect(declared.get("0165_short_ids_not_null.sql")).toEqual([
       "0034_short_ids",
     ]);
+    // 0.11.0's guard waits for its KPI context sweep (plan 0.11.0 K9).
+    expect(declared.get("0175_kpi_contexts_required.sql")).toEqual([
+      "0038_kpi_contexts_sweep",
+    ]);
   });
 });

@@ -210,6 +210,8 @@ describe("what the answer is told about the card (plan 0.8.1 A2)", () => {
 it.each([
   ["en", "English"],
   ["ms", "Malay (Bahasa Melayu)"],
+  // languages AC-25: a member with `id` gets a prompt that names Indonesian.
+  ["id", "Indonesian (Bahasa Indonesia)"],
 ] as const)(
   "instructs both answer paths to write in the %s locale",
   async (locale, language) => {
@@ -225,6 +227,26 @@ it.each([
     }
   },
 );
+
+// languages AC-25, the last clause: "reply in English" switches the answer to
+// English for a member whose interface is Indonesian.
+it("switches both answer paths to English when an Indonesian member asks for it", async () => {
+  const { drafter, provider } = drafterOver(["The answer.\nSOURCES: none"]);
+  const asked = {
+    ...question,
+    locale: "id" as const,
+    question: "Bagaimana aktivasi? Please reply in English.",
+  };
+  await drafter.answerGrounded?.(asked);
+  await collect(streamOf(drafter, asked));
+  expect(provider.requests).toHaveLength(2);
+  for (const request of provider.requests) {
+    expect(request.messages[0]?.content).toContain(
+      "Write the answer in English",
+    );
+    expect(request.messages[0]?.content).not.toContain("Indonesian");
+  }
+});
 
 describe("who the answer is told is asking (plan 0.9.0 L7b)", () => {
   const systemNotes = (provider: ScriptedProvider) =>

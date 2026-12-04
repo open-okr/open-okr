@@ -241,7 +241,7 @@ export function GoalWrites({
                   key={keyResult.id}
                   className="flex flex-wrap items-center justify-between gap-2.5"
                 >
-                  <span className="min-w-0 text-xs text-ink-2">
+                  <span dir="auto" className="min-w-0 text-xs text-ink-2">
                     {keyResult.title}
                   </span>
                   <Button

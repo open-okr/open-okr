@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { canonThresholds, defaultPractice } from "@openokr/method";
-import { TranslationsProvider } from "@openokr/ui";
+import { TranslationsProvider, translate } from "@openokr/ui";
+import { CATALOGUES } from "@openokr/ui/catalogues";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   type CoachKeyResult,
   type CoachObjective,
@@ -46,18 +47,32 @@ const keyResult = (confidence: number): CoachKeyResult => ({
   keyResultKind: "metric",
 });
 
-async function render(kind: CoachObjective["kind"], confidences: number[]) {
+async function render(
+  kind: CoachObjective["kind"],
+  confidences: number[],
+  options: {
+    readonly locale?: "en" | "fr";
+    readonly title?: string;
+    readonly checkTitles?: readonly { id: string; title: string }[];
+  } = {},
+) {
   await act(async () => {
     root.render(
-      <TranslationsProvider locale="en">
+      <TranslationsProvider
+        locale={options.locale ?? "en"}
+        catalogue={CATALOGUES[options.locale ?? "en"]}
+      >
         <DraftCoach
-          objective={objective(kind)}
+          objective={{
+            ...objective(kind),
+            ...(options.title ? { title: options.title } : {}),
+          }}
           keyResults={confidences.map(keyResult)}
           thresholds={canonThresholds()}
           practice={defaultPractice()}
           // No titles, so each verdict is shown by its id, which is what
           // these assertions read.
-          checkTitles={[]}
+          checkTitles={options.checkTitles ?? []}
         />
       </TranslationsProvider>,
     );
@@ -97,5 +112,40 @@ describe("the draft coach by kind", () => {
     );
     await render("aspirational", [0.9, 0.4]);
     expect(floor()).toBeNull();
+  });
+});
+
+describe("the draft coach in French with the AI provider off (languages AC-24)", () => {
+  const fr = (key: string) => translate(CATALOGUES.fr ?? {}, key);
+  const en = (key: string) => translate(CATALOGUES.en, key);
+
+  test("shows every coach label and notice in French and calls nothing", async () => {
+    // The coach is a client component with no provider port. A fetch would be
+    // the only way it could reach one, so none may happen.
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      await render("committed", [0.9, 0.4], {
+        locale: "fr",
+        title: "Launch the new customer portal",
+        checkTitles: [{ id: "OBJ-1", title: fr("method.rule.OBJ-1.title") }],
+      });
+      const text = chips();
+
+      expect(text).toContain(fr("cycle.draftCoach.objectiveCheckedAsYou"));
+      expect(text).toContain(fr("method.rule.OBJ-1.title"));
+      expect(floor()?.textContent).toBe(
+        fr("method.coach.quality.committed_floor"),
+      );
+      // None of the English wording is left on the card.
+      expect(text).not.toContain(en("cycle.draftCoach.objectiveCheckedAsYou"));
+      expect(text).not.toContain(en("method.rule.OBJ-1.title"));
+      expect(floor()?.textContent).not.toBe(
+        en("method.coach.quality.committed_floor"),
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

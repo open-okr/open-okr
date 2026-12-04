@@ -14807,6 +14807,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "kpiAccess": {
+                              "default": {
+                                "contextsCreated": 0,
+                                "bindingsAdded": 0
+                              },
+                              "type": "object",
+                              "properties": {
+                                "contextsCreated": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "bindingsAdded": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "contextsCreated",
+                                "bindingsAdded"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -14815,7 +14839,8 @@
                             "skipped",
                             "blobs",
                             "leftOut",
-                            "proposalsLeftBehind"
+                            "proposalsLeftBehind",
+                            "kpiAccess"
                           ],
                           "additionalProperties": false
                         },
@@ -22179,7 +22204,14 @@
                                   "proposed",
                                   "read",
                                   "applied",
-                                  "failed"
+                                  "failed",
+                                  "haltedNoSpend",
+                                  "ruleDelivered",
+                                  "deliveredHeld",
+                                  "stalenessFlipped",
+                                  "changesProposed",
+                                  "divergenceFindings",
+                                  "semanticReview"
                                 ]
                               },
                               "values": {
@@ -22422,7 +22454,14 @@
                                   "proposed",
                                   "read",
                                   "applied",
-                                  "failed"
+                                  "failed",
+                                  "haltedNoSpend",
+                                  "ruleDelivered",
+                                  "deliveredHeld",
+                                  "stalenessFlipped",
+                                  "changesProposed",
+                                  "divergenceFindings",
+                                  "semanticReview"
                                 ]
                               },
                               "values": {
@@ -23169,7 +23208,14 @@
                                     "proposed",
                                     "read",
                                     "applied",
-                                    "failed"
+                                    "failed",
+                                    "haltedNoSpend",
+                                    "ruleDelivered",
+                                    "deliveredHeld",
+                                    "stalenessFlipped",
+                                    "changesProposed",
+                                    "divergenceFindings",
+                                    "semanticReview"
                                   ]
                                 },
                                 "values": {
@@ -42151,9 +42197,6 @@
                       "id"
                     ]
                   },
-                  "guided": {
-                    "type": "boolean"
-                  },
                   "reason": {
                     "type": "string",
                     "minLength": 1,
@@ -43395,9 +43438,6 @@
                       "type",
                       "id"
                     ]
-                  },
-                  "guided": {
-                    "type": "boolean"
                   },
                   "reason": {
                     "type": "string",

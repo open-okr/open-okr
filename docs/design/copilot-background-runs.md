@@ -147,8 +147,8 @@ rather than dead-lettering in production.
   token count and cost the provider reported when its stream ended. A stream
   that stops without finishing keeps what arrived and says it stopped
   partway. A drafter that cannot stream still answers whole, as before.
-- **No stop control on a background run.** Stopping used to be cancelling the
-  request; there is no request now. A member who wants a run to stop has
-  nothing to press, and that is a gap worth a row rather than something to
-  improvise here.
+- **Stopping a background run is a member's Stop control** (plan 0.8.1 W4).
+  Stopping used to be cancelling the request; there is no request now. The
+  run asks between chunks whether its member pressed Stop (`background.ts`),
+  keeps what already arrived and says it stopped partway.
 - **No replay of prose already published**, for the reason above.

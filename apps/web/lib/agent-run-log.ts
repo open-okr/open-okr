@@ -51,6 +51,13 @@ const RUN_LOG_KEYS: Readonly<Record<AgentRunLogCode, string>> = {
   read: "agents.runLog.read",
   applied: "agents.runLog.applied",
   failed: "agents.runLog.failed",
+  haltedNoSpend: "agents.runLog.haltedNoSpend",
+  ruleDelivered: "agents.runLog.ruleDelivered",
+  deliveredHeld: "agents.runLog.deliveredHeld",
+  stalenessFlipped: "agents.runLog.stalenessFlipped",
+  changesProposed: "agents.runLog.changesProposed",
+  divergenceFindings: "agents.runLog.divergenceFindings",
+  semanticReview: "agents.runLog.semanticReview",
 };
 
 /** A code a newer release wrote is shown by its stored sentence, not a key. */
@@ -85,11 +92,18 @@ export function runLogText(entry: RunLogLine, t: Translate): string {
     return entry.message;
   }
   const values: Record<string, string | number> = {};
+  let sandboxed = false;
   for (const [name, value] of Object.entries(entry.values ?? {})) {
+    if (name === "sandbox") {
+      // Set by a sandbox run on a line it would have written; not a hole.
+      sandboxed = true;
+      continue;
+    }
     values[name] =
       SENTENCE_VALUES.has(name) && typeof value === "string"
         ? sentence(value, t)
         : value;
   }
-  return t(RUN_LOG_KEYS[entry.code], values);
+  const line = t(RUN_LOG_KEYS[entry.code], values);
+  return sandboxed ? t("agents.runLog.sandboxed", { line }) : line;
 }

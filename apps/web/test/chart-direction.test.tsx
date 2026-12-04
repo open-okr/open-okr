@@ -18,6 +18,7 @@ function chartIn(direction: "ltr" | "rtl", chart: ReactNode) {
   return host;
 }
 
+// languages AC-15: progress bars fill from the right in RTL.
 describe("chart direction (languages §9)", () => {
   test("a progress fill leaves the unfilled space at the inline end in RTL", () => {
     const chart = chartIn("rtl", <Bar value={40} />);
