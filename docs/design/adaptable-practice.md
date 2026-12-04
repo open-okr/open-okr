@@ -167,9 +167,78 @@ All additive. Each new table gets `workspace_id` and its row-level security poli
 | Blocker-type enum | add `approach_not_working`, `other` (migration 0128) | None |
 | Close-decision enum | add `achieved`, `defer` | None |
 | `kpis` | `target_type`, `green_low`, `green_high`, `red_low`, `red_high`; aggregate enum adds `last`, `first` (migration 0125) | `target_type` from `direction` |
-| `cycle_calibrations` | Stop writing in this release. The unique one-per-cycle index is dropped. The table is removed one release later | None |
+| `cycle_calibrations` | Stop writing in this release. The unique one-per-cycle index is dropped. The table is removed one release later. **Still read at 0.10.0**; 0.11.0 stops the read and 0.12.0 drops it (§3.1) | None |
 
 DATABASE.md and the TECHNICAL-PLAN.md §7.2 importer mapping change in the same task as each migration. For FlowyTeam there is no key result type to map: corrected at P9-T12a, because neither its schema (`reference/flowyteam-okr-kpi-tasks-model.md`, "There is no KR 'type' enum") nor its API carries the `metric_type` this line once named. An imported key result is metric, or maintain where the importer already reads its equal baseline and target as one.
+
+### 3.1 Retiring the cycle_calibrations read (0.11.0)
+
+**Status: awaiting design approval (K-Q3).** Row R1 of the [0.11.0 release plan](../plans/release-0.11.0.md) §3a, with Akmal's answer R-Q1 a) of §7.3 (3 December 2026): stop reading in 0.11.0, drop in 0.12.0. This design owns the table's retirement (the `cycle_calibrations` row of §3 above), so the section is here. [okr-core-domain.md](okr-core-domain.md) §3 owns the phase 6 screen and points here. No code before "design approved".
+
+#### What is true at HEAD (`agung`, `d21197af`)
+
+| Fact | Where |
+|---|---|
+| Nothing writes the table since P9-T13-c-b. Migration 0118 dropped its one-per-cycle index | `packages/db/migrations/0118_calibration_retired.sql` |
+| `workflow.read` selects one row per cycle (reason, date, author name) and returns it as `calibration`, or `null` | `packages/core/src/actions/cycle-workflow.ts:581-598`, returned at `:718-723` |
+| `calibration` is a nullable object in the output schema and a **required** key in the published contract | `cycle-workflow.ts:405-419`, `contract/openapi.json` (the `workflow.read` response) |
+| S-11 phase 6 shows the reason, "Recorded by {name} on {date}" and the retired note when `calibration` is not null. The §7.6 sentences show either way | `apps/web/app/cycle/running-cadence.tsx:365-391`, `apps/web/app/cycle/page.tsx:888` |
+| Archive policy: `decision: "export"` | `packages/core/src/portability/policy.ts:716-720` |
+| Person export: "Calibration notes", by `author_member_id` | `packages/core/src/people/export.ts:174-178` |
+| Drizzle: `cycleCalibrations`, `CycleCalibration`, exported by `packages/db` | `packages/db/src/schema/cycle-workflow.ts:237-266`, `packages/db/src/index.ts:258` |
+| Old feed lines (`cycle.calibrated`) are activity rows with their own renderer. They do not read this table | `packages/core/src/activities/renderers.ts:593` |
+| `portability-policy.test.ts` reads the live database, so a table that exists needs a policy entry. `people-export.test.ts` reads the Drizzle schema source | `packages/core/test/portability-policy.test.ts:63`, `packages/core/test/people-export.test.ts:15-21` |
+
+#### What changes in 0.11.0
+
+| Change | File |
+|---|---|
+| `workflow.read` stops the select. `calibration` stays in the output schema and is always `null`; its description says it is retired and goes in 0.12.0 (R-Q2) | `cycle-workflow.ts:405-419, 581-598, 718-723`; `pnpm gen:contract` (description only) |
+| S-11 code unchanged. With `calibration` null the block shows the §7.6 sentences only | none |
+| Archive policy: `export` becomes **`exclude`**, reason "Retired since 0.2.0, not read since 0.11.0; dropped in 0.12.0". The entry stays, because the table still exists | `policy.ts:716-720` |
+| Person export: see R-Q3. Recommended: unchanged in 0.11.0 | `people/export.ts:174-178` |
+| Drizzle: `cycleCalibrations` and `CycleCalibration` stay while the person export reads the table (R-Q3 a). Removed in 0.12.0 | `schema/cycle-workflow.ts`, `db/src/index.ts` |
+| Specification: TECHNICAL-PLAN §4 row (`TECHNICAL-PLAN.md:120`), DATABASE.md (`:90`, `:299-302`), UIUX-PLAN S-11 ("the mid-cycle calibration record", `UIUX-PLAN.md:156`) say "not shown since 0.11.0, dropped in 0.12.0". The §7.2 "No legacy source" row keeps the table until the drop | spec, same slice |
+| Changeset: patch, naming what a person no longer sees | `.changeset/` |
+
+#### What a person sees
+
+| Who | Before | After 0.11.0 |
+|---|---|---|
+| Anybody on S-11 phase 6 of a cycle calibrated before 0.2.0 | The reason, who recorded it and when, and the retired note | The §7.6 sentences only. The feed line about the calibration, if any, is still in the feed |
+| An API or agent client calling `workflow.read` | `calibration` with the old row | `calibration: null` |
+| An admin exporting a workspace archive | The rows are in the archive | Not in the archive. The rows are still in the database until 0.12.0 |
+| A person exporting their own data | Their calibration notes | Unchanged in 0.11.0 if R-Q3 is a) |
+
+#### 0.12.0 (recorded here, built there, with K13)
+
+1. Migration `drop table if exists cycle_calibrations`.
+2. `calibration` removed from the `workflow.read` output schema; contract regenerated.
+3. The record branch in `running-cadence.tsx` and its three catalogue keys (`cycle.runningCadence.calibratedBy`, `calibratedOn`, `calibrationRetired`) removed in every locale.
+4. Policy entry, person export entry and Drizzle definition removed; TECHNICAL-PLAN §4 and §7.2, DATABASE.md and UIUX-PLAN rows removed.
+5. Before the migration is written, somebody with production access records `select count(*) from cycle_calibrations` on OKRGoal production in the 0.12.0 plan, so the release notes can say how many old records go. The drop itself is already decided (R-Q1).
+
+#### Acceptance criteria
+
+| # | Given | When | Then |
+|---|---|---|---|
+| CAL-1 | A cycle with a `cycle_calibrations` row (inserted raw, as a pre-0.2.0 instance left it) | A member calls `workflow.read` | `calibration` is `null`; the row is still in the table |
+| CAL-2 | The same cycle | A member opens S-11 phase 6 | `calibration-rule` shows the §7.6 sentences; no `calibration-reason` element is rendered |
+| CAL-3 | A workspace holding a `cycle_calibrations` row | Its archive is exported | The manifest does not list `cycle_calibrations` |
+| CAL-4 | A 0.10.x archive listing `cycle_calibrations` rows | It is imported on 0.11.0 | The import succeeds; no `cycle_calibrations` row is written; no other table reports a skip |
+| CAL-5 | The member who authored the row of CAL-1, R-Q3 answered a) | They export their own data | The export holds the calibration note, as in 0.10.0 |
+| CAL-6 | `pnpm check:contract` after the change | It runs | The only drift in `workflow.read` is the `calibration` description; the key is still required and nullable |
+| CAL-7 | The AI provider is off | Any of the above | Same result |
+
+Tests to change: `packages/core/test/cycle-workflow.test.ts:793-825` ("still reads back a calibration recorded before it retired") is rewritten to CAL-1. `targets-one-rule.test.ts:168`, `e2e/s04-annual-cycle.spec.ts:78-86` and `apps/web/test/cycle-horizons.test.ts` assert the retired form and the rule text and stay as they are. CAL-2 is one component test on `running-cadence.tsx` with `calibration: null`; CAL-3 and CAL-4 join the archive round-trip suite.
+
+#### Open questions
+
+| # | Question | Recommendation |
+|---|---|---|
+| K-Q3 | Who approves this section (plan §7.3) | Akmal's choice |
+| R-Q2 | `calibration` is a required key in the `workflow.read` response. Keep it as always `null` in 0.11.0 and remove it in 0.12.0, or remove it now? | Keep it in 0.11.0. Removing a required key in the same release breaks a REST or agent client that reads it, which PLAN §5.1 spreads over two releases |
+| R-Q3 | R-Q1 says 0.11.0 stops "all three reads", the person export among them. The person export is how somebody gets back what they wrote. Stopping it while the rows still exist means for one release a person's calibration notes are stored and not handed back. a) Keep the person export reading the table until 0.12.0 drops it. b) Stop it in 0.11.0 as R-Q1 says | a). It touches stored personal data, which CLAUDE.md leaves to the owner, and the cost is one Drizzle definition kept one more release |
 
 ## 4. The contract
 
