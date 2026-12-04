@@ -14,7 +14,6 @@
 import {
   activeOnly,
   cycleBaselineHealth,
-  cycleCalibrations,
   cycleCapacityNotes,
   cycleFocusKeyResults,
   cycleIssues,
@@ -402,13 +401,11 @@ export const readWorkflow = defineReadAction({
       .nullable(),
     capacityCutsDocument: z.unknown(),
     /**
-     * The one mid-cycle calibration METHOD.md §7.6 allows, or null while it is
-     * unused (completeness review M-06).
-     *
-     * `workflow.calibrate` wrote this row and nothing read it back, so phase 6
-     * rendered "not calibrated" whatever had been recorded. The reason is the
-     * whole record: §7.6 asks for a written reason naming the external change,
-     * and a date alone would say a target moved without saying why.
+     * **Retired: always null since 0.11.0, removed in 0.12.0** (plan 0.11.0
+     * R1, docs/design/adaptable-practice.md §3.1, R-Q2 a). It carried the
+     * mid-cycle calibration record that `workflow.calibrate` wrote before
+     * 0.2.0 retired it. The key stays required and nullable for one release so
+     * a REST or agent client that reads it does not break (PLAN §5.1).
      */
     calibration: z
       .object({
@@ -578,25 +575,6 @@ export const readWorkflow = defineReadAction({
               eq(cycleFocusKeyResults.cycleId, input.cycleId),
             ),
           );
-        const [calibration] = await tx
-          .select({
-            reason: cycleCalibrations.reason,
-            at: cycleCalibrations.at,
-            authorName: workspaceMembers.name,
-          })
-          .from(cycleCalibrations)
-          .leftJoin(
-            workspaceMembers,
-            eq(workspaceMembers.id, cycleCalibrations.authorMemberId),
-          )
-          .where(
-            activeOnly(
-              cycleCalibrations,
-              eq(cycleCalibrations.workspaceId, context.workspaceId),
-              eq(cycleCalibrations.cycleId, input.cycleId),
-            ),
-          )
-          .limit(1);
         const sessionDates = (
           Array.isArray(cycle.sessionDates) ? cycle.sessionDates : []
         )
@@ -715,13 +693,8 @@ export const readWorkflow = defineReadAction({
               }
             : null,
           capacityCutsDocument: capacity?.cuts ?? null,
-          calibration: calibration
-            ? {
-                reason: calibration.reason,
-                at: new Date(calibration.at).toISOString(),
-                authorName: calibration.authorName ?? null,
-              }
-            : null,
+          // Retired (0.11.0 R1): `cycle_calibrations` is no longer read.
+          calibration: null,
           closure:
             cycle.status === "closed"
               ? await readClosureInTx(tx, context.workspaceId, cycle.id)

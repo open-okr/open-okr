@@ -714,9 +714,12 @@ export const TABLE_POLICY: readonly TablePolicy[] = [
       "The health a cycle opened at. A baseline is a measurement taken at a moment and cannot be recomputed later.",
   },
   {
+    // Kept as an entry while the table exists, because the policy test checks
+    // the live database. Dropped in 0.12.0, and this entry with it.
     table: "cycle_calibrations",
-    decision: "export",
-    reason: "What a calibration session decided.",
+    decision: "exclude",
+    reason:
+      "Retired since 0.2.0, not read since 0.11.0; dropped in 0.12.0. The person export still hands each author their notes until then.",
   },
   {
     table: "cycle_capacity_notes",

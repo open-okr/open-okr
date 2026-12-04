@@ -173,7 +173,7 @@ DATABASE.md and the TECHNICAL-PLAN.md §7.2 importer mapping change in the same 
 
 ### 3.1 Retiring the cycle_calibrations read (0.11.0)
 
-**Status: awaiting design approval (K-Q3).** Row R1 of the [0.11.0 release plan](../plans/release-0.11.0.md) §3a, with Akmal's answer R-Q1 a) of §7.3 (3 December 2026): stop reading in 0.11.0, drop in 0.12.0. This design owns the table's retirement (the `cycle_calibrations` row of §3 above), so the section is here. [okr-core-domain.md](okr-core-domain.md) §3 owns the phase 6 screen and points here. No code before "design approved".
+**Status: design approved by Agung on 4 December 2026, with R-Q2 a) and R-Q3 a); built the same day.** Row R1 of the [0.11.0 release plan](../plans/release-0.11.0.md) §3a, with Akmal's answer R-Q1 a) of §7.3 (3 December 2026): stop reading in 0.11.0, drop in 0.12.0. This design owns the table's retirement (the `cycle_calibrations` row of §3 above), so the section is here. [okr-core-domain.md](okr-core-domain.md) §3 owns the phase 6 screen and points here. CAL-6 as built: the contract publishes no field descriptions, so `pnpm gen:contract` shows no drift at all; the retirement is said in the source comment.
 
 #### What is true at HEAD (`agung`, `d21197af`)
 
@@ -236,9 +236,9 @@ Tests to change: `packages/core/test/cycle-workflow.test.ts:793-825` ("still rea
 
 | # | Question | Recommendation |
 |---|---|---|
-| K-Q3 | Who approves this section (plan §7.3) | Akmal's choice |
-| R-Q2 | `calibration` is a required key in the `workflow.read` response. Keep it as always `null` in 0.11.0 and remove it in 0.12.0, or remove it now? | Keep it in 0.11.0. Removing a required key in the same release breaks a REST or agent client that reads it, which PLAN §5.1 spreads over two releases |
-| R-Q3 | R-Q1 says 0.11.0 stops "all three reads", the person export among them. The person export is how somebody gets back what they wrote. Stopping it while the rows still exist means for one release a person's calibration notes are stored and not handed back. a) Keep the person export reading the table until 0.12.0 drops it. b) Stop it in 0.11.0 as R-Q1 says | a). It touches stored personal data, which CLAUDE.md leaves to the owner, and the cost is one Drizzle definition kept one more release |
+| K-Q3 | Who approves this section (plan §7.3) | Answered: Agung approved it on 4 December 2026 |
+| R-Q2 | `calibration` is a required key in the `workflow.read` response. Keep it as always `null` in 0.11.0 and remove it in 0.12.0, or remove it now? | Keep it in 0.11.0. Removing a required key in the same release breaks a REST or agent client that reads it, which PLAN §5.1 spreads over two releases. **Answered a) by Agung on 4 December 2026** |
+| R-Q3 | R-Q1 says 0.11.0 stops "all three reads", the person export among them. The person export is how somebody gets back what they wrote. Stopping it while the rows still exist means for one release a person's calibration notes are stored and not handed back. a) Keep the person export reading the table until 0.12.0 drops it. b) Stop it in 0.11.0 as R-Q1 says | a). It touches stored personal data, which CLAUDE.md leaves to the owner, and the cost is one Drizzle definition kept one more release. **Answered a) by Agung on 4 December 2026** |
 
 ## 4. The contract
 
