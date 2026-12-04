@@ -231,7 +231,7 @@ export function CheckInTab({
             key={keyResult.id}
             className="flex flex-col gap-1 rounded-lg border border-line p-2"
           >
-            <span className="text-xs font-semibold text-ink">
+            <span dir="auto" className="text-xs font-semibold text-ink">
               {keyResult.title}
             </span>
             <span className="flex flex-wrap items-center gap-3 text-xs">

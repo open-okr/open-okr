@@ -164,6 +164,7 @@ export default async function CheckInPage({
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span
+                      dir="auto"
                       className={
                         active
                           ? "text-sm font-bold text-brand-text"
@@ -238,7 +239,9 @@ export default async function CheckInPage({
                       : "flex flex-col gap-0.5 rounded-md border border-transparent p-2.5 hover:bg-raised"
                   }
                 >
-                  <span className="text-sm text-ink">{goal.title}</span>
+                  <span dir="auto" className="text-sm text-ink">
+                    {goal.title}
+                  </span>
                   <span className="text-xs text-ink-3">
                     {t("checkIn.dueOn", { date: dueOn(goal, locale) })}
                   </span>
@@ -375,7 +378,9 @@ async function CheckInForGoal({
       ) : (
         <Card>
           <CardHeader className="justify-between">
-            <h2 className="text-sm font-bold text-ink">{goal.title}</h2>
+            <h2 dir="auto" className="text-sm font-bold text-ink">
+              {goal.title}
+            </h2>
             <Chip tone={dueHere ? "neutral" : "ok"}>
               {dueHere ? t("checkIn.notYoursToReport") : t("checkIn.reported")}
             </Chip>

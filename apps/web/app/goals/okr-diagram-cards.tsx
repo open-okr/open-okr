@@ -184,7 +184,10 @@ function ObjectiveCard({ data }: NodeProps<Node<ObjectiveData, "objective">>) {
           />
         ) : (
           <span className="flex items-start gap-1">
-            <span className="line-clamp-2 min-w-0 flex-1 text-xs font-bold leading-snug text-ink">
+            <span
+              dir="auto"
+              className="line-clamp-2 min-w-0 flex-1 text-xs font-bold leading-snug text-ink"
+            >
               {goal.title}
             </span>
             {/* A button rather than a double-click: a double-click on a card
@@ -389,7 +392,9 @@ function KeyResultRow({
           <span aria-hidden="true" className="text-ink-4">
             {keyResult.doneAt !== null ? "●" : "○"}
           </span>
-          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span dir="auto" className="min-w-0 flex-1 truncate">
+            {title}
+          </span>
           {/* §2.10: what the row asks for is its kind's question. */}
           {keyResult.kind === "milestone" ? (
             <span className="nodrag">
@@ -691,6 +696,7 @@ function ContextCard({ data }: NodeProps<Node<ContextData, "context">>) {
         {/* Read-only on the canvas: it opens in its own cycle, with the
          * drawer, because this cycle's cache does not hold it. */}
         <Link
+          dir="auto"
           href={`/goals?okr=${context.id}`}
           className="nodrag line-clamp-2 text-xs font-semibold text-ink-2 hover:underline"
         >
@@ -704,7 +710,9 @@ function ContextCard({ data }: NodeProps<Node<ContextData, "context">>) {
             data-kr-id={keyResult.id}
             className="relative flex h-[22px] items-center px-3 text-[10px] text-ink-3"
           >
-            <span className="truncate">{keyResult.title}</span>
+            <span dir="auto" className="truncate">
+              {keyResult.title}
+            </span>
             <Handle
               type="source"
               position={Position.Right}
@@ -728,7 +736,10 @@ function ContextCard({ data }: NodeProps<Node<ContextData, "context">>) {
 
 function CycleCard({ data }: NodeProps<Node<CycleData, "cycle">>) {
   return (
-    <div className="flex h-full w-full items-center justify-center rounded-lg border border-brand-line bg-brand-weak px-3 text-sm font-bold text-brand-text">
+    <div
+      dir="auto"
+      className="flex h-full w-full items-center justify-center rounded-lg border border-brand-line bg-brand-weak px-3 text-sm font-bold text-brand-text"
+    >
       {data.name}
       <Handle
         type="source"

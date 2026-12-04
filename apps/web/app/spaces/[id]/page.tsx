@@ -238,7 +238,9 @@ export default async function SpacePage({
     <div className="stagger flex flex-col gap-4.5">
       <Card>
         <CardHeader>
-          <h1 className="text-lg font-bold text-ink">{space.name}</h1>
+          <h1 dir="auto" className="text-lg font-bold text-ink">
+            {space.name}
+          </h1>
           {space.mission ? (
             <p className="text-sm text-ink-3">{space.mission}</p>
           ) : null}
@@ -422,7 +424,10 @@ export default async function SpacePage({
                     href={`/session/${row.id}`}
                     className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 transition-colors hover:border-brand hover:bg-raised"
                   >
-                    <span className="truncate text-sm font-medium text-ink">
+                    <span
+                      dir="auto"
+                      className="truncate text-sm font-medium text-ink"
+                    >
                       {row.title}
                     </span>
                     {row.state === "running" ? (

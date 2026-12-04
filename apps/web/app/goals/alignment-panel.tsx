@@ -183,6 +183,7 @@ export function AlignmentPanel({
                 {uncounted.map((goal) => (
                   <li key={goal.id}>
                     <button
+                      dir="auto"
                       type="button"
                       onClick={() => onOpen(goal.id)}
                       className="text-start text-xs text-brand-text underline"

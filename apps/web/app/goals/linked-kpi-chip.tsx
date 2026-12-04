@@ -33,7 +33,9 @@ export function LinkedKpiChip({
       data-testid="kpi-visible-chip"
       className="inline-flex hover:underline"
     >
-      <Chip tone="info">{kpi.title}</Chip>
+      <Chip tone="info">
+        <span dir="auto">{kpi.title}</span>
+      </Chip>
     </Link>
   );
 }

@@ -62,6 +62,7 @@ export async function KeyResultInitiatives({
           {initiatives.map((initiative) => (
             <li key={initiative.id} className="flex items-center gap-2">
               <Link
+                dir="auto"
                 href={`/initiatives/${initiative.id}`}
                 className="min-w-0 truncate text-xs text-brand-text hover:underline"
               >

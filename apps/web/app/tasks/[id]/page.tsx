@@ -187,7 +187,9 @@ export default async function TaskPage({
                   }
                 />
               </div>
-              <h1 className="text-lg font-bold text-ink">{task.title}</h1>
+              <h1 dir="auto" className="text-lg font-bold text-ink">
+                {task.title}
+              </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               {canEdit ? (
@@ -312,7 +314,7 @@ export default async function TaskPage({
                     key={one.id}
                     className="flex items-center justify-between gap-2"
                   >
-                    <span className="truncate text-sm text-ink">
+                    <span dir="auto" className="truncate text-sm text-ink">
                       {one.name}
                     </span>
                     {canEdit ? (

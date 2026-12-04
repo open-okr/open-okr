@@ -660,7 +660,7 @@ Each has a recommendation and a one-word answer.
 | AC-15 | A member with `ar` | They open any screen | `<html lang="ar" dir="rtl">`, the sidebar is on the right, directional icons mirror, and progress bars fill from the right |
 | AC-16 | A member with `ar` on the board, focus on a card in the first column | They press `ArrowLeft` | The card moves to the second column, which is on its left on screen |
 | AC-17 | A new `ml-2` class in `apps/web` | `pnpm check:fast` runs | The direction check fails naming the file and line |
-| AC-18 | An English member typing an Arabic title | They type | The field shows it right to left (`dir="auto"`), and the saved title renders right to left in lists |
+| AC-18 | An English member typing an Arabic title | They type | The field shows it right to left (`dir="auto"`), and the saved title renders right to left in lists (`dir="auto"` on the text element of each list row, header and detail title). Tests: `packages/ui/test/fields.test.tsx`, `apps/web/test/rtl-titles.test.tsx` |
 | AC-19 | A workspace mail to an `ar` member | It is rendered | The HTML has `lang="ar" dir="rtl"` |
 | AC-20 | `s43` and `s43b` with an `ar` member | CI runs them | No serious or critical axe finding; the keyboard flows pass |
 | AC-21 | An objective titled "让企业客户在第三季度末之前把满意度提高到百分之九十并且减少流失以及提升续约率" (Han only) | The coach evaluates it | Per A-4 and A-5: OBJ-1's word-list conditions and OBJ-2's word count are not evaluated, the notice shows, the score's denominator excludes them, and no gate blocks on them |

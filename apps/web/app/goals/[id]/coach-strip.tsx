@@ -180,7 +180,9 @@ export function CoachStrip({
 
         {failing.map((kr) => (
           <div key={kr.id} className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-ink-3">{kr.title}</span>
+            <span dir="auto" className="text-xs font-medium text-ink-3">
+              {kr.title}
+            </span>
             <span className="flex flex-wrap items-center gap-1.5">
               {kr.qualityFlags.map((rule) => (
                 <span key={rule} className="flex items-center gap-1">

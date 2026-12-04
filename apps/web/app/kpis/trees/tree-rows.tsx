@@ -156,7 +156,7 @@ export async function KpiTreeRows({
                       : "text-[13px] font-semibold"
                   }`}
                 >
-                  {node.title}
+                  <span dir="auto">{node.title}</span>
                   {node.unit ? (
                     <span className="font-medium text-ink-4">
                       {" "}
