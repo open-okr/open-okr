@@ -61,6 +61,9 @@ Both were promised for "the next release" in 0.2.0. The same two-step rule as K1
 | # | What a person meets | Change | Design first | Size | Depends on |
 |---|---|---|---|---|---|
 | R1 | A calibration recorded before 0.2.0 no longer shows on the cycle screen | `cycle_calibrations` has been retired since migration 0118. `workflow.read` still reads it (`packages/core/src/actions/cycle-workflow.ts`), and so do the people export and the portability policy. 0.11.0 stops all three reads. The rows stay in the database. The table is dropped in 0.12.0 with K13 | Yes, it is a schema path and stored data | S | R-Q1 |
+| R-Q2 | Raised by the R1 design (adaptable-practice.md §3.1). `calibration` is a required key in the `workflow.read` contract | Remove the key in 0.11.0? | a) Keep it, always null, in 0.11.0 and remove it in 0.12.0. b) Remove it now | **a)**, because removing a required key breaks API clients in one release | R1 | |
+| R-Q3 | Raised by the R1 design. Stopping the read also stops the people export of calibration notes while the rows still exist | Keep exporting them until the 0.12.0 drop? | a) Keep the people export and its Drizzle definition until 0.12.0. b) Stop it now | **a)**, because a person's stored data should stay exportable | R1 | |
+| K-Q4 | Raised by the K design (kpi-access.md §4.1). If a 0.9.x Helm deployment is rolled to 0.11.0 anyway, KPIs created during the rollout become invisible | How are they recovered? | a) A runbook detection query, then archive export and re-import. b) An operator repair command | **a)**, because b) adds a surface for a path the runbook forbids | K9, K10 | |
 | R2 | An API client that still sends `guided` sees no difference | The `guided` input on `goals.create` and `goals.addKeyResult` has been accepted and ignored since 0.2.0. Remove it from the two schemas and regenerate `contract/openapi.json`, `cli.json` and `mcp.json`. The schemas are not strict, so a client that still sends it is not refused; a test proves that | No | S | None |
 
 ## 3b. Languages
@@ -117,7 +120,7 @@ Decisions already taken by Agung on 30 November 2026, as the benchmark plan reco
 
 Each question has the context needed to answer it on the spot. Write the answer in the last column: "as recommended", the letter of another option, or a sentence. Work that waits on a question is named in "Blocks".
 
-**Review, 3 December 2026.** Akmal answered K-Q1, K-Q2, R-Q1, F-Q3 and G-Q1. F-Q2 is withdrawn. Still open: A-Q1, A-Q2, A-Q3, O-Q1 to O-Q6, K-Q3, F-Q1, B-Q2 to B-Q5.
+**Review, 3 December 2026.** Akmal answered K-Q1, K-Q2, R-Q1, F-Q3 and G-Q1. F-Q2 is withdrawn. Still open: A-Q1, A-Q2, A-Q3, O-Q1 to O-Q6, K-Q3, K-Q4, R-Q2, R-Q3, F-Q1, B-Q2 to B-Q5.
 
 ### 7.1 Scope and timing
 
@@ -198,3 +201,20 @@ Akmal asked for a review of the draft and for anything else worth adding. The dr
 | B2, B4, B5 | "Writes nothing" against a report file and a card; `ai.updatePrompt` is per workspace | B-Q4, B-Q5 |
 
 Added from the repository's own record of unfinished work: O4 (TECHNICAL-PLAN §7.2 pending rows), R1 and R2 (removals promised in 0.2.0), F5 and F6 (the 0.10.0 checks and changelog), F7 (KPI access design §11), F8, F9 and F10. Added at Akmal's request: G1 and G2.
+
+## 10. Progress, 4 December 2026
+
+Built on `agung`, pull request #244. Nothing merged.
+
+| Row | State |
+|---|---|
+| U1 | Done. A second fault was found and fixed: the seed step sent no setup code, so the v0.10.0 Compose baseline (never run on `main`, where the newest tag is the commit under test) got 422. Upgrade run 47043626160 green on all five jobs |
+| F1 | Done. KPI AC-13, AC-14, AC-39 tested; AC-18 now calls `deliverWebhook` and asserts `withheld`; languages AC-11, 13, 15, 18, 20, 24, 25, 33 each cite a test. **Gap found:** languages AC-18 also says a saved title renders with `dir="auto"` in lists, and no list does that. Only the fields do. A follow-up row, not a test |
+| F2 | Done. Review point: the workspace language is read directly, gated on active membership, instead of through `workspace.overview` |
+| F6 | Done. Horizon note, budget refusals and the Coach and Champion run-log lines are translated (seven run-log codes added inside `jsonb`, no migration; an older release shows the stored sentence). The `sessions.*` API labels stay English by design: screens use the key numbers |
+| F7 | Done. An ordinary notification (reason `role`, as for a task assignee), not a proactive message kind, so no rule key or nudge row. Told on a first share or a raise to edit, never the sharer. Design kpi-access.md §9.1 |
+| F8, R2, G1, G2 | Done. G2: there is no member language select on People, so the row named one that does not exist |
+| B1 | Done. 30 requests in `packages/agents/src/evaluation/benchmark-requests.ts`, at least five each for SaaS, manufacturing, retail and health care |
+| K9 to K12, R1 | Design written (kpi-access.md §4.1, adaptable-practice.md §3.1), **awaiting "design approved"** and K-Q3. The design corrects three rows: K11 keeps `kpi_shares` in the portability policy as `exclude` (the policy test checks the live database); K12 must also add the standard and owner bindings to 0.9.x spaceless KPIs that arrive with an agent-only context; `e2e/s20d-kpi-guest-access.spec.ts` must give KPI-C a context |
+| F10 | Done outside #244 |
+| U2, K13, O2 to O4, F3, F5, F9, B2 to B5 | Not started: they wait on K9, release 0.12.0, okri.io, a paid run, a manual run with the relay and worker, a Malay speaker, or the B-Q answers |
