@@ -112,6 +112,7 @@ import {
   upsertKpiRecord,
   workspaceKpiCorridor,
 } from "../kpis/service.ts";
+import { notifyRecipients } from "../notifications/create.ts";
 import { OperationError, type OperationTx } from "../operations/operation.ts";
 import {
   readOf,
@@ -2995,6 +2996,23 @@ export const shareKpi = defineWriteAction({
           : previous === ACCESS_LEVELS.view
             ? ("view" as const)
             : null;
+
+      // The person is told when the share gives them something new: a first
+      // share, or view raised to edit (kpi-access.md §9.1). A repeat at the
+      // same level and a lowering are not news. A row, not a send: the
+      // pipeline links it to this write's `kpi.shared` activity, which the
+      // inbox and the digest render in the reader's language, and batching
+      // and the outbox carry it from there. Reason `role`, as a task
+      // assignee's: somebody who now holds a position on this subject.
+      const gained = previous === null || previous < shareLevel;
+      if (gained && input.memberId !== actorMemberId) {
+        await notifyRecipients(tx, {
+          workspaceId,
+          subjectType: "kpi",
+          subjectId: input.kpiId,
+          recipients: [{ memberId: input.memberId, reason: "role" }],
+        });
+      }
 
       return {
         result: {

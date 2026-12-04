@@ -266,6 +266,7 @@
   "activity.kpi.responded.fixNow": "يجري الآن إصلاح مؤشر غير سليم كمهمة لها مسؤول وموعد",
   "activity.kpi.responded.keyResult": "تمت معالجة مؤشر غير سليم بنتيجة رئيسية ضمن هدف قائم",
   "activity.kpi.shared": "تمت مشاركة مؤشر في {level}",
+  "activity.kpi.sharedWithYou": "تمت مشاركة مؤشر معك بمستوى {level}",
   "activity.kpi.tree_created": "سُمّيت شجرة المؤشرات «{name}»",
   "activity.kpi.unshared": "أُلغيت مشاركة مؤشر",
   "activity.kpi.updated": "عُدّل مؤشر ({fields})",

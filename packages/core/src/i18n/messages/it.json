@@ -266,6 +266,7 @@
   "activity.kpi.responded.fixNow": "È in corso la correzione di un KPI critico tramite un'attività con responsabile e scadenza",
   "activity.kpi.responded.keyResult": "A un KPI critico è stato associato un Risultato chiave di un obiettivo esistente",
   "activity.kpi.shared": "Un KPI è stato condiviso con {level}",
+  "activity.kpi.sharedWithYou": "Un KPI è stato condiviso con te in {level}",
   "activity.kpi.tree_created": "È stato assegnato il nome \"{name}\" a un albero di KPI",
   "activity.kpi.unshared": "È stata rimossa la condivisione di un KPI",
   "activity.kpi.updated": "Un KPI è stato modificato ({fields})",

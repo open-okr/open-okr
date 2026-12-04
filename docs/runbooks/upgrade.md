@@ -184,8 +184,8 @@ still create a KPI while the data change runs.
 
 **What you do:** on each KPI a guest should see, open the KPI and share it with
 them at View or Edit. The KPI's owner may share it, and so may an Owner, an
-Admin or a custom role with Manage on KPIs. The person is not notified, so
-tell them. A guest who can see no KPI in a space
+Admin or a custom role with Manage on KPIs. In 0.10 the person is not
+notified, so tell them; from 0.11 they get an inbox notification. A guest who can see no KPI in a space
 reads "No KPIs here that you can see." on the space home.
 
 A share covers only that KPI. Its parent, its children and the KPIs its formula

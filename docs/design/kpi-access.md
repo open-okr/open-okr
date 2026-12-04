@@ -104,7 +104,7 @@ Every line was checked against `feat/0.10.0-designs` at `3c39ffb1`.
 | KA-D13 | Erasing a member soft-deletes their `owner` and `share` bindings on KPI contexts. Suspension leaves them; they resolve again on restore | An erased person has nobody behind them. A suspension is reversible |
 | KA-D14 | The importer writes a share for a placeholder. "Covered by current role" is information, the binding is still written | Almost every imported person is a placeholder (review finding 6). A role can be lowered later, and the share should still hold then |
 | KA-D15 | Import idempotency uses the audit trail as the ledger: each `kpis.importShare` audit row carries the source key. A key already imported is never written again, so a share an admin revoked stays revoked | `access_bindings` has no legacy column, and a new ledger table would be a second schema change |
-| KA-D16 | No notification to the grantee in 0.10.0 | A notification is a new message kind, which needs Akmal (Q5) |
+| KA-D16 | No notification to the grantee in 0.10.0. From 0.11.0 the grantee gets an ordinary inbox notification (§9.1) | Akmal answered F-Q3 on 3 December 2026: 0.11.0 may notify the person. It is an event notification, not a proactive message kind |
 | KA-D17 | A share does not reach `kpis.deleteRecord`, `kpis.launchRecovery`, `kpis.recordResponse` or `kpis.createTree`. These need the role (`kpi` at `edit`) | Deleting a reading is destructive and cannot name a subject (`operation.ts:209-216`). The other three create or link objectives, tasks or trees, which a KPI share does not cover |
 
 ## 3. Data model and migration
@@ -399,7 +399,35 @@ KPI shares (indicator_accesses)
 | Owner change | `kpis.update` (existing) | `kpi` / KPI id | `fields` includes `ownerMemberId` (existing) | The member who changed it |
 | Data change 0037 | none | | | Accepted: a data change has no actor (§3.3) |
 
-Notification to the grantee: none in 0.10.0. A new notification is a new proactive message kind, which needs a rule key, a nudge row, deduplication and Akmal's approval (CLAUDE.md). Q5.
+Notification to the grantee: none in 0.10.0. From 0.11.0, §9.1.
+
+### 9.1 Telling the person a KPI is shared with (0.11.0 F7)
+
+Akmal answered F-Q3 (release 0.11.0 plan) on 3 December 2026: yes.
+
+**An ordinary event notification, not a proactive message.** The person is told that something happened to them, the way a task assignee is. No agent decides to send it and no rule fires, so it has no rule key, no nudge row, no escalation step and no snooze path of its own (CLAUDE.md asks those of a proactive message kind). The inbox's own snooze and read state apply as to any row.
+
+| Question | Answer |
+|---|---|
+| What triggers it | `kpis.share` when the share gives the person something new: a first share, or `view` raised to `edit` |
+| What does not | A repeat share at the same level. Lowering `edit` to `view`. `kpis.unshare`. `kpis.importShare` (an import tells nobody, §7). A role change |
+| Spaces | Not applicable. `kpis.share` takes one member; a share is a binding on the grantee's member group (KA-D6), and there is no space share. If one is added later it notifies nobody, because a space with forty members would get forty rows about a KPI most of them already read through their role |
+| Who is told | The member the KPI is shared with. Never the person who shared it, and never an agent (agents cannot be shared with). A share covered by the person's role still tells them: somebody chose to point them at it |
+| Path | `notifyRecipients` inside the share's own Operation transaction, reason `role` as a task assignee's. The pipeline links the row to the `kpi.shared` activity. The inbox shows it at once and the outbox row it raises announces it live; mail or chat follows the member's routing for `role` and their batch window, through the digest and the outbox relay. Nothing is sent directly |
+| Words | The activity's own sentence, addressed to the reader: "A KPI was shared with you at {level}" (`activity.kpi.sharedWithYou`), with the KPI's title beside it. The feed keeps "A KPI was shared at {level}" for everybody else |
+| Language | The recipient's resolved language, as every inbox line and digest is rendered |
+| Deduplication | One row per share that changes something. A repeat at the same level writes no row. The activity fan-out skips anybody this write already notified about the KPI (H-13), so a watcher who is also the grantee gets one row |
+| Migration | None. `role` is an existing reason |
+
+| # | Given | When | Then |
+|---|---|---|---|
+| N1 | A Member with no share on KPI A | The owner shares A with them at View | They have one unread inbox row about A with reason `role`, reading "A KPI was shared with you at view" in their language |
+| N2 | The same Member already holds View on A | The owner shares A with them at View again | No new row |
+| N3 | The Member holds View on A | The owner raises it to Edit | One new row reading "... at edit" |
+| N4 | The Member holds Edit on A | The owner lowers it to View | No new row |
+| N5 | An Admin with full on A | The Admin shares A with a guest | The guest gets the row; the Admin gets none |
+| N6 | A member whose language is Indonesian | A is shared with them | The row reads in Indonesian |
+| N7 | Any member reading the workspace feed | A is shared with somebody else | The feed line reads "A KPI was shared at view", not "with you" |
 
 ## 10. Screens
 
@@ -423,7 +451,7 @@ No change to `/admin/imports` (the CSV wizard). It imports no shares. UIUX-PLAN 
 | Q2b | Should a space KPI bind `space_standard` at `edit`, as goals do, so a Viewer in the space can record readings? | No. Keep today's role behaviour | No / Yes |
 | Q3 | Does a share on a parent KPI cover its children? What does a reader see of a calculated KPI whose sources they cannot see? | No cascade. The calculated KPI shows its own value; hidden sources appear as "A KPI you cannot see" with no title or values; a hidden parent shows "Parent not visible" | Accept / Cascade |
 | Q4 | A goal everyone reads has a key result that follows a KPI a guest cannot see. What does the guest see? | The key result's value (it belongs to the key result). The KPI's title and link are hidden | Accept / Hide |
-| Q5 | Should `kpis.share` notify the grantee? It is a new message kind | No notification in 0.10.0 | None / Notify |
+| Q5 | Should `kpis.share` notify the grantee? | No notification in 0.10.0. Answered for 0.11.0 by F-Q3: notify, as an ordinary notification (§9.1) | None / Notify |
 | Q6 | G4-Q3: who may read `kpis.shares`? At `view`, a guest with one share can list the names of everyone else it is shared with | `view`, as recommended in the release plan, with this point noted | View / Full |
 | Q7 | When the dry run flags KPIs that may become more visible, should `--write` refuse unless `--accept-broader-visibility` is given? The check runs before any write, only when the run includes `kpis` or `kpi-shares` | Refuse. The operator reads the list once and says so | Refuse / Report |
 | Q8 | The flag rule is "any `indicator_accesses` row". FlowyTeam's own visibility logic is not in the reference. Check it against FlowyTeam's code before release? | Verify, as a task in the import slice | Accept / Verify |

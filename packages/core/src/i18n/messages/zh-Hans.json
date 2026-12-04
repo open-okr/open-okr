@@ -266,6 +266,7 @@
   "activity.kpi.responded.fixNow": "正在修复不健康的 KPI 指标，并将其作为一项有负责人和截止日期的任务",
   "activity.kpi.responded.keyResult": "已通过现有目标中的一项关键结果来应对不健康的 KPI 指标",
   "activity.kpi.shared": "已在 {level} 共享 KPI 指标",
+  "activity.kpi.sharedWithYou": "已与你共享 KPI 指标，权限为 {level}",
   "activity.kpi.tree_created": "已将 KPI 指标树命名为“{name}”",
   "activity.kpi.unshared": "已取消共享 KPI 指标",
   "activity.kpi.updated": "已编辑 KPI 指标（{fields}）",
