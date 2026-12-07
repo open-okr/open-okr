@@ -1,5 +1,13 @@
 # @openokr/test-support
 
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @openokr/core@0.10.1
+  - @openokr/db@0.10.1
+
 ## 0.10.0
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @openokr/ui
 
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @openokr/formats@0.10.1
+  - @openokr/method@0.10.1
+
 ## 0.10.0
 
 ### Minor Changes
