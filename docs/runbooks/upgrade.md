@@ -143,6 +143,13 @@ seals identity-provider tokens stored before they were encrypted needs the
 root key, and refuses to finish without it rather than report them sealed.
 [Security](../admin/security.md#what-is-encrypted-at-rest) says more.
 
+## 0.10.0 to 0.10.1
+
+A security patch with nothing to do but upgrade. No migration and no data
+change. The XML library the SAML sign-in uses moves to fast-xml-parser 5.12.1,
+so a crafted SAML response can no longer keep the server busy. Only an
+instance with a SAML connection was exposed. Upgrade it first.
+
 ## 0.9 to 0.10
 
 Three migrations, **0172 to 0174**, all additive, and one data change,
