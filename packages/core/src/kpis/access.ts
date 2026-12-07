@@ -27,7 +27,6 @@ import {
 } from "../access/contexts.ts";
 import { ACCESS_LEVELS, type AccessLevel } from "../access/levels.ts";
 import {
-  accessFilterMember,
   resolveMemberAccessLevel,
   resolveMemberRoleLevel,
   visibleResourceIds,
@@ -127,6 +126,123 @@ export async function ensureKpiContextInTx<
   return contextId;
 }
 
+export interface KpiAccessRepair {
+  /** 1 when the KPI had no live `kpi` context and one was created, else 0. */
+  readonly contextsCreated: number;
+  /** Standard and owner bindings written, on a new or an existing context. */
+  readonly bindingsAdded: number;
+}
+
+/**
+ * Brings one KPI to the state data change 0037 leaves an instance in
+ * (docs/design/kpi-access.md §4.1.3, plan 0.11.0 K12): its own context, the
+ * `workspace_standard` binding at view and the owner's binding at full.
+ *
+ * `ensureKpiContextInTx` writes the bindings only when it creates the
+ * context. A 0.9.x spaceless KPI arrives with a context that holds only the
+ * Champion's and the Coach's bindings, so this also fills the two missing
+ * bindings on a context that already exists. Agent bindings are never added
+ * (KA-D9). Idempotent: a second call writes nothing.
+ */
+export async function ensureKpiAccessBindingsInTx<
+  TSchema extends Record<string, unknown> = Record<string, never>,
+>(
+  tx: WorkspaceTx<TSchema>,
+  input: EnsureKpiContextInput,
+): Promise<KpiAccessRepair> {
+  const [held] = await tx
+    .select({ id: accessContexts.id })
+    .from(accessContexts)
+    .where(
+      activeOnly(
+        accessContexts,
+        eq(accessContexts.workspaceId, input.workspaceId),
+        eq(accessContexts.resourceType, "kpi"),
+        eq(accessContexts.resourceId, input.kpiId),
+      ),
+    )
+    .limit(1);
+
+  if (!held) {
+    const contextId = await ensureKpiContextInTx(tx, input);
+    const written = await tx.execute<{ n: number }>(
+      sql`select count(*)::int as n from access_bindings
+           where workspace_id = ${input.workspaceId}
+             and context_id = ${contextId}
+             and deleted_at is null`,
+    );
+    return {
+      contextsCreated: 1,
+      bindingsAdded: Number(written.rows[0]?.n ?? 0),
+    };
+  }
+
+  const contextId = held.id;
+  let bindingsAdded = 0;
+
+  // Standard binding: only when no live untagged binding of the group exists,
+  // so a higher level somebody granted is kept as it is.
+  const stdGroupId = await ensureWorkspaceStandardGroup(tx, {
+    workspaceId: input.workspaceId,
+  });
+  const std = await tx.execute<{ n: number }>(
+    sql`select count(*)::int as n from access_bindings
+         where workspace_id = ${input.workspaceId}
+           and group_id = ${stdGroupId}
+           and context_id = ${contextId}
+           and tag is null
+           and deleted_at is null`,
+  );
+  if (Number(std.rows[0]?.n ?? 0) === 0) {
+    await bindGroup(tx, {
+      workspaceId: input.workspaceId,
+      groupId: stdGroupId,
+      contextId,
+      level: ACCESS_LEVELS.view,
+    });
+    bindingsAdded += 1;
+  }
+
+  // Owner binding: the same owner rule as 0037 step 3, a live member who is
+  // not an agent, and only when the context holds no live owner binding.
+  const owner = await tx.execute<{ member_id: string }>(
+    sql`select m.id as member_id
+          from kpis k
+          join workspace_members m
+            on m.id = k.owner_member_id
+           and m.workspace_id = k.workspace_id
+           and m.kind <> 'agent'
+           and m.deleted_at is null
+         where k.workspace_id = ${input.workspaceId}
+           and k.id = ${input.kpiId}
+           and k.deleted_at is null
+           and not exists (
+             select 1 from access_bindings b
+              where b.workspace_id = k.workspace_id
+                and b.context_id = ${contextId}
+                and b.tag = 'owner'
+                and b.deleted_at is null
+           )`,
+  );
+  const ownerMemberId = owner.rows[0]?.member_id;
+  if (ownerMemberId) {
+    const ownerGroupId = await ensureMemberGroup(tx, {
+      workspaceId: input.workspaceId,
+      memberId: ownerMemberId,
+    });
+    await bindGroup(tx, {
+      workspaceId: input.workspaceId,
+      groupId: ownerGroupId,
+      contextId,
+      level: ACCESS_LEVELS.full,
+      tag: "owner",
+    });
+    bindingsAdded += 1;
+  }
+
+  return { contextsCreated: 0, bindingsAdded };
+}
+
 export interface RebindKpiOwnerInput {
   readonly workspaceId: string;
   readonly contextId: string;
@@ -179,16 +295,16 @@ export interface RequireKpiAccessInput {
 }
 
 /**
- * Throws not_found for a missing or deleted KPI and for a level below requires.
- * With a context: level on own context via resolveMemberAccessLevel.
- * Straggler: §4 rule using resolveMemberRoleLevel and accessFilterMember.
+ * Throws not_found for a missing or deleted KPI, for a KPI with no context,
+ * and for a level below requires. The level is the member's on the KPI's own
+ * context (0.11.0 K10, kpi-access.md §4.1.5).
  */
 export async function requireKpiAccess<
   TSchema extends Record<string, unknown> = Record<string, never>,
 >(
   tx: WorkspaceTx<TSchema>,
   input: RequireKpiAccessInput,
-): Promise<{ contextId: string | null; level: number }> {
+): Promise<{ contextId: string; level: number }> {
   const [kpi] = await tx
     .select({ id: kpis.id })
     .from(kpis)
@@ -223,52 +339,26 @@ export async function requireKpiAccess<
     )
     .limit(1);
 
-  if (context) {
-    const level = await resolveMemberAccessLevel(tx, {
-      workspaceId: input.workspaceId,
-      memberId: input.memberId,
-      contextId: context.id,
-    });
-    if (level < requires) {
-      throw new OperationError(
-        "not_found",
-        "No such KPI, or you do not have access to it.",
-      );
-    }
-    return { contextId: context.id, level };
-  }
-
-  // Straggler: §4 rule using resolveMemberRoleLevel and accessFilterMember
-  const member = await accessFilterMember(tx, {
-    workspaceId: input.workspaceId,
-    memberId: input.memberId,
-  });
-  if (!member.active || !member.human) {
+  // No context means not-found (0.11.0 K10): the 0.10.x straggler rule is
+  // gone, because data change 0038 and the archive import give every KPI one.
+  if (!context) {
     throw new OperationError(
       "not_found",
       "No such KPI, or you do not have access to it.",
     );
   }
-
-  const roleLevel = await resolveMemberRoleLevel(tx, {
+  const level = await resolveMemberAccessLevel(tx, {
     workspaceId: input.workspaceId,
     memberId: input.memberId,
-    domain: "kpi",
+    contextId: context.id,
   });
-
-  let effectiveLevel = Math.max(roleLevel ?? 0, ACCESS_LEVELS.view);
-  if (member.supportLevel !== undefined) {
-    effectiveLevel = Math.min(effectiveLevel, member.supportLevel);
-  }
-
-  if (effectiveLevel < requires) {
+  if (level < requires) {
     throw new OperationError(
       "not_found",
       "No such KPI, or you do not have access to it.",
     );
   }
-
-  return { contextId: null, level: effectiveLevel };
+  return { contextId: context.id, level };
 }
 
 export interface VisibleKpiIdsInput {
@@ -279,9 +369,8 @@ export interface VisibleKpiIdsInput {
 }
 
 /**
- * The subset of KPI ids the member may see, in at most two statements (0.10.0 K4, §5).
- * Statement 1: visibleResourceIds for KPIs with context.
- * Statement 2: stragglers among ids that pass the §4 rule.
+ * The subset of KPI ids the member may see, in one statement (0.11.0 K10,
+ * kpi-access.md §4.1.5). A KPI with no context is visible to nobody.
  */
 export async function visibleKpiIds<
   TSchema extends Record<string, unknown> = Record<string, never>,
@@ -289,86 +378,13 @@ export async function visibleKpiIds<
   if (input.ids.length === 0) {
     return new Set();
   }
-
-  const requires = input.requires ?? ACCESS_LEVELS.view;
-
-  // Statement 1: visible contextual KPIs
-  const visible = await visibleResourceIds(tx, {
+  return visibleResourceIds(tx, {
     workspaceId: input.workspaceId,
     memberId: input.memberId,
     resourceType: "kpi",
     ids: input.ids,
-    requires,
+    requires: input.requires ?? ACCESS_LEVELS.view,
   });
-
-  // Statement 2: stragglers among input.ids that pass the §4 rule
-  const stragglers = await tx.execute<{ id: string }>(sql`
-    with actor as (
-      select kind, role_id,
-             (select s.level from operator_sessions s
-               where s.member_id = workspace_members.id
-                 and s.granted_at is not null
-                 and s.ended_at is null
-                 and s.expires_at > now()
-                 and s.deleted_at is null
-               limit 1) as support_level
-        from workspace_members
-       where id = ${input.memberId}
-         and workspace_id = ${input.workspaceId}
-         and status = 'active'
-         and deleted_at is null
-         and not exists (
-           select 1 from operator_sessions s
-            where s.member_id = workspace_members.id
-              and s.ended_at is null
-              and s.deleted_at is null
-              and s.expires_at is not null
-              and s.expires_at <= now()
-         )
-    ),
-    role_level as (
-      select coalesce(max(rp.level), 0)::int as level
-        from role_permissions rp
-       where rp.workspace_id = ${input.workspaceId}
-         and rp.deleted_at is null
-         and rp.domain = 'kpi'
-         and exists (
-           select 1 from actor
-            where (actor.kind = 'human' or actor.support_level is not null)
-              and actor.role_id is not null
-              and actor.role_id = rp.role_id
-         )
-    )
-    select k.id
-      from kpis k
-     where k.workspace_id = ${input.workspaceId}
-       and k.deleted_at is null
-       and k.id = any(${sql.param([...input.ids])}::uuid[])
-       and not exists (
-         select 1 from access_contexts c
-          where c.workspace_id = ${input.workspaceId}
-            and c.resource_type = 'kpi'
-            and c.resource_id = k.id
-            and c.deleted_at is null
-       )
-       and exists (
-         select 1 from actor
-          where (actor.kind = 'human' or actor.support_level is not null)
-            and least(
-              greatest(
-                (select level from role_level),
-                ${ACCESS_LEVELS.view}
-              ),
-              coalesce(actor.support_level, ${ACCESS_LEVELS.full})
-            ) >= ${requires}
-       )
-  `);
-
-  for (const row of stragglers.rows) {
-    visible.add(row.id);
-  }
-
-  return visible;
 }
 
 export interface RequireKpiRoleInput {

@@ -113,6 +113,59 @@ describe("the agent run log", () => {
     ).toBe("Stopped: this agent was turned off.");
   });
 
+  it("reads the Coach's and the Champion's lines in English as they are stored", () => {
+    const en = tIn("en");
+    const lines: [string, string, Record<string, string | number>][] = [
+      [
+        "Halted before starting: the cost cap is 0 and a run may not spend.",
+        "haltedNoSpend",
+        { cap: 0 },
+      ],
+      ["checkin.due: delivered", "ruleDelivered", { ruleKey: "checkin.due" }],
+      [
+        "3 delivered, 1 held with a reason.",
+        "deliveredHeld",
+        { recorded: 3, suppressed: 1 },
+      ],
+      [
+        "cadence.staleness: 4 goals flipped to outdated.",
+        "stalenessFlipped",
+        { count: 4 },
+      ],
+      [
+        "2 change(s) proposed, pending a human.",
+        "changesProposed",
+        { count: 2 },
+      ],
+      [
+        "quality.divergence: 2 finding(s) written or refreshed.",
+        "divergenceFindings",
+        { count: 2 },
+      ],
+      [
+        "Semantic review: 5 finding(s) written or refreshed.",
+        "semanticReview",
+        { count: 5 },
+      ],
+    ];
+    for (const [message, code, values] of lines) {
+      expect(runLogText({ message, code, values }, en), code).toBe(message);
+    }
+  });
+
+  it("wraps a sandboxed line of the Coach in the sandbox note, in the reader's language", () => {
+    const entry = {
+      message:
+        "3 delivered, 1 held with a reason. (sandbox: simulated, nothing was committed)",
+      code: "deliveredHeld",
+      values: { recorded: 3, suppressed: 1, sandbox: 1 },
+    };
+    expect(runLogText(entry, tIn("en"))).toBe(entry.message);
+    const ms = runLogText(entry, tIn("ms"));
+    expect(ms).toContain("kotak pasir");
+    expect(ms).not.toContain("delivered");
+  });
+
   it("has a catalogue key for every code", () => {
     for (const code of AGENT_RUN_LOG_CODES) {
       expect(CATALOGUES.en[`agents.runLog.${code}`], code).toBeTypeOf("string");

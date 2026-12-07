@@ -207,7 +207,10 @@ export function QualityPanel({
         .filter((group) => group.issues.length > 0)
         .map((group) => (
           <div key={group.objective.id} className="flex flex-col gap-1.5">
-            <h3 className="truncate text-xs font-bold uppercase tracking-wide text-ink-3">
+            <h3
+              dir="auto"
+              className="truncate text-xs font-bold uppercase tracking-wide text-ink-3"
+            >
               {group.objective.title}
             </h3>
             <ul className="flex flex-col gap-1.5">

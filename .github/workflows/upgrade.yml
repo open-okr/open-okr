@@ -168,15 +168,74 @@ jobs:
           # The request below is the one the smoke test makes internally, so
           # the rows asserted on afterwards are still written by the product
           # rather than inserted behind it.
+          #
+          # Since 0.9.0 the first account needs the setup code `up` wrote
+          # (docs/design/setup-code.md). An older baseline writes none and
+          # needs none, so the header goes only when the code exists.
+          setup_header=()
+          if grep -q '^OPENOKR_SETUP_CODE=' secrets/app.env 2>/dev/null; then
+            setup_header=(-H "x-openokr-setup-code: $(grep '^OPENOKR_SETUP_CODE=' secrets/app.env | cut -d= -f2-)")
+          fi
           code="$(curl -s -o /dev/null -w '%{http_code}' \
             -X POST "http://localhost/api/auth/sign-up/email" \
             -H 'Content-Type: application/json' \
+            "${setup_header[@]}" \
             -d '{"email":"admin@example.com","password":"correct-horse-battery-staple","name":"Ada Lovelace"}')"
           [ "$code" = "200" ] || {
             echo "creating the first account on the baseline returned $code" >&2
             exit 1
           }
           echo "baseline seeded: one account and one provisioned workspace"
+
+      # **A KPI and a KPI share, written through the REST API** (plan 0.11.0
+      # U2). 0.10.0 moved KPI access onto a context per KPI, and 0.11.0
+      # removes the fallback for a KPI without one, so the upgrade has to
+      # carry a real KPI across. Both rows are written by the baseline's own
+      # actions. The one row inserted behind the product is the API token,
+      # because minting one needs a browser and this job has none. Its
+      # shape (sha256 of the raw token, a 16-character prefix, the `rest`
+      # audience) is the same from 0.1.2 to now.
+      #
+      # The share needs `kpis.share`, which arrived in 0.10.0, so an older
+      # baseline gets the KPI alone and says so.
+      - name: Seed a KPI and a KPI share through the API
+        id: seed
+        working-directory: deploy/docker
+        run: |
+          set -euo pipefail
+          psql_() { docker compose -p openokr exec -T db psql -U openokr -d openokr -tAc "$1"; }
+          token="okr_rest_$(openssl rand -hex 32)"
+          echo "::add-mask::${token}"
+          hash="$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)"
+          member="$(psql_ "select m.id from workspace_members m join users u on u.id = m.user_id where u.email = 'admin@example.com' limit 1" | tr -d '[:space:]')"
+          [ -n "$member" ] || { echo "no member for the first account" >&2; exit 1; }
+          psql_ "insert into api_tokens (id, workspace_id, member_id, name, audience, token_hash, prefix, scopes)
+                 select gen_random_uuid(), m.workspace_id, m.id, 'upgrade job', 'rest', '${hash}', '${token:0:16}', '{read,write,destructive}'
+                   from workspace_members m where m.id = '${member}'" > /dev/null
+          echo "token=${token}" >> "$GITHUB_OUTPUT"
+
+          call() {
+            curl -s -w '\n%{http_code}' -X POST "http://localhost/api/v1/$1" \
+              -H "authorization: Bearer ${token}" \
+              -H 'Content-Type: application/json' -d "$2"
+          }
+          ok() {
+            body="$(printf '%s' "$1" | sed '$d')"
+            code="$(printf '%s' "$1" | tail -n 1)"
+            [ "$code" = "200" ] || { echo "$2 returned ${code}: ${body}" >&2; exit 1; }
+            printf '%s' "$body"
+          }
+
+          kpi="$(ok "$(call kpis/create "{\"title\":\"Weekly active teams\",\"frequency\":\"monthly\",\"ownerMemberId\":\"${member}\"}")" kpis.create | jq -r '.data.id')"
+          echo "baseline KPI ${kpi}"
+
+          if grep -q 'name: "kpis.share"' ../../../baseline/packages/core/src/actions/kpis.ts; then
+            grantee="$(ok "$(call people/importMember '{"name":"Grace Hopper","email":"grace@example.com","legacy":{"type":"csv","id":"upgrade-grantee"}}')" people.importMember | jq -r '.data.memberId')"
+            ok "$(call kpis/share "{\"kpiId\":\"${kpi}\",\"memberId\":\"${grantee}\",\"level\":\"view\"}")" kpis.share > /dev/null
+            echo "shared with ${grantee}"
+          else
+            echo "::notice::This baseline has no kpis.share, so it carries a KPI and no share."
+          fi
 
       - name: Record what the baseline holds
         id: before
@@ -186,11 +245,17 @@ jobs:
           # Counted through the database rather than the interface: the
           # question is whether the data survived, and a screen that renders
           # is a weaker claim than a row that is still there.
-          for table in workspaces workspace_members goals audit_events; do
+          for table in workspaces workspace_members goals audit_events kpis; do
             n="$(docker compose -p openokr exec -T db psql -U openokr -d openokr -tAc "select count(*) from ${table}")"
             echo "${table}=${n}" >> "$GITHUB_OUTPUT"
             echo "baseline ${table}: ${n}"
           done
+          # Shares are bindings tagged `share` since 0.10.0. An older baseline
+          # has no such tag, and the count is 0.
+          shares="$(docker compose -p openokr exec -T db psql -U openokr -d openokr -tAc \
+            "select count(*) from access_bindings where tag::text = 'share' and deleted_at is null")"
+          echo "kpi_shares=${shares}" >> "$GITHUB_OUTPUT"
+          echo "baseline KPI shares: ${shares}"
 
       - name: Upgrade to the commit under test
         working-directory: deploy/docker
@@ -221,18 +286,22 @@ jobs:
             echo "openokr_app is '${attrs}', expected false,false" >&2
             exit 1
           }
-          health=""
+          # The public health answer says only `{"status":"ok"}` since it
+          # stopped telling strangers whether the floor is off. The floor is
+          # the role check above; the scheduler is read from `/api/status`,
+          # as deploy/docker/smoke-test.sh does.
+          status=""
           for _ in $(seq 1 30); do
-            health="$(curl -s http://localhost/api/health || true)"
-            case "$health" in
-              *'"scheduler":"running"'*'"tenantFloor":"enforced"'*) break ;;
+            status="$(curl -s http://localhost/api/status || true)"
+            case "$status" in
+              *'"scheduler":{"status":"operational"}'*) break ;;
             esac
             sleep 2
           done
-          echo "health: ${health}"
-          case "$health" in
-            *'"scheduler":"running"'*'"tenantFloor":"enforced"'*) ;;
-            *) echo "expected a running scheduler and an enforced floor" >&2; exit 1 ;;
+          echo "status: ${status}"
+          case "$status" in
+            *'"scheduler":{"status":"operational"}'*) ;;
+            *) echo "expected an operational scheduler" >&2; exit 1 ;;
           esac
 
       - name: The workspace is intact and a member can sign in
@@ -242,7 +311,8 @@ jobs:
           for pair in \
             "workspaces=${{ steps.before.outputs.workspaces }}" \
             "workspace_members=${{ steps.before.outputs.workspace_members }}" \
-            "goals=${{ steps.before.outputs.goals }}" ; do
+            "goals=${{ steps.before.outputs.goals }}" \
+            "kpis=${{ steps.before.outputs.kpis }}" ; do
             table="${pair%%=*}"
             was="${pair#*=}"
             now="$(docker compose -p openokr exec -T db psql -U openokr -d openokr -tAc "select count(*) from ${table}")"
@@ -279,6 +349,31 @@ jobs:
           }
           echo "data change 0034 finished on the way, and short ids are required"
 
+          # **Every KPI has its own access context** (plan 0.11.0 K9 and U2).
+          # Migration 0175 ran 0038 on its way and refuses while a KPI has
+          # none, so the ledger shows the path was taken and the count shows
+          # it held. Counted as the superuser, which the tenant floor does
+          # not bind, so a 0 here is every workspace's 0.
+          ran="$(docker compose -p openokr exec -T db psql -U openokr -d openokr -tAc \
+            "select count(*) from _data_changes where name = '0038_kpi_contexts_sweep' and completed_at is not null")"
+          [ "$ran" = "1" ] || {
+            echo "data change 0038 did not finish during the upgrade" >&2
+            exit 1
+          }
+          without="$(docker compose -p openokr exec -T db psql -U openokr -d openokr -tAc \
+            "select count(*) from kpis k where k.deleted_at is null and not exists (select 1 from access_contexts c where c.workspace_id = k.workspace_id and c.resource_type = 'kpi' and c.resource_id = k.id and c.deleted_at is null)")"
+          [ "$without" = "0" ] || {
+            echo "${without} KPI(s) have no access context after the upgrade" >&2
+            exit 1
+          }
+          shares="$(docker compose -p openokr exec -T db psql -U openokr -d openokr -tAc \
+            "select count(*) from access_bindings where tag::text = 'share' and deleted_at is null")"
+          [ "$shares" -ge "${{ steps.before.outputs.kpi_shares }}" ] || {
+            echo "KPI shares fell from ${{ steps.before.outputs.kpi_shares }} to ${shares}" >&2
+            exit 1
+          }
+          echo "data change 0038 finished, every KPI has its context, ${shares} share(s) kept"
+
           # **The audit trail may only grow.** It is append-only by design and
           # the upgrade itself writes to it, so equality would be the wrong
           # assertion here and shrinkage is the failure worth catching.
@@ -300,6 +395,31 @@ jobs:
             exit 1
           }
           echo "${count} backup(s) on disk"
+
+      # **A workspace archive still exports** (plan 0.11.0 U2), with the KPI
+      # and its context in it. The plan asks for the export to be served by
+      # the old build. Compose stops the old container before the new one
+      # starts, so there is no moment when the old build serves the upgraded
+      # database, and this asks the new build. The export reads every table
+      # the archive policy names, so a migration that broke one of them
+      # fails here.
+      - name: A workspace archive exports after the upgrade
+        working-directory: deploy/docker
+        env:
+          TOKEN: ${{ steps.seed.outputs.token }}
+        run: |
+          set -euo pipefail
+          out="$(curl -s -w '\n%{http_code}' -X POST "http://localhost/api/v1/workspace/exportArchive" \
+            -H "authorization: Bearer ${TOKEN}" \
+            -H 'Content-Type: application/json' \
+            -d '{"includeFiles":false,"passphrase":"upgrade-job-passphrase"}')"
+          code="$(printf '%s' "$out" | tail -n 1)"
+          body="$(printf '%s' "$out" | sed '$d')"
+          [ "$code" = "200" ] || { echo "exportArchive returned ${code}: ${body}" >&2; exit 1; }
+          kpis="$(printf '%s' "$body" | jq -r '.data.counts.kpis // 0')"
+          contexts="$(printf '%s' "$body" | jq -r '.data.counts.access_contexts // 0')"
+          [ "$kpis" -ge 1 ] || { echo "the archive holds no KPI" >&2; exit 1; }
+          echo "archive: ${kpis} KPI(s), ${contexts} access context(s)"
 
       - name: What went wrong
         if: failure()
@@ -435,6 +555,22 @@ jobs:
             "select count(*) from _data_changes where name = '0034_short_ids' and completed_at is not null" | tr -d ' ')"
           [ "$ran" = "1" ] || {
             echo "data change 0034 did not finish during the upgrade" >&2
+            exit 1
+          }
+          # The hook ran the KPI context sweep first (plan 0.11.0 K9), as on
+          # Compose. The chart's baseline holds no KPI, so the count below is
+          # the guard's own question asked again, and the KPI itself is
+          # carried by the Compose job.
+          ran="$(kubectl exec -n openokr-test "$pod" -- psql -U openokr -d openokr -tAc \
+            "select count(*) from _data_changes where name = '0038_kpi_contexts_sweep' and completed_at is not null" | tr -d ' ')"
+          [ "$ran" = "1" ] || {
+            echo "data change 0038 did not finish during the upgrade" >&2
+            exit 1
+          }
+          without="$(kubectl exec -n openokr-test "$pod" -- psql -U openokr -d openokr -tAc \
+            "select count(*) from kpis k where k.deleted_at is null and not exists (select 1 from access_contexts c where c.workspace_id = k.workspace_id and c.resource_type = 'kpi' and c.resource_id = k.id and c.deleted_at is null)" | tr -d ' ')"
+          [ "$without" = "0" ] || {
+            echo "${without} KPI(s) have no access context after the upgrade" >&2
             exit 1
           }
           # Append-only, so it may grow and must not shrink.

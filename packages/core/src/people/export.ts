@@ -230,13 +230,6 @@ export const EXPORT_MANIFEST: readonly ExportTable[] = [
     label: "KPI values you recorded",
   },
   {
-    table: "kpi_shares",
-    column: "member_id",
-    skip: "access",
-    because:
-      "Retired in 0.10.0, never written. Shares live in access_bindings.",
-  },
-  {
     table: "kpis",
     column: "member_id",
     skip: "structural",

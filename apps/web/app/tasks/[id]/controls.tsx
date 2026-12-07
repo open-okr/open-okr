@@ -86,7 +86,10 @@ export function ChecklistLine({
           }}
           className="size-3.5 rounded border-line"
         />
-        <span className={ticked ? "text-ink-3 line-through" : undefined}>
+        <span
+          dir="auto"
+          className={ticked ? "text-ink-3 line-through" : undefined}
+        >
           {title}
         </span>
         {pending && acting === "toggle" ? <Spinner /> : null}

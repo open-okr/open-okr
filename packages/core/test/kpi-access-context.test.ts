@@ -396,36 +396,45 @@ describe("KPI access contexts (0.10.0 K2)", () => {
     ).rejects.toThrowError(OperationError);
   });
 
-  it("resolver returns workspace context for straggler and undefined for deleted KPI", async () => {
+  it("AC-49: the resolver returns the KPI's own context, and undefined for a KPI with no context, a deleted KPI and an unknown one", async () => {
     const wb = await workerDb();
 
-    // 1. Create a straggler: KPI row without access_contexts row
-    const stragglerId = crypto.randomUUID();
+    // 1. A live KPI with no context resolves to nothing: the 0.10.x fallback
+    // to the workspace context is gone (0.11.0 K10).
+    const kpiId = crypto.randomUUID();
     await wb.admin.query(
       `insert into kpis (id, workspace_id, short_id, title, frequency, direction, target_type, indicator_type, aggregate, owner_kind, state)
-       values ($1, $2, 'kpi-straggler', 'Straggler KPI', 'monthly', 'higher_better', 'at_least', 'lagging', 'sum', 'workspace', 'no_data')`,
-      [stragglerId, workspaceId],
+       values ($1, $2, 'kpi-no-context', 'No context KPI', 'monthly', 'higher_better', 'at_least', 'lagging', 'sum', 'workspace', 'no_data')`,
+      [kpiId, workspaceId],
     );
+    expect(
+      await withTx((tx) => kpiContextResolver(tx, kpiId, workspaceId)),
+    ).toBeUndefined();
 
-    const stragglerRes = await withTx((tx) =>
-      kpiContextResolver(tx, stragglerId, workspaceId),
+    // 2. Given its context, it resolves to that and never the workspace's.
+    const contextId = await withTx((tx) =>
+      ensureKpiContextInTx(tx, { workspaceId, kpiId }),
     );
-    expect(stragglerRes).toEqual({ contextId: wsContextId });
+    const own = await withTx((tx) =>
+      kpiContextResolver(tx, kpiId, workspaceId),
+    );
+    expect(own).toEqual({ contextId });
+    expect(own?.contextId).not.toBe(wsContextId);
 
-    // 2. Soft-delete the straggler
+    // 3. Soft-deleted: its context row stays, and still resolves to nothing.
     await wb.admin.query("update kpis set deleted_at = now() where id = $1", [
-      stragglerId,
+      kpiId,
     ]);
-    const deletedRes = await withTx((tx) =>
-      kpiContextResolver(tx, stragglerId, workspaceId),
-    );
-    expect(deletedRes).toBeUndefined();
+    expect(
+      await withTx((tx) => kpiContextResolver(tx, kpiId, workspaceId)),
+    ).toBeUndefined();
 
-    // 3. Unknown KPI
-    const unknownRes = await withTx((tx) =>
-      kpiContextResolver(tx, crypto.randomUUID(), workspaceId),
-    );
-    expect(unknownRes).toBeUndefined();
+    // 4. Unknown KPI
+    expect(
+      await withTx((tx) =>
+        kpiContextResolver(tx, crypto.randomUUID(), workspaceId),
+      ),
+    ).toBeUndefined();
   });
 
   it("two concurrent ensureKpiContextInTx calls leave one context", async () => {

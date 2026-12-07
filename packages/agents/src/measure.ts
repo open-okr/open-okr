@@ -112,7 +112,7 @@ const ACTIONS: readonly {
 ];
 
 /** Adds up what a provider reports, whichever method a drafter happened to call. */
-class Counting implements AIProvider {
+export class Counting implements AIProvider {
   inputTokens = 0;
   outputTokens = 0;
   cachedInputTokens = 0;

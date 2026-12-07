@@ -1495,10 +1495,10 @@ export const advanceStage = defineWriteAction({
          *
          * A row rather than a driver call, because that is the only way a side
          * effect may leave a write path: the change, the activity, the audit
-         * row and this commit together or not at all. It still does not reach
-         * anybody, because no relay drains the outbox yet. That gap is recorded
-         * in PHASE-4-SPLIT.md and it is now the only thing standing between
-         * this write and a live rail.
+         * row and this commit together or not at all. The outbox relay
+         * (`OutboxRelay` in packages/adapters, started from apps/web/lib/relay.ts)
+         * drains this row to the `session.stageChanged` handler, which publishes
+         * the realtime event.
          *
          * The key carries the stage, so advancing twice enqueues two rows while
          * a retried write of the same advance cannot.
@@ -1889,8 +1889,8 @@ export const closeSession = defineWriteAction({
          * decision and its why live in `review_decisions`, and the honest
          * reading of TECHNICAL-PLAN §4's "written back to the goal on close" is
          * that `goals.close` reads them when somebody closes the objective for
-         * real. **That integration is not built and is an open question on the
-         * P4-T11c-a row rather than a silent gap.**
+         * real. **`goals.reviewDecision` is that integration: the close
+         * screen reads the most recent decision and its why as its default.**
          */
       }
 
@@ -6028,11 +6028,10 @@ export const passMic = defineWriteAction({
           realtimeChannel: channel,
         },
         /**
-         * The push, as an outbox row. **No relay drains the outbox yet**, the
-         * same position P4-T10a-a recorded for `session.stageChanged` and
-         * P4-T10b-b for the score reveal: one write, every client that re-reads
-         * agrees who is speaking, and the rail goes live the day a relay host
-         * exists.
+         * The push, as an outbox row. The outbox relay drains it to the
+         * `session.micPassed` handler, the same path `session.stageChanged` and
+         * the score reveal use: one write, and every client that re-reads agrees
+         * who is speaking.
          *
          * The key carries the destination and the clock, because passing the mic
          * back to an objective it already visited is a real move rather than a
@@ -9725,10 +9724,10 @@ export const revealObjectiveScore = defineWriteAction({
          * wrote, and there is no second reveal to push. That collision is not
          * theoretical, it failed the idempotence test before this guard existed.
          *
-         * **No relay drains the outbox yet**, exactly as P4-T10a-a recorded for
-         * `session.stageChanged`: the write is one write and every client that
-         * re-reads gets the same answer, and the moment a relay host exists the
-         * rail becomes live with no change here.
+         * The outbox relay drains it to the
+         * `session.scoresRevealed` handler, as it does for `session.stageChanged`:
+         * the write is one write and every client that re-reads gets the same
+         * answer.
          */
         outbox:
           revealed.length === 0

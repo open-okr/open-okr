@@ -1126,15 +1126,43 @@ export const ACTIVITY_RENDERERS: Record<ActivityKind, ActivityRenderer> = {
         }),
 };
 
-/** Renders any registered kind; a kind without one is a build-time bug, not a runtime one, since the catalogue is exhaustive. */
+/**
+ * The sentence an activity reads as to the one person it was about, keyed by
+ * kind. The feed says "A KPI was shared at view" to everybody; the person it
+ * was shared with reads it addressed to them in their inbox and digest
+ * (kpi-access.md §9.1). A kind is here only when its payload names that
+ * person as `memberId`.
+ */
+const ADDRESSED_RENDERERS: Partial<Record<ActivityKind, ActivityRenderer>> = {
+  "kpi.shared": (p, t, w) =>
+    t("activity.kpi.sharedWithYou", {
+      level: w(
+        "activity.word.shareLevel",
+        asString(p.level, t("activity.fb.view")),
+      ),
+    }),
+};
+
+/**
+ * Renders any registered kind; a kind without one is a build-time bug, not a
+ * runtime one, since the catalogue is exhaustive. `readerMemberId` is the
+ * member reading it, so an activity about them can be addressed to them.
+ */
 export function renderActivity(
   kind: string,
   payload: Record<string, unknown>,
   locale = "en",
+  readerMemberId?: string,
 ): string {
-  const renderer = (
-    ACTIVITY_RENDERERS as Record<string, ActivityRenderer | undefined>
-  )[kind];
+  const addressed =
+    readerMemberId !== undefined && payload.memberId === readerMemberId
+      ? (ADDRESSED_RENDERERS as Record<string, ActivityRenderer | undefined>)[
+          kind
+        ]
+      : undefined;
+  const renderer =
+    addressed ??
+    (ACTIVITY_RENDERERS as Record<string, ActivityRenderer | undefined>)[kind];
   if (!renderer) {
     return kind;
   }

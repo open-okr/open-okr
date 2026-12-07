@@ -27,6 +27,10 @@ import {
   isShortId,
   SHORT_ID_TABLES,
 } from "../ids/short.ts";
+import {
+  ensureKpiAccessBindingsInTx,
+  type KpiAccessRepair,
+} from "../kpis/access.ts";
 import { richTextFromPlainText } from "../rich-text/from-text.ts";
 import { RICH_TEXT_SCHEMA_VERSION } from "../rich-text/schema.ts";
 import { INDEX_TOPIC } from "../search/subjects.ts";
@@ -74,6 +78,15 @@ export interface ImportDifference {
    * their next run, against the moved rows (docs/design/ids-across-a-move.md).
    */
   readonly proposalsLeftBehind: number;
+  /**
+   * KPIs brought up to the 0.10.0 access model on the way in
+   * (docs/design/kpi-access.md §4.1.3, plan 0.11.0 K12). An archive from
+   * 0.9.x holds space KPIs with no access context, and spaceless KPI contexts
+   * with no standard or owner binding. Both zero for a 0.10.0 archive. A dry
+   * run counts the contexts it would create from the archive itself; its
+   * binding count is the archive's own view and can differ from the real run.
+   */
+  readonly kpiAccess: KpiAccessRepair;
 }
 
 // ── UUID detection ────────────────────────────────────────────────────────
@@ -431,6 +444,8 @@ async function buildKeyMap(ctx: KeyMapContext): Promise<{
     }
   }
 
+  await mapExistingAccessGroups(ctx, keyMap, merged);
+
   // Collect every other uuid in the archive and assign fresh ids
   for (const record of ctx.archive.records) {
     if (record.r !== "row") continue;
@@ -455,6 +470,71 @@ async function buildKeyMap(ctx: KeyMapContext): Promise<{
   }
 
   return { keyMap, merged };
+}
+
+/**
+ * **The archive's `workspace_standard` group, and a matched member's own
+ * `member` group, map onto the ones the target already has.** Each is one
+ * per workspace or one per member under a unique index (migration 0009), so
+ * the archived row collides and is skipped. Left alone, every binding naming
+ * it then failed its foreign key: a goal, a space or a task the source shared
+ * with everyone arrived shared with nobody, and a person matched by email
+ * lost every goal they champion. Mapping the id puts each binding on the
+ * group that means the same thing here, so the archive's own grants land and
+ * nothing beyond them.
+ *
+ * A space's `space_standard` group needs nothing: its space arrives with a
+ * fresh id, so it collides with nothing. No code writes an `anonymous` group,
+ * so there is none to collide with.
+ */
+async function mapExistingAccessGroups(
+  ctx: KeyMapContext,
+  keyMap: Map<string, string>,
+  merged: readonly MergedMember[],
+): Promise<void> {
+  const archivedGroups = ctx.archive.records.flatMap((record) =>
+    record.r === "row" &&
+    record.t === "access_groups" &&
+    record.d.deleted_at == null &&
+    (record.d.kind === "workspace_standard" || record.d.kind === "member")
+      ? [record.d as Record<string, unknown>]
+      : [],
+  );
+  if (archivedGroups.length === 0) return;
+
+  const matchedMembers = new Set(merged.map((member) => member.existingId));
+  const existing = await ctx.tx.execute<{
+    id: string;
+    kind: string;
+    member_id: string | null;
+  }>(sql`
+    select id, kind, member_id from access_groups
+     where workspace_id = ${ctx.workspaceId}
+       and deleted_at is null
+       and kind in ('workspace_standard', 'member')
+  `);
+  const standard = existing.rows.find(
+    (row) => row.kind === "workspace_standard",
+  )?.id;
+  const memberGroup = new Map(
+    existing.rows
+      .filter((row) => row.kind === "member" && row.member_id)
+      .map((row) => [row.member_id as string, row.id]),
+  );
+
+  for (const group of archivedGroups) {
+    const archivedId = String(group.id);
+    if (group.kind === "workspace_standard") {
+      if (standard) keyMap.set(archivedId, standard);
+      continue;
+    }
+    // Only a member matched by email can already have a group here. Anybody
+    // else arrives as a new member, whose group arrives with them.
+    const targetMember = keyMap.get(String(group.member_id));
+    if (!targetMember || !matchedMembers.has(targetMember)) continue;
+    const targetGroup = memberGroup.get(targetMember);
+    if (targetGroup) keyMap.set(archivedId, targetGroup);
+  }
 }
 
 // ── Row remapping ─────────────────────────────────────────────────────────
@@ -765,6 +845,9 @@ export async function importWorkspace(
   }
 
   // Second pass: deferred columns
+  let kpiAccess: KpiAccessRepair = dryRun
+    ? predictKpiAccessRepair(archive)
+    : { contextsCreated: 0, bindingsAdded: 0 };
   if (!dryRun) {
     for (const update of deferredUpdates) {
       // Only update rows we actually inserted (skip merged members)
@@ -778,6 +861,15 @@ export async function importWorkspace(
         sql`update ${sql.identifier(update.table)} set ${sql.identifier(update.column)} = ${update.value} where id = ${update.id}`,
       );
     }
+
+    // Every KPI that arrived gets its own access context and the standard and
+    // owner bindings, before the index rebuild is queued so the worker
+    // resolves the new context (kpi-access.md §4.1.3).
+    kpiAccess = await repairImportedKpiAccess(
+      tx,
+      workspaceId,
+      written.get("kpis") ?? [],
+    );
 
     // Rebuild the search and embedding projections for what arrived, through
     // the outbox in this same transaction, which is the only way a write may
@@ -844,5 +936,119 @@ export async function importWorkspace(
     blobs: blobCount,
     leftOut,
     proposalsLeftBehind,
+    kpiAccess,
   };
+}
+
+/**
+ * K12 steps 1 to 5 over the KPIs this run wrote. Steps 1 to 3 are
+ * `ensureKpiAccessBindingsInTx`. Step 5 moves every imported activity about
+ * one of these KPIs onto the KPI's context. An archive's activity sits on
+ * none (0.9.x) or on the source's workspace context (what 0.10.x wrote for a
+ * KPI with no context). The source's workspace context is not carried: the
+ * target keeps its own, so the remap leaves that id pointing at no row and a
+ * "workspace context" test cannot match it. Any context other than the
+ * KPI's own is therefore moved. A KPI activity written since 0.10.0 is on the
+ * KPI's context already, and the remap keeps it there.
+ */
+async function repairImportedKpiAccess(
+  tx: WorkspaceTx<Record<string, never>>,
+  workspaceId: string,
+  kpiIds: readonly string[],
+): Promise<KpiAccessRepair> {
+  let contextsCreated = 0;
+  let bindingsAdded = 0;
+  if (kpiIds.length === 0) {
+    return { contextsCreated, bindingsAdded };
+  }
+  const live = await tx.execute<{ id: string }>(
+    sql`select id from kpis
+         where workspace_id = ${workspaceId}
+           and deleted_at is null
+           and id = any(${postgresArrayLiteral(kpiIds)}::uuid[])`,
+  );
+  for (const { id: kpiId } of live.rows) {
+    const repair = await ensureKpiAccessBindingsInTx(tx, {
+      workspaceId,
+      kpiId,
+    });
+    contextsCreated += repair.contextsCreated;
+    bindingsAdded += repair.bindingsAdded;
+  }
+  // openokr:allow-mutation: the calling Operation's own transaction.
+  await tx.execute(
+    sql`update activities a
+           set context_id = c.id
+          from access_contexts c
+         where c.workspace_id = a.workspace_id
+           and c.resource_type = 'kpi'
+           and c.resource_id = a.subject_id
+           and c.deleted_at is null
+           and a.workspace_id = ${workspaceId}
+           and a.subject_type = 'kpi'
+           and a.subject_id = any(${postgresArrayLiteral(kpiIds)}::uuid[])
+           and a.context_id is distinct from c.id`,
+  );
+  return { contextsCreated, bindingsAdded };
+}
+
+/**
+ * What `repairImportedKpiAccess` would do, read from the archive alone, for a
+ * dry run that writes nothing. The context count is exact. The binding count
+ * reads the archive's own groups and bindings.
+ */
+function predictKpiAccessRepair(archive: ReadArchiveResult): KpiAccessRepair {
+  const rows = (table: string) =>
+    archive.records.flatMap((record) =>
+      record.r === "row" && record.t === table
+        ? [record.d as Record<string, unknown>]
+        : [],
+    );
+  const live = (row: Record<string, unknown>) => row.deleted_at == null;
+  const contextOf = new Map<string, string>();
+  for (const row of rows("access_contexts")) {
+    if (live(row) && row.resource_type === "kpi") {
+      contextOf.set(String(row.resource_id), String(row.id));
+    }
+  }
+  const standardGroups = new Set<string>();
+  for (const row of rows("access_groups")) {
+    if (live(row) && row.kind === "workspace_standard") {
+      standardGroups.add(String(row.id));
+    }
+  }
+  const humans = new Set<string>();
+  for (const row of rows("workspace_members")) {
+    if (live(row) && row.kind !== "agent") {
+      humans.add(String(row.id));
+    }
+  }
+  const standardOn = new Set<string>();
+  const ownerOn = new Set<string>();
+  for (const row of rows("access_bindings")) {
+    if (!live(row)) continue;
+    const context = String(row.context_id);
+    if (row.tag == null && standardGroups.has(String(row.group_id))) {
+      standardOn.add(context);
+    }
+    if (row.tag === "owner") {
+      ownerOn.add(context);
+    }
+  }
+
+  let contextsCreated = 0;
+  let bindingsAdded = 0;
+  for (const kpi of rows("kpis")) {
+    if (!live(kpi)) continue;
+    const owner = kpi.owner_member_id ? String(kpi.owner_member_id) : null;
+    const context = contextOf.get(String(kpi.id));
+    if (!context) {
+      contextsCreated += 1;
+      bindingsAdded += 1 + (owner ? 1 : 0);
+      continue;
+    }
+    if (!standardOn.has(context)) bindingsAdded += 1;
+    if (owner && humans.has(owner) && !ownerOn.has(context)) bindingsAdded += 1;
+  }
+  return { contextsCreated, bindingsAdded };
 }

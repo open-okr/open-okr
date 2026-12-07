@@ -163,17 +163,36 @@ test("setup: owner invites guest, creates space S, KPI-B (shared) and KPI-C in S
     )
   ).rows[0]!.id;
 
-  // 7. Create KPI-C in space S (unshared)
+  // 7. Create KPI-C in space S (unshared). It gets its own context and the
+  // workspace_standard binding every KPI carries, so the spec tests the guest
+  // narrowing rather than a KPI nobody can see (0.11.0 K10: a KPI with no
+  // context is hidden from everybody).
   kpiCTitle = `Space KPI ${stamp}`;
+  const kpiCId = (
+    await pool.query<{ id: string }>(
+      `insert into kpis (
+         id, workspace_id, short_id, title, indicator_type, direction,
+         frequency, target_type, target_default, owner_kind, space_id, created_at, updated_at
+       ) values (
+         gen_random_uuid(), $1, substr(md5(random()::text), 1, 10), $2, 'leading', 'higher_better',
+         'monthly', 'at_least', 100, 'space', $3, now(), now()
+       ) returning id`,
+      [workspaceId, kpiCTitle, spaceId],
+    )
+  ).rows[0]!.id;
+  const kpiCContextId = (
+    await pool.query<{ id: string }>(
+      `insert into access_contexts (id, workspace_id, resource_type, resource_id, created_at, updated_at)
+       values (gen_random_uuid(), $1, 'kpi', $2, now(), now()) returning id`,
+      [workspaceId, kpiCId],
+    )
+  ).rows[0]!.id;
   await pool.query(
-    `insert into kpis (
-       id, workspace_id, short_id, title, indicator_type, direction,
-       frequency, target_type, target_default, owner_kind, space_id, created_at, updated_at
-     ) values (
-       gen_random_uuid(), $1, substr(md5(random()::text), 1, 10), $2, 'leading', 'higher_better',
-       'monthly', 'at_least', 100, 'space', $3, now(), now()
-     )`,
-    [workspaceId, kpiCTitle, spaceId],
+    `insert into access_bindings (id, workspace_id, group_id, context_id, level, created_at)
+     select gen_random_uuid(), $1, g.id, $2, 10, now()
+       from access_groups g
+      where g.workspace_id = $1 and g.kind = 'workspace_standard' and g.deleted_at is null`,
+    [workspaceId, kpiCContextId],
   );
 
   // 8. Ensure KPI-B context and share binding for guest at view (10)

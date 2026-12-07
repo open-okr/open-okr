@@ -298,6 +298,7 @@ export const listNotifications = defineReadAction({
                 row.activityKind,
                 row.activityPayload ?? {},
                 locale,
+                memberId,
               )
             : null,
           actorName: row.actorName ?? null,

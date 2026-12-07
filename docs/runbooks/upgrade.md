@@ -143,6 +143,86 @@ seals identity-provider tokens stored before they were encrypted needs the
 root key, and refuses to finish without it rather than report them sealed.
 [Security](../admin/security.md#what-is-encrypted-at-rest) says more.
 
+## 0.10 to 0.11
+
+One migration, **0175**, which changes no schema, and one data change,
+**0038**, which the migration runs first when it has not run. Nothing needs
+setting. Every KPI now has an access context of its own, and 0.11 has no
+fallback for one that does not: a KPI without a context is shown to nobody,
+its owner included. The steps below make sure that cannot happen.
+
+### Migrations and data changes
+
+| Step | What it does | What you do |
+|---|---|---|
+| Data change 0038 | Repeats what 0037 did in 0.10 for any KPI that still has no context: creates the context, a view binding for every human member and a full binding for the owner, and points the KPI's search entries and feed rows at it. It also moves the feed rows 0.10 wrote about such a KPI on the workspace's own context. Batched by workspace, and a second run changes nothing | Nothing. Migration 0175 runs it before applying, so the start waits for it ([the exception](#backfills-never-hold-up-a-boot)): seconds on an ordinary instance |
+| Migration 0175 | Counts live KPIs with no context and refuses the upgrade when there are any, naming the count. It should never fire on the paths below | Nothing, unless it refuses. Its message says what to do: remove 0038's ledger row (`delete from _data_changes where name = '0038_kpi_contexts_sweep'`) and start again, and the migrator runs 0038 before the migration |
+
+0038 also covers an instance where 0037 changed nothing in 0.10. 0037 read
+the tables without a tenant setting, so when the role that runs data changes
+is the table owner rather than a superuser it found no workspace and
+recorded itself complete. 0038 opens each workspace as the application does.
+
+### From 0.10: a rolling upgrade
+
+A 0.10 pod gives every KPI it creates a context, so pods of both releases may
+serve together while Helm rolls the deployment. Nothing to do.
+
+### From 0.9: stop the old pods first
+
+A jump from 0.9 straight to 0.11 is **not** a rolling upgrade. A 0.9 pod
+creates a space KPI with no context, and one created after 0038 ran is
+invisible in 0.11.
+
+| Deployment | What to do |
+|---|---|
+| Compose | Nothing extra. `./openokr upgrade` stops the old container before the new one starts |
+| Helm | Scale the web and worker deployments to 0 first, then upgrade: `kubectl scale deployment <fullname> <fullname>-worker --replicas=0`, where `<fullname>` is the name `kubectl get deployments` shows for the release, then `helm upgrade` as usual. The pre-upgrade hook runs the migrations, and 0038 with them, before any new pod serves. The upgrade sets the replica count back. With autoscaling on, the chart leaves the web replica count to the autoscaler, which does not act on a deployment at 0, so scale the web deployment back to your minimum by hand after the upgrade |
+
+### If a 0.9 deployment was rolled anyway
+
+KPIs created by a 0.9 pod after the hook finished are invisible. Find them
+with this query, as the database admin role. It lifts the row-level floor for
+its own transaction only, because a role that owns the tables and is not a
+superuser sees no rows under it, and would read 0 here:
+
+```sql
+begin;
+alter table workspaces no force row level security;
+alter table kpis no force row level security;
+alter table access_contexts no force row level security;
+select w.slug, count(*) as kpis_without_context
+  from kpis k
+  join workspaces w on w.id = k.workspace_id
+ where k.deleted_at is null
+   and not exists (
+     select 1 from access_contexts c
+      where c.workspace_id = k.workspace_id
+        and c.resource_type = 'kpi'
+        and c.resource_id = k.id
+        and c.deleted_at is null)
+ group by w.slug
+ order by w.slug;
+rollback;
+```
+
+On Compose: `docker compose exec -T db psql -U openokr -d openokr` and paste
+it. No rows means nothing to recover. The `rollback` puts the floor back.
+
+For each workspace it names, recover through a workspace archive:
+
+1. Stop the 0.9 pods if any still serve, so no more KPIs arrive without a
+   context.
+2. As an administrator of the workspace, take an archive in **Admin >
+   Backups**, files included.
+3. Create a new, empty workspace and, as its administrator, import the
+   archive in **Admin > Imports**. Run the dry run first. Its report counts
+   the KPI access contexts the import will create under `kpiAccess`.
+4. Import for real. Every KPI arrives with its own context, the standard
+   binding and its owner's binding, and its feed rows point at it.
+5. Check that the owners see their KPIs, then move people to the new
+   workspace and close the old one.
+
 ## 0.9 to 0.10
 
 Three migrations, **0172 to 0174**, all additive, and one data change,
@@ -184,8 +264,8 @@ still create a KPI while the data change runs.
 
 **What you do:** on each KPI a guest should see, open the KPI and share it with
 them at View or Edit. The KPI's owner may share it, and so may an Owner, an
-Admin or a custom role with Manage on KPIs. The person is not notified, so
-tell them. A guest who can see no KPI in a space
+Admin or a custom role with Manage on KPIs. In 0.10 the person is not
+notified, so tell them; from 0.11 they get an inbox notification. A guest who can see no KPI in a space
 reads "No KPIs here that you can see." on the space home.
 
 A share covers only that KPI. Its parent, its children and the KPIs its formula

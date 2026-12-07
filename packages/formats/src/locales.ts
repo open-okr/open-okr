@@ -175,3 +175,18 @@ export function languageName(code: string | null | undefined): string {
   const def = getLocaleDefinition(code);
   return def ? def.languageName : "English";
 }
+
+/**
+ * Orders a language list alphabetically by the label the list shows.
+ * `LOCALES` keeps its registry order; every drawn list goes through this.
+ * Returns a new array. `collatorLocale` is the locale whose collation rules
+ * apply: the UI locale for translated names, a fixed one for endonyms.
+ */
+export function sortLocalesByLabel<T>(
+  items: readonly T[],
+  labelOf: (item: T) => string,
+  collatorLocale = "en",
+): T[] {
+  const collator = new Intl.Collator(collatorLocale);
+  return [...items].sort((a, b) => collator.compare(labelOf(a), labelOf(b)));
+}

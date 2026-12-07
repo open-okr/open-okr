@@ -19,10 +19,12 @@ Written 12 November 2026 by Agung. Agung's Q4 2026 key result: "At least 80% of 
 | # | Step | Deliverable | Size |
 |---|---|---|---|
 | B1 | **The fixed test set.** 30 plain-language ambitions, at least 5 per industry from 4 industries (SaaS, manufacturing, retail, health care), mixing company, team and personal levels. No real customer data | A fixture file beside the evaluation sets, frozen for the quarter | S |
-| B2 | **The benchmark run.** `pnpm ai:benchmark --provider <p> --model <id>`: sends each request to `draftObjective`, runs the reply through the canon, prints each draft with its failing checks, and the pass rate. Reads no database and writes nothing. Costs real money, like `ai:measure`, so never in CI | A command and a short report file per run | M |
+| B2 | **The benchmark run.** `pnpm ai:benchmark --provider <p> --model <id>`: sends each request to `draftObjective`, runs the reply through the canon, prints each draft with its failing checks, and the pass rate. Reads no database and writes nothing. Costs real money, like `ai:measure`, so never in CI | A command that prints the result. No report file: the number goes in the key result's check-in | M |
 | B3 | **The baseline.** One run with today's built-in prompt on the model OKRGoal uses in production, before any prompt change | The first number for the key result, recorded in the check-in | S |
 | B4 | **Improve.** Read the most frequent failing checks and change the `draft.objective` prompt, or have the drafter run `rewriteForRule` once on a failing check before it answers. Rerun after each change on the same set | Prompt changes through the normal `ai.updatePrompt` gate, each with its new pass rate | M |
-| B5 | **Keep it.** The usage card shows the latest benchmark beside the evaluation result, so a prompt change that lowers it is visible | A line in the AI console | S |
+| B5 | **Dropped (B-Q4 c, Agung, 4 December 2026).** Was: **Keep it.** The usage card shows the latest benchmark beside the evaluation result, so a prompt change that lowers it is visible | A line in the AI console | S |
+
+B1 set: `packages/agents/src/evaluation/benchmark-requests.ts` (30 requests, ids B1-01 to B1-30).
 
 ## 3. Schedule
 
@@ -31,7 +33,7 @@ Written 12 November 2026 by Agung. Agung's Q4 2026 key result: "At least 80% of 
 | 16 to 22 Nov | B1 and B2 | Still 0, but measurable |
 | 23 to 29 Nov | B3, the baseline | The baseline, whatever it is |
 | 30 Nov to 20 Dec | B4, one change and one rerun at a time | Each rerun's pass rate |
-| Before the cycle closes | B5, and the final run | The final score |
+| Before the cycle closes | The final run (B5 dropped) | The final score |
 
 ## 4. Decisions needed before building
 

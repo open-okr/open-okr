@@ -81,7 +81,7 @@ export async function Rail({
               href={`/goals/${relations.parent.id}`}
               className="flex flex-col gap-0.5"
             >
-              <span className="text-sm text-ink hover:underline">
+              <span dir="auto" className="text-sm text-ink hover:underline">
                 {relations.parent.title}
               </span>
               <span className="text-xs text-ink-3">
@@ -120,7 +120,10 @@ export async function Rail({
                 className="flex items-center justify-between gap-2"
               >
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-sm text-ink hover:underline">
+                  <span
+                    dir="auto"
+                    className="truncate text-sm text-ink hover:underline"
+                  >
                     {child.title}
                   </span>
                   <span className="text-xs text-ink-3">
@@ -158,7 +161,7 @@ export async function Rail({
                 href={`/goals/${dependency.goalId}`}
                 className="flex flex-col gap-0.5"
               >
-                <span className="text-sm text-ink hover:underline">
+                <span dir="auto" className="text-sm text-ink hover:underline">
                   {dependency.title}
                 </span>
                 {dependency.note ? (

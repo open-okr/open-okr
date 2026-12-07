@@ -142,7 +142,7 @@ export async function Composer({
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <span className="flex min-w-0 flex-col">
-                      <span className="text-sm text-ink">
+                      <span dir="auto" className="text-sm text-ink">
                         {keyResult.title}
                       </span>
                       <span className="text-xs text-ink-3">

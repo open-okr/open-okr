@@ -266,6 +266,7 @@
   "activity.kpi.responded.fixNow": "Um KPI não saudável está sendo corrigido com uma tarefa, responsável e prazo",
   "activity.kpi.responded.keyResult": "Um KPI não saudável recebeu um Resultado-chave em um Objetivo existente",
   "activity.kpi.shared": "Um KPI foi compartilhado em {level}",
+  "activity.kpi.sharedWithYou": "Um KPI foi compartilhado com você com acesso de {level}",
   "activity.kpi.tree_created": "A árvore de KPI \"{name}\" foi nomeada",
   "activity.kpi.unshared": "O compartilhamento de um KPI foi removido",
   "activity.kpi.updated": "Um KPI foi editado ({fields})",

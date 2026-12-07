@@ -113,6 +113,14 @@ export const AGENT_RUN_LOG_CODES = [
   "read",
   "applied",
   "failed",
+  // The Coach's and the Champion's own lines (0.11.0 F6).
+  "haltedNoSpend",
+  "ruleDelivered",
+  "deliveredHeld",
+  "stalenessFlipped",
+  "changesProposed",
+  "divergenceFindings",
+  "semanticReview",
 ] as const;
 export type AgentRunLogCode = (typeof AGENT_RUN_LOG_CODES)[number];
 
@@ -124,7 +132,7 @@ export interface AgentRunLogEntry {
   readonly message: string;
   /**
    * Absent on entries written before 0.10.1, and on the Coach's and the
-   * Champion's own lines; a reader then shows `message`. Additive inside
+   * Champion's lines written before 0.11.0; a reader then shows `message`. Additive inside
    * `jsonb`, so no migration and a previous release ignores both.
    */
   readonly code?: AgentRunLogCode;

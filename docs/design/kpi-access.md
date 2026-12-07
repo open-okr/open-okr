@@ -1,6 +1,6 @@
 # Access to one KPI, and FlowyTeam's KPI shares
 
-Status: **design approved by Agung on 19 November 2026**, every open question (Q1 to Q8) answered as recommended in this document. Rewritten the same day after the review in docs/audits.
+Status: **design approved by Agung on 19 November 2026**, every open question (Q1 to Q8) answered as recommended in this document. Rewritten the same day after the review in docs/audits. **§4.1 (the 0.11.0 second release), with the AC-18, AC-24 and AC-25 changes in §12: awaiting design approval (K-Q3).**
 
 Release: 0.10.0, row G4 of the [release plan](../plans/release-0.10.0.md). Akmal approved the direction on 19 November 2026 (G4-Q1, G4-Q2 in §7 of that plan). This document is the design those answers asked for. It needs an explicit "design approved" before code, because it carries a migration and a change to access (CLAUDE.md, "Three kinds of change start with the design").
 
@@ -104,7 +104,7 @@ Every line was checked against `feat/0.10.0-designs` at `3c39ffb1`.
 | KA-D13 | Erasing a member soft-deletes their `owner` and `share` bindings on KPI contexts. Suspension leaves them; they resolve again on restore | An erased person has nobody behind them. A suspension is reversible |
 | KA-D14 | The importer writes a share for a placeholder. "Covered by current role" is information, the binding is still written | Almost every imported person is a placeholder (review finding 6). A role can be lowered later, and the share should still hold then |
 | KA-D15 | Import idempotency uses the audit trail as the ledger: each `kpis.importShare` audit row carries the source key. A key already imported is never written again, so a share an admin revoked stays revoked | `access_bindings` has no legacy column, and a new ledger table would be a second schema change |
-| KA-D16 | No notification to the grantee in 0.10.0 | A notification is a new message kind, which needs Akmal (Q5) |
+| KA-D16 | No notification to the grantee in 0.10.0. From 0.11.0 the grantee gets an ordinary inbox notification (§9.1) | Akmal answered F-Q3 on 3 December 2026: 0.11.0 may notify the person. It is an event notification, not a proactive message kind |
 | KA-D17 | A share does not reach `kpis.deleteRecord`, `kpis.launchRecovery`, `kpis.recordResponse` or `kpis.createTree`. These need the role (`kpi` at `edit`) | Deleting a reading is destructive and cannot name a subject (`operation.ts:209-216`). The other three create or link objectives, tasks or trees, which a KPI share does not cover |
 
 ## 3. Data model and migration
@@ -142,7 +142,7 @@ alter table access_bindings validate constraint access_bindings_tag_check;
 
 ### 3.3 Data change 0037
 
-File `packages/db/src/data-changes/0037_kpi_contexts_and_owner_bindings.ts`, registered in `registry.ts`. Raw SQL through `DataChangeClient`, as 0009 does. Batched by workspace, 100 per batch, cursor is the last workspace id. Idempotent: every insert is guarded by `not exists`, so a second run changes 0 rows.
+File `packages/db/src/data-changes/0037_kpi_access_contexts.ts` (name `0037_kpi_access_contexts`; the draft said `0037_kpi_contexts_and_owner_bindings`), registered in `registry.ts`. Raw SQL through `DataChangeClient`, as 0009 does. Batched by workspace, 100 per batch, cursor is the last workspace id. Idempotent: every insert is guarded by `not exists`, so a second run changes 0 rows.
 
 `expects`: `kpis.owner_member_id` uuid, `kpis.space_id` uuid, `access_contexts.resource_id` uuid, `access_bindings.tag` text, `access_groups.member_id` uuid, `search_documents.context_id` uuid, `activities.context_id` uuid.
 
@@ -191,17 +191,190 @@ Change 1, the fallback reaches reads only. The workspace context gives every hum
 
 Change 2, the switch is not the ledger. Data change 0037 can finish while an old pod still serves `kpis.create` and writes a straggler. So the fallback stays for all of 0.10.x.
 
-0.11.0 then (recorded here, built there):
-
-1. Data change `0038_kpi_contexts_sweep`, the same SQL as 0037 under a new name.
-2. A 0.11.0 migration naming it with `-- openokr:requires-data-change: 0038_kpi_contexts_sweep`. The migrator is the Helm pre-upgrade hook (`deploy/helm/templates/migration-job.yaml:16`), so the sweep finishes before 0.11.0 pods serve (`packages/db/src/migrate.ts:11-15`).
-3. `kpiContextResolver` becomes `ownContextResolver("kpi")` and the straggler branches of §5 are deleted.
-4. `kpi_shares` dropped (second release of KA-D8).
-
-Mid-upgrade limits, accepted:
+Mid-upgrade limits of 0.10.x, accepted:
 
 - A Member who owns a straggler cannot change its owner until 0037 reaches it, because the floor runs before the handler can create the context.
-- A guest who holds a binding on the workspace context finds a straggler in search. That is narrower than today, where every guest reads every KPI.
+- A guest who holds a binding on the workspace context finds a straggler in search. That is narrower than 0.9.x, where every guest reads every KPI.
+
+### 4.1 The 0.11.0 second release
+
+**Status: design approved by Agung on 4 December 2026 (K-Q3 a, K-Q4 a).** K12 and K9 are built as described below, with the deviations recorded in §4.1.11. Rows K9 to K13 of the [0.11.0 release plan](../plans/release-0.11.0.md) §2, with Akmal's answers K-Q1 a) and K-Q2 a) of §7.3 (3 December 2026). This section replaces the four-line 0.11.0 list the 0.10.0 design carried, which could not be built as written (plan §9). 
+
+#### 4.1.1 What is true at HEAD
+
+Checked against `agung` at `d21197af` (0.10.0 plus follow-ups).
+
+| Fact | Where |
+|---|---|
+| `kpiContextResolver` returns the KPI's own context, else the **workspace context** for a live KPI with none, else `undefined` | `packages/core/src/access/reads.ts:484-542`, registered at `:557` |
+| `requireKpiAccess` has a straggler branch: active human, `max(role on kpi, view)`, capped by a support session. Returns `contextId: null` for it | `packages/core/src/kpis/access.ts:244-271` |
+| `visibleKpiIds` runs a second statement for stragglers | `packages/core/src/kpis/access.ts:286-372` (statement 2 from `:304`) |
+| `kpis.shares` answers `{ owner, shares: [] }` when the KPI has no context | `packages/core/src/actions/kpis.ts:3200-3202` |
+| Callers of the two helpers: `kpis.ts`, `kpis/linked.ts:51`, `nudges/sweep.ts:275` | grep |
+| Indirect users of `SUBJECT_RESOLVERS.kpi`: search indexing (`search/subjects.ts:131`), embedding governance (`embeddings/governing.ts:333-348`, which names the KPI and lets the resolver decide), the Operation floor (`operations/operation.ts:458, 570`), and activity context (`activities/context.ts:22-40`). Review proposals reach KPIs through `kpis.launchRecovery` (`review/proposals.ts:199`), which goes through the action | as listed |
+| `resolveActivityContext` stamps an activity with whatever the resolver returns. For a straggler in 0.10.x that is the workspace context, so a KPI activity written then has `context_id` = the workspace context, not null | `packages/core/src/activities/context.ts:22-40` |
+| Data change 0037 is `packages/db/src/data-changes/0037_kpi_access_contexts.ts` (name `0037_kpi_access_contexts`). Step 6 re-points only activities with `context_id is null` | `:20`, `:196-210` |
+| Workspace archive import inserts `kpis`, `access_contexts` and `access_bindings` rows as the archive holds them, then queues search and embedding rebuilds. It never creates a context. A 0.9.x archive is still readable | `packages/core/src/portability/import.ts:587-848` |
+| In 0.9.x, `kpis.create` made a context only for a spaceless KPI, and bound only the Champion and the Coach to it. So a 0.9.x archive holds space KPIs with no context and spaceless KPI contexts with **no** `workspace_standard` and **no** owner binding | `git show v0.9.0:packages/core/src/actions/kpis.ts:479-489` |
+| `ensureKpiContextInTx` writes the standard and owner bindings only when it creates the context. On an existing context it writes nothing | `packages/core/src/kpis/access.ts:47-127` |
+| `kpi_shares` is `decision: "export"` in the archive policy, and `skip: "access"` in the person export | `packages/core/src/portability/policy.ts:768-771`, `packages/core/src/people/export.ts:232-238` |
+| `portability-policy.test.ts` reads the **live database** (`information_schema.tables`), so every table that exists must have a policy entry. `people-export.test.ts` reads the **Drizzle schema source** | `packages/core/test/portability-policy.test.ts:63`, `packages/core/test/people-export.test.ts:15-21` |
+| `kpiShares` and `KpiShareRow` are defined and exported, and nothing in `packages/core` or `apps/web` imports them | `packages/db/src/schema/kpis.ts:270, 321`, `packages/db/src/index.ts:433, 440` |
+| `kpis.grid` statement budget is 5 | `packages/core/src/perf/query-budget.ts:147` |
+| A migration that needs a backfill names it and keeps its own guard, as 0165 does | `docs/design/data-change-conventions.md` "When a migration needs a data change first", `packages/db/migrations/0165_short_ids_not_null.sql` |
+| The webhook delivery to an owner who cannot see the subject is **withheld**: nothing is sent and the delivery row records `outcome: "withheld"` | `packages/core/src/webhooks/deliver.ts:440-448` |
+
+#### 4.1.2 Order
+
+| Step | Row | Why here |
+|---|---|---|
+| 1 | K12 archive import creates KPI contexts | Without it, K10 makes every KPI a 0.9.x archive brings invisible to everybody, the owner included |
+| 2 | K9 data change 0038 and its guard migration | K10 removes the only thing that shows a straggler |
+| 3 | K10 remove the fallback | Needs K9 and K12 |
+| 4 | K11 stop reading `kpi_shares` | Independent of K10; can land in any order after the design |
+| 0.12.0 | K13 drop `kpi_shares` | Only after a release that does not read it (PLAN §5.1) and after the production check of §4.1.7 |
+
+#### 4.1.3 K12: archive import gives every KPI its context
+
+After the row inserts and the deferred-column pass, and before the search and embedding rebuild is queued, `importWorkspace` brings every `kpis` row this run wrote to the state 0037 leaves an instance in:
+
+| Step | Rule |
+|---|---|
+| 1 Context | `ensureKpiContextInTx` for each imported KPI. Creates the context with the §3.1 standard and owner bindings when missing |
+| 2 Standard binding | When the context already existed (a 0.9.x spaceless KPI, or a 0.10 archive), bind `workspace_standard` at `view`, untagged, if no live untagged binding of that group exists. `bindGroup` only raises, so an existing higher binding is kept |
+| 3 Owner binding | Same, for the owner's member group at `full`, tag `owner`, when the KPI has a live owner whose kind is not `agent` and no live `owner` binding exists. Same owner rule as 0037 step 3 |
+| 4 Agents | None added. A spaceless KPI from 0.9.x already carries its agent bindings in the archive; a space KPI never had any (KA-D9) |
+| 5 Feed | Imported activities with `subject_type = 'kpi'` for these KPIs whose `context_id` is null or is the workspace's own context are re-pointed to the KPI context. The same rule as 0038 step 6 below |
+| 6 Search | Nothing extra. The rebuild already queued for every imported KPI (`import.ts`, `INDEXED_TABLES`) resolves the new context when the worker runs |
+
+Notes:
+
+- Steps 2 and 3 are the part the plan row did not name. Without them a 0.9.x spaceless KPI arrives with a context no human search or feed query can match, because `accessScopeFilter` has no role layer (§1.1, KA-D2).
+- One helper does steps 1 to 3, `ensureKpiAccessBindingsInTx(tx, {workspaceId, kpiId})`, in `packages/core/src/kpis/access.ts`. It is idempotent: a second call writes nothing.
+- The import runs inside the calling Operation's transaction, so these writes are part of it. A dry run counts them and writes nothing.
+- The import report gains one count: "KPI access contexts created" (and bindings added), so an operator can see that an older archive was brought up to date. Built as `kpiAccess: { contextsCreated, bindingsAdded }` on the difference report and the `portability.import` output. The admin preview does not show it yet (§4.1.11).
+
+#### 4.1.4 K9: data change 0038 and the guard migration
+
+File `packages/db/src/data-changes/0038_kpi_contexts_sweep.ts`, name `0038_kpi_contexts_sweep`, registered after 0037. Same batching (100 workspaces, cursor on the last workspace id), same `expects` as 0037, idempotent. Unlike 0037, it lists workspaces through `app.system_scan` and opens each through `app.workspace_id`, as 0034 does (§4.1.11).
+
+Per workspace:
+
+| Step | SQL shape |
+|---|---|
+| 1 to 5 | 0037 steps 1 to 5, the same SQL |
+| 6 Feed, null | 0037 step 6: activities with `subject_type = 'kpi'` and `context_id is null` get the KPI context |
+| 7 Feed, workspace context (new) | `update activities a set context_id = c.id from access_contexts c, access_contexts w where ... a.subject_type = 'kpi' and a.context_id = w.id and w.resource_type = 'workspace' and w.resource_id = a.workspace_id` and `c` is the KPI's live `kpi` context. These are the activities 0.10.x wrote about a straggler (§4.1.1) |
+
+Step 7 touches only rows whose subject is a KPI. `kpi.created` activities name the workspace as their subject (§3.3) and stay where they are.
+
+Migration: `packages/db/migrations/0175_kpi_contexts_required.sql`. It changes no schema. It holds:
+
+1. `-- openokr:requires-data-change: 0038_kpi_contexts_sweep` on a line of its own, so the migrator runs 0038 first on an instance that has not run it (`data-change-conventions.md`).
+2. A guard `do $$ ... $$` block in the shape of 0165: lift `force row level security` on `kpis` and `access_contexts` for the transaction, count live KPIs with no live `kpi` context, restore `force`, and `raise exception` naming the count and the fix (`pnpm db:change`, or the upgrade runbook) when it is not 0.
+
+The guard is a backstop. It fires only when a KPI arrived after 0038 finished, which on a supported upgrade path cannot happen (§4.1.6).
+
+Not done by 0038: no audit rows, no agent bindings (as 0037).
+
+#### 4.1.5 K10: KPI access decided one way
+
+| Change | File |
+|---|---|
+| `kpiContextResolver` is deleted; `SUBJECT_RESOLVERS.kpi` becomes `ownContextResolver("kpi")`. A live KPI with no context, or a deleted KPI, resolves to `undefined`, so `getAccessScoped` answers not-found | `packages/core/src/access/reads.ts:484-557` |
+| `requireKpiAccess` loses its straggler branch. No context means `not_found`. Return type becomes `{ contextId: string; level: number }`; callers that handle `null` drop that branch | `packages/core/src/kpis/access.ts:174-272` |
+| `visibleKpiIds` loses statement 2 and is one `visibleResourceIds` call | `packages/core/src/kpis/access.ts:286-372` |
+| `kpis.shares` loses the no-context branch. A KPI with no context is not-found before it is reached | `packages/core/src/actions/kpis.ts:3200-3202` |
+| The §5 rule "never call `getAccessScoped` with `resourceType: "kpi"` directly" stays as a convention; the reason it existed (the straggler) is gone | §5 |
+
+Indirect users need no code change and are checked by their existing tests: search indexing (`search/subjects.ts:131` returns no row for a KPI with no context, as for any orphan), embedding governance, the Operation floor (a write on a KPI with no context refuses as not-found), and activity context (an activity on such a KPI gets `context_id` null and is shown to nobody). After K9 and K12 none of these meets a KPI with no context on a supported path.
+
+Query budgets: `kpis.grid` (5), `kpis.list` and the nudge sweep each lose one statement. Re-measure and lower the budget in `query-budget.ts` to what is measured; never raise it in this slice.
+
+#### 4.1.6 Upgrade paths (K-Q1 a)
+
+| From | Path | Result |
+|---|---|---|
+| 0.10.x | Rolling, as PLAN §5.1 promises for N to N+1. The Helm pre-upgrade hook runs migrations, which runs 0038 first, while 0.10.x pods serve | A 0.10.x pod creates every KPI with a context (K2), so no straggler appears after 0038 |
+| 0.9.x, Compose | `./openokr upgrade` stops the old container before the new one starts | No old pod writes after 0038 |
+| 0.9.x, Helm | **Not a rolling upgrade.** Scale the deployment to 0 first, then `helm upgrade` | Required. A 0.9.x pod serving after 0038 would create a space KPI with no context, which 0.11.0 shows to nobody |
+
+`docs/runbooks/upgrade.md` and the 0.11.0 release notes say this in the K10 slice, with the commands. The short ids design records the same limit for a jump over a two-release change (`short-ids.md`, "A rollout straight from 0.6 to 0.8").
+
+If somebody rolls a 0.9.x deployment anyway, a KPI created in that window is invisible in 0.11.0. The upgrade runbook gives the detection query (live `kpis` with no live `kpi` context, per workspace) and the recovery: a workspace archive export and re-import, which runs K12 over it. K-Q4 was answered a) by Agung on 4 December 2026: this recovery, and no operator repair command. The procedure is in `docs/runbooks/upgrade.md`, "0.10 to 0.11".
+
+#### 4.1.7 K11 and K13: `kpi_shares`
+
+0.11.0 stops reading the table and keeps it. 0.12.0 drops it.
+
+| K11 change | File |
+|---|---|
+| Archive policy: `decision` changes from `export` to **`exclude`**, reason "Retired in 0.10.0, never written, not read since 0.11.0; dropped in 0.12.0". **The entry stays**: `portability-policy.test.ts` reads the live database and refuses a table with no entry. The table count in the header comment stays at what the live schema holds | `packages/core/src/portability/policy.ts:768-771` |
+| Person export: the `kpi_shares` entry is removed | `packages/core/src/people/export.ts:232-238` |
+| Drizzle: `kpiShares` and `KpiShareRow` removed from the schema and from the package exports. `people-export.test.ts` reads the schema source, so it and the export entry go together | `packages/db/src/schema/kpis.ts:270-321`, `packages/db/src/index.ts:433, 440` |
+| TECHNICAL-PLAN §4 row and §7.2 row, DATABASE.md: "not read since 0.11.0, dropped in 0.12.0" | spec, same slice |
+
+An archive from 0.10.x lists `kpi_shares` in its manifest. The import inserts only tables the policy exports (`import.ts`, loop over `EXPORTED_TABLES`), so the table is ignored and the import succeeds.
+
+K13 (0.12.0): a migration `drop table if exists kpi_shares`, the policy entry and the TECHNICAL-PLAN and DATABASE.md rows removed in the same change. **Before K13 is built**, somebody with production access runs `select count(*) from kpi_shares` on OKRGoal production and records the answer in the 0.12.0 plan. If it is not 0, stop and ask Akmal again (K-Q2).
+
+#### 4.1.8 Acceptance criteria for 0.11.0
+
+AC-24 and AC-25 describe the 0.10.x fallback and are **retired** in 0.11.0 (§12). The criteria below replace them.
+
+| # | Row | Given | When | Then |
+|---|---|---|---|---|
+| AC-40 | K12 | A 0.9.x archive with a space KPI owned by Ana and no `kpi` context | It is imported into an empty workspace | The KPI has a live `kpi` context holding `workspace_standard` at 10 and Ana's member group at 100 tagged `owner`; Ana reads it after K10 |
+| AC-41 | K12 | A 0.9.x archive with a spaceless KPI whose context holds only the Champion and Coach bindings | It is imported | The same context gains `workspace_standard` at 10 and the owner at 100 tagged `owner`; the agent bindings are unchanged; no second context exists |
+| AC-42 | K12 | The archive of AC-40 holds two activities about the KPI, one with `context_id` null | It is imported | Both activities point at the KPI's context; a Member's feed shows them |
+| AC-43 | K12 | A 0.10.x archive whose KPIs all have contexts and bindings | It is imported | No context is added; the report's "KPI access contexts created" is 0 and so is "bindings added", because the archive's standard group maps onto the target's (§4.1.11). Each KPI ends with exactly one standard and one owner binding |
+| AC-44 | K12 | The import of AC-40 | It runs as a dry run | Nothing is written; the report counts 1 context to create |
+| AC-45 | K9 | A workspace with a live KPI and no `kpi` context, and one activity about it whose `context_id` is the workspace context | 0038 runs | The KPI has its context with the standard and owner bindings; the activity points at the KPI context; a `kpi.created` activity on the workspace is unchanged |
+| AC-46 | K9 | 0038 ran once | It runs again | 0 rows changed |
+| AC-47 | K9 | An instance at 0.10.x that never ran 0037 or 0038 | `pnpm db:migrate` with 0.11.0 | The migrator runs 0038 before the guard migration, the guard passes, and every live KPI has a context |
+| AC-48 | K9 | 0038 has finished, then a live KPI with no context is inserted | The guard migration applies | It refuses with the number of KPIs and the command to run; no later migration applies |
+| AC-49 | K10 | A live KPI with no context (built by raw insert in the test) | A Member calls `kpis.detail`, a Viewer calls `kpis.record`, a guest searches for its title | Each is not-found or has no result; `kpis.grid` and `kpis.list` omit it for every member |
+| AC-50 | K10 | A KPI with its context | `getAccessScoped` with `resourceType: "kpi"` and `requireKpiAccess` are called for the same member | Both return the same level; `requireKpiAccess` returns a non-null `contextId` |
+| AC-51 | K10 | The query budget suite | It runs | `kpis.grid` uses no more statements than in 0.10.0, and the budget names the measured number |
+| AC-52 | K11 | A 0.11.0 instance | A workspace archive is exported | The manifest does not list `kpi_shares`, and no statement reads it |
+| AC-53 | K11 | A 0.10.x archive whose manifest lists `kpi_shares` | It is imported on 0.11.0 | The import succeeds and reports nothing skipped for that table |
+| AC-54 | K11 | A member's personal export | It is produced | It names no `kpi_shares` entry, and `people-export.test.ts` passes against the schema without `kpiShares` |
+
+AC-39 (AI off) covers these as well; none of them needs a provider.
+
+#### 4.1.9 Tests and specs to rewrite or retire
+
+| File | What it does today | 0.11.0 |
+|---|---|---|
+| `packages/core/test/kpi-access-context.test.ts:399` | Resolver returns the workspace context for a straggler | Rewrite: resolver returns `undefined` for a live KPI with no context and for a deleted KPI (AC-49) |
+| `packages/core/test/kpi-read-access.test.ts:551` | AC-24 straggler rule | Retire with AC-24; replaced by AC-49 |
+| `packages/core/test/kpi-read-access.test.ts:602` | AC-25 "0037 has not run" | Retire with AC-25 |
+| `packages/core/test/kpi-read-access.test.ts:390` | AC-18 | Keep. Plan row F1 makes it call `deliver` |
+| `packages/core/test/goals.test.ts:702` | Raw-inserts a KPI with no context for a KPI-linked key result | Make the KPI through `kpis.create` (the test-support factory), so it has a context |
+| `e2e/s42b-ordinary-member.spec.ts:319` | Raw-inserts an unhealthy KPI with no context for the Champion's recovery proposal | Insert its `kpi` context and standard and owner bindings beside it, or create it through the action |
+| `e2e/s20d-kpi-guest-access.spec.ts:155, 169` | Raw-inserts KPI-B and KPI-C; only KPI-B gets a context, so KPI-C is a straggler | Give KPI-C its context and `workspace_standard` binding, so the spec tests the guest narrowing rather than a KPI nobody can see; the guest assertions are unchanged |
+| `e2e/s21b-kpi-sharing.spec.ts:142, 156` | Raw-inserts KPIs, their contexts and owner bindings | No change expected; confirm the standard binding is there too |
+| `packages/db/test` (0037 suite) | AC-26, AC-27 | Add AC-45 to AC-48 beside them |
+| `packages/core/test/portability-*.test.ts` | Archive round trip | Add AC-40 to AC-44, AC-52, AC-53 |
+| `packages/core/test/portability-policy.test.ts`, `people-export.test.ts` | Pin the lists against the database and the schema | No new assertion needed; both must stay green after K11 (AC-54) |
+
+#### 4.1.10 Open questions
+
+| # | Question | Recommendation |
+|---|---|---|
+| K-Q3 | Who approves this section (plan §7.3) | Answered a): Agung approved it on 4 December 2026 |
+| K-Q4 | A 0.9.x Helm deployment rolled to 0.11.0 against the runbook leaves the KPIs created in the window invisible. Is the archive round trip of §4.1.6 enough as the recovery, or does 0.11.0 need an operator command that runs the K12 helper over a workspace? | Answered a) by Agung on 4 December 2026: the runbook recovery. A command is a new surface for a path the runbook forbids |
+
+#### 4.1.11 What building K12 and K9 found
+
+| Finding | What was done |
+|---|---|
+| **0037 changes nothing when the admin connection is the table owner.** It reads `workspaces` and `kpis` with no tenant setting, and FORCE ROW LEVEL SECURITY binds the owner too, so it sees no workspace and records itself complete. A probe run as the owner role changed 0 rows. A deployment whose `DATABASE_ADMIN_URL` is a superuser was not affected | 0038 lists workspaces through `app.system_scan` and opens each through `app.workspace_id`, as 0034 does, so it does the whole of 0037's work on such an instance. Its test runs as the owner role. The 0175 guard counts with the floor lifted, so it would catch the gap either way |
+| **The source's workspace context does not survive an archive import.** The target keeps its own workspace context; the archived row collides and is skipped, and the remap points every reference to it at an id with no row. So K12 step 5 cannot match "the workspace context" in an imported activity | Step 5 moves every imported activity about one of the imported KPIs onto the KPI's context whenever it is on any other context (`is distinct from`). A KPI activity written since 0.10.0 already carries the KPI's context, and the remap keeps it |
+| **The archive's `workspace_standard` group collides with the target's.** The import skips the archived group, and then every binding that names it, on every kind of object, not only KPIs. For KPIs, K12 puts the standard binding back, which is why AC-43 counts bindings added. Goals, spaces, initiatives and tasks are not repaired by this change | Raised with the owner when K12 was handed over, then fixed on 4 December 2026 (a K12 follow-up): the archived standard group, and a matched member's own group, map onto the target's, so their bindings land. AC-43 now adds 0 bindings. [`ids-across-a-move.md`](ids-across-a-move.md) §6 |
+| The admin preview of an archive import does not show the new count | The count is in the report and the API output. Showing it needs a catalogue key in every language; left for the slice that touches the archive card |
+| **K10: a KPI's context outlives a soft delete of the KPI.** `ownContextResolver("kpi")` alone would resolve a deleted KPI to its context, which contradicts §4.1.9's rewrite of `kpi-access-context.test.ts` and §5's "Soft-deleted KPI" row | `kpiContextResolver` stays, as the own context joined to a live KPI in one statement, with no fallback. `SUBJECT_RESOLVERS.kpi` still points at it. AC-49 tests the four cases: no context, own context, deleted, unknown |
+| **K10: `kpis.grid` stays at 5 statements.** The budget harness measures a workspace with no KPI, where the visibility filter does not run, so removing its second statement changes nothing there. With KPIs present the filter is one statement instead of two | Budget left at 5, the measured number, with a comment saying why |
 
 ## 5. Access resolution
 
@@ -210,9 +383,9 @@ New module `packages/core/src/kpis/access.ts`. Every function takes the Operatio
 | Function (new) | Signature | What it does |
 |---|---|---|
 | `ensureKpiContextInTx` | `(tx, {workspaceId, kpiId}) => Promise<string>` | Returns the live `kpi` context id, creating it when missing with the bindings of §3.1. Insert uses `on conflict do nothing` on `access_contexts_resource_idx`, then selects, so two concurrent callers end with one row |
-| `requireKpiAccess` | `(tx, {workspaceId, memberId, kpiId, requires}) => Promise<{contextId: string \| null; level: number}>` | Throws `not_found` for a missing or deleted KPI and for a level below `requires`. With a context: `getAccessScoped(tx, {workspaceId, memberId, resourceType: "kpi", resourceId: kpiId, requires})`. Straggler: §4 rule using `resolveMemberRoleLevel` and `accessFilterMember` |
+| `requireKpiAccess` | `(tx, {workspaceId, memberId, kpiId, requires}) => Promise<{contextId: string; level: number}>` (0.11.0 K10; `string \| null` before) | Throws `not_found` for a missing or deleted KPI and for a level below `requires`. With a context: `getAccessScoped(tx, {workspaceId, memberId, resourceType: "kpi", resourceId: kpiId, requires})`. Since 0.11.0 (K10) a KPI with no context is `not_found`; the 0.10.x straggler rule is gone |
 | `requireKpiRole` | `(tx, {workspaceId, memberId, requires}) => Promise<void>` | `resolveMemberRoleLevel(tx, {workspaceId, memberId, domain: "kpi"})` must be at least `requires`, else `forbidden`. For the actions of KA-D17 |
-| `visibleKpiIds` | `(tx, {workspaceId, memberId, ids, requires?}) => Promise<Set<string>>` | `visibleResourceIds(tx, {workspaceId, memberId, resourceType: "kpi", ids, requires})` plus stragglers that pass the §4 rule. Two statements, whatever the number of ids |
+| `visibleKpiIds` | `(tx, {workspaceId, memberId, ids, requires?}) => Promise<Set<string>>` | `visibleResourceIds(tx, {workspaceId, memberId, resourceType: "kpi", ids, requires})` One statement since 0.11.0 (K10); 0.10.x added stragglers that passed the §4 rule in a second |
 | `setKpiShareInTx` | `(tx, {workspaceId, contextId, memberId, level}) => Promise<{previous: 10 \| 70 \| null}>` | `ensureMemberGroup`, then insert or update the live `share` binding to exactly `level` |
 | `removeKpiShareInTx` | `(tx, {workspaceId, contextId, memberId}) => Promise<{previous: 10 \| 70 \| null}>` | `unbindGroup(tx, {workspaceId, groupId, contextId, tag: "share"})` |
 | `rebindKpiOwnerInTx` | `(tx, {workspaceId, contextId, from: string \| null, to: string \| null}) => Promise<void>` | `unbindGroup` with tag `owner` for `from`; `bindGroup` at 100 with tag `owner` for `to` |
@@ -399,7 +572,35 @@ KPI shares (indicator_accesses)
 | Owner change | `kpis.update` (existing) | `kpi` / KPI id | `fields` includes `ownerMemberId` (existing) | The member who changed it |
 | Data change 0037 | none | | | Accepted: a data change has no actor (§3.3) |
 
-Notification to the grantee: none in 0.10.0. A new notification is a new proactive message kind, which needs a rule key, a nudge row, deduplication and Akmal's approval (CLAUDE.md). Q5.
+Notification to the grantee: none in 0.10.0. From 0.11.0, §9.1.
+
+### 9.1 Telling the person a KPI is shared with (0.11.0 F7)
+
+Akmal answered F-Q3 (release 0.11.0 plan) on 3 December 2026: yes.
+
+**An ordinary event notification, not a proactive message.** The person is told that something happened to them, the way a task assignee is. No agent decides to send it and no rule fires, so it has no rule key, no nudge row, no escalation step and no snooze path of its own (CLAUDE.md asks those of a proactive message kind). The inbox's own snooze and read state apply as to any row.
+
+| Question | Answer |
+|---|---|
+| What triggers it | `kpis.share` when the share gives the person something new: a first share, or `view` raised to `edit` |
+| What does not | A repeat share at the same level. Lowering `edit` to `view`. `kpis.unshare`. `kpis.importShare` (an import tells nobody, §7). A role change |
+| Spaces | Not applicable. `kpis.share` takes one member; a share is a binding on the grantee's member group (KA-D6), and there is no space share. If one is added later it notifies nobody, because a space with forty members would get forty rows about a KPI most of them already read through their role |
+| Who is told | The member the KPI is shared with. Never the person who shared it, and never an agent (agents cannot be shared with). A share covered by the person's role still tells them: somebody chose to point them at it |
+| Path | `notifyRecipients` inside the share's own Operation transaction, reason `role` as a task assignee's. The pipeline links the row to the `kpi.shared` activity. The inbox shows it at once and the outbox row it raises announces it live; mail or chat follows the member's routing for `role` and their batch window, through the digest and the outbox relay. Nothing is sent directly |
+| Words | The activity's own sentence, addressed to the reader: "A KPI was shared with you at {level}" (`activity.kpi.sharedWithYou`), with the KPI's title beside it. The feed keeps "A KPI was shared at {level}" for everybody else |
+| Language | The recipient's resolved language, as every inbox line and digest is rendered |
+| Deduplication | One row per share that changes something. A repeat at the same level writes no row. The activity fan-out skips anybody this write already notified about the KPI (H-13), so a watcher who is also the grantee gets one row |
+| Migration | None. `role` is an existing reason |
+
+| # | Given | When | Then |
+|---|---|---|---|
+| N1 | A Member with no share on KPI A | The owner shares A with them at View | They have one unread inbox row about A with reason `role`, reading "A KPI was shared with you at view" in their language |
+| N2 | The same Member already holds View on A | The owner shares A with them at View again | No new row |
+| N3 | The Member holds View on A | The owner raises it to Edit | One new row reading "... at edit" |
+| N4 | The Member holds Edit on A | The owner lowers it to View | No new row |
+| N5 | An Admin with full on A | The Admin shares A with a guest | The guest gets the row; the Admin gets none |
+| N6 | A member whose language is Indonesian | A is shared with them | The row reads in Indonesian |
+| N7 | Any member reading the workspace feed | A is shared with somebody else | The feed line reads "A KPI was shared at view", not "with you" |
 
 ## 10. Screens
 
@@ -423,7 +624,7 @@ No change to `/admin/imports` (the CSV wizard). It imports no shares. UIUX-PLAN 
 | Q2b | Should a space KPI bind `space_standard` at `edit`, as goals do, so a Viewer in the space can record readings? | No. Keep today's role behaviour | No / Yes |
 | Q3 | Does a share on a parent KPI cover its children? What does a reader see of a calculated KPI whose sources they cannot see? | No cascade. The calculated KPI shows its own value; hidden sources appear as "A KPI you cannot see" with no title or values; a hidden parent shows "Parent not visible" | Accept / Cascade |
 | Q4 | A goal everyone reads has a key result that follows a KPI a guest cannot see. What does the guest see? | The key result's value (it belongs to the key result). The KPI's title and link are hidden | Accept / Hide |
-| Q5 | Should `kpis.share` notify the grantee? It is a new message kind | No notification in 0.10.0 | None / Notify |
+| Q5 | Should `kpis.share` notify the grantee? | No notification in 0.10.0. Answered for 0.11.0 by F-Q3: notify, as an ordinary notification (§9.1) | None / Notify |
 | Q6 | G4-Q3: who may read `kpis.shares`? At `view`, a guest with one share can list the names of everyone else it is shared with | `view`, as recommended in the release plan, with this point noted | View / Full |
 | Q7 | When the dry run flags KPIs that may become more visible, should `--write` refuse unless `--accept-broader-visibility` is given? The check runs before any write, only when the run includes `kpis` or `kpi-shares` | Refuse. The operator reads the list once and says so | Refuse / Report |
 | Q8 | The flag rule is "any `indicator_accesses` row". FlowyTeam's own visibility logic is not in the reference. Check it against FlowyTeam's code before release? | Verify, as a task in the import slice | Accept / Verify |
@@ -449,14 +650,14 @@ No change to `/admin/imports` (the CSV wizard). It imports no shares. UIUX-PLAN 
 | AC-15 | Same guest | They export the KPI list | The file holds KPI-B only |
 | AC-16 | Same guest | They open S-18 and S-19 | Only KPI-B appears; a hidden parent shows "Parent not visible" |
 | AC-17 | Same guest, a member of space S holding KPI-C | They open S's home | The KPI section is empty |
-| AC-18 | Same guest, recipient of a webhook | An event on KPI-C is delivered | The summary is `null` |
+| AC-18 | Same guest, owner of a webhook | An event on KPI-C is delivered | The delivery is withheld: nothing is sent, and the delivery row records `outcome: "withheld"` with no failure counted (`webhooks/deliver.ts:440-448`, outbound webhooks W1). Corrected in 0.11.0; the draft said the summary is `null` |
 | AC-19 | Same guest, in space S that owns KPI-C | KPI-C turns unhealthy and the sweep runs | No nudge reaches the guest; other space members still get it |
 | AC-20 | Same guest | They call `goals.linkKpi` with KPI-C | `not_found` |
 | AC-21 | Same guest | They read the feed after KPI-C changed | No line about KPI-C |
 | AC-22 | A Viewer with no share | They open S-20 | Every KPI is listed, as today |
 | AC-23 | A custom role with `kpi` at 0 | Its holder opens S-20, then records on any KPI | Every KPI is listed; recording is refused |
-| AC-24 | A space KPI created by an old pod with no context (a straggler) | A Member opens it, a Viewer tries to record on it, a guest searches for it | The Member reads it; the Viewer is refused; the guest finds it only if they hold a binding on the workspace context |
-| AC-25 | 0037 has not run | Any human member opens S-20 | Every KPI is listed, as before the upgrade |
+| AC-24 | **Retired in 0.11.0** (§4.1.8, replaced by AC-49). 0.10.x only: a space KPI created by an old pod with no context (a straggler) | A Member opens it, a Viewer tries to record on it, a guest searches for it | The Member reads it; the Viewer is refused; the guest finds it only if they hold a binding on the workspace context |
+| AC-25 | **Retired in 0.11.0** (§4.1.8): 0.11.0 runs 0038 before it serves, so no instance is in this state. 0.10.x only: 0037 has not run | Any human member opens S-20 | Every KPI is listed, as before the upgrade |
 | AC-26 | 0037 ran once | It runs again | 0 rows changed |
 | AC-27 | A workspace before 0037 with a space KPI and a spaceless KPI | 0037 runs | Both have a `kpi` context with `workspace_standard` at 10 and the owner at 100 tagged `owner`; no new agent binding exists; their search rows and KPI activities point at the new contexts |
 | AC-28 | An agent bound to space S only, then unbound | The Champion's sweep reads KPIs | KPIs of S are out of its sight |
@@ -487,6 +688,6 @@ Each slice is one commit on its own branch from `main`, signed off, with a chang
 | K7 S-21 sharing card | §10 S-21 row; goal chip R16; catalogue keys in `en.json` and `ms.json` | Component tests for the four states; E2E: owner shares with a Viewer at edit and the Viewer records (AC-9 through the browser) | minor |
 | K8 Import | `kpis.importShare`; `kpi-shares` domain and mapper; ledger; restriction list; Q7 flag if answered Refuse; `unread.ts`; TECHNICAL-PLAN §7.2 rows; CLAUDE.md importer entry | Importer suites with MySQL (`TEST_MYSQL_PORT`): AC-32 to AC-37 | minor |
 
-After the release (0.11.0, not part of these cards): data change 0038 named by a migration, removal of the straggler branches, `kpi_shares` dropped (§4).
+After the release: 0.11.0 is designed in §4.1 (K12, K9, K10, K11, approved 4 December 2026); `kpi_shares` is dropped in 0.12.0 (K13).
 
 Review findings resolved differently from the review's suggestion: nit 16 (a custom role at 0 is not narrowed, KA-D2) and finding 5 (the fallback is not switched by the ledger, §4). Both say why above.

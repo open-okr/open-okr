@@ -63,3 +63,26 @@ As built: the rule names no column, so there is no list to fall behind and no pe
 ## 5. Split
 
 One change if A is chosen: the generic rewrite, the proposals left behind with their report and preview line, the policy's reason corrected, and the guard test. B adds a migration and would be a second change.
+
+## 6. Access groups the target already has (0.11.0)
+
+Found while building K12 (`kpi-access.md` §4.1.11), fixed on 4 December 2026.
+
+| Archived group | Why it collided | Before | Now |
+|---|---|---|---|
+| `workspace_standard` | One live group per workspace (migration 0009 `access_groups_workspace_standard_idx`). The target was provisioned with its own | The row was skipped, then every binding naming it failed its foreign key. A goal, a space, a task or a KPI shared with everyone arrived shared with nobody | Its id maps onto the target's own group, so the bindings land on it |
+| `member`, for a member matched by email | One live group per member (`access_groups_member_idx`), when the matched member already has one | The same, for that person: every goal they champion or review and every task assigned to them lost its binding | Its id maps onto that member's existing group |
+
+The rule is the one built-in roles already follow (P8-G13a): a row that means the same thing as one the target holds maps onto it. It carries the archive's own bindings and nothing more. Every binding still sits on a context the import created, because the archive's workspace context collides with the target's and is skipped, so no binding lands on an object the target already had.
+
+Not mapped, and why:
+
+- `space_standard`: its space arrives with a fresh id, so it collides with nothing.
+- `anonymous`: no code writes one, so there is nothing to collide with.
+
+Acceptance: `packages/core/test/portability-import-access-groups.test.ts`.
+
+- **Given** a goal, a space and a task shared with everyone, **when** the workspace moves into a provisioned workspace, **then** each carries `workspace_standard` at view, the target still has one standard group, and a target member on the Member role lists all three.
+- **Given** a member matched by email who already has a member group in the target, **when** the workspace moves, **then** the goal they champion carries their existing group at full, tagged `champion`, and they still have one member group.
+
+Effect on K12: a 0.10.x archive now arrives with its KPI standard bindings, so AC-43 adds 0 bindings, as the design first said. K12's repair is still what brings a 0.9.x archive up to date (AC-40 to AC-42).

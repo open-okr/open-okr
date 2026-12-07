@@ -52,6 +52,7 @@
     "cadence:sweep": "pnpm --filter @openokr/core cadence:sweep",
     "ai:evaluate": "pnpm --filter @openokr/agents ai:evaluate",
     "ai:measure": "pnpm --filter @openokr/agents ai:measure",
+    "ai:benchmark": "pnpm --filter @openokr/agents ai:benchmark",
     "alignment:fill": "pnpm --filter @openokr/core alignment:fill",
     "cloud:adopt": "pnpm --filter @openokr/core cloud:adopt",
     "cloud:erase": "pnpm --filter @openokr/core cloud:erase",

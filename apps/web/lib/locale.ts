@@ -5,6 +5,7 @@ import {
 import { isShippedLocale, SHIPPED_LOCALES } from "@openokr/formats";
 import type { Locale } from "@openokr/ui";
 import { cookies, headers } from "next/headers";
+import { cache } from "react";
 import { browserLocale } from "./accept-language.ts";
 import { getPool } from "./pool";
 import { requireWorkspace } from "./workspace";
@@ -37,8 +38,15 @@ export const VISITOR_LANGUAGE_CHOSEN_COOKIE = "openokr_locale_chosen";
  * page and the first-run wizard have no member and often no workspace.
  * `requireWorkspace()` raises for all of them, so a locale resolved inline in
  * the layout would turn every signed-out screen into an error.
+ *
+ * **Once per render** (0.11.0 F2). The layout, `getTranslations()` and a page
+ * each ask, and each answer cost the member lookup again. React's `cache`
+ * keeps one answer for one server render and none across renders, so a
+ * language changed by a server action is read fresh by the render after it.
  */
-export async function resolveLocale(): Promise<Locale> {
+export const resolveLocale = cache(resolveLocaleUncached);
+
+async function resolveLocaleUncached(): Promise<Locale> {
   let signedIn: Awaited<ReturnType<typeof requireWorkspace>>;
   try {
     signedIn = await requireWorkspace();

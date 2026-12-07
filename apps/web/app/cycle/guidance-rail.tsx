@@ -1,6 +1,10 @@
 import { guidanceForPhase, HORIZONS } from "@openokr/method";
 import { Card, CardBody, CardHeader } from "@openokr/ui";
-import { phaseGuidance, phaseOutput } from "../../lib/method-texts.ts";
+import {
+  horizonText,
+  phaseGuidance,
+  phaseOutput,
+} from "../../lib/method-texts.ts";
 import { getTranslations } from "../../lib/translations";
 
 /**
@@ -59,17 +63,19 @@ export async function GuidanceRail({
           <h3 className="text-xs font-bold tracking-wide text-ink-3 uppercase">
             {t("common.mode", { mode })}
           </h3>
-          <p className="text-sm text-ink-2">{horizon.note}</p>
+          <p className="text-sm text-ink-2">
+            {horizonText(t, mode, "note", horizon.note)}
+          </p>
           <dl className="flex flex-col gap-1 text-xs text-ink-3">
             <div className="flex gap-1.5">
               <dt className="font-semibold">{t("cycle.guidanceRail.runs")}</dt>
-              <dd>{horizon.runs}</dd>
+              <dd>{horizonText(t, mode, "runs", horizon.runs)}</dd>
             </div>
             <div className="flex gap-1.5">
               <dt className="font-semibold">
                 {t("cycle.guidanceRail.revisited")}
               </dt>
-              <dd>{horizon.revisited}</dd>
+              <dd>{horizonText(t, mode, "revisited", horizon.revisited)}</dd>
             </div>
           </dl>
         </section>

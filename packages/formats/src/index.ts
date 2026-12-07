@@ -53,6 +53,7 @@ export {
   languageName,
   SHIPPED_LOCALES,
   type ShippedLocaleCode,
+  sortLocalesByLabel,
 } from "./locales.ts";
 export {
   type Catalogue,
