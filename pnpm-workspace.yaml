@@ -35,7 +35,7 @@ catalog:
   drizzle-orm: ^0.45.4
   pg: ^8.23.1
   "@types/pg": ^8.23.1
-  pg-boss: ^12.40.0
+  pg-boss: ^12.41.0
   ws: ^8.23.1
   "@types/ws": ^8.18.2
   better-auth: ^1.7.29
@@ -45,7 +45,7 @@ catalog:
   # The SMTP client, approved in P1-T09. MIT-0, and it carries no runtime
   # dependencies of its own. Confined to packages/adapters like every vendor
   # SDK, behind the Mailer port.
-  nodemailer: ^10.6.1
+  nodemailer: ^10.6.3
   "@types/nodemailer": ^8.0.2
   # Image re-encoding and thumbnails (completeness review M-24), approved by
   # the human on 28 September 2026. Apache-2.0, and its prebuilt libvips
@@ -62,9 +62,9 @@ catalog:
   # openrouter, ollama and openai-compatible: all three speak the same
   # OpenAI-shaped chat completions API, just a different base URL and key,
   # so one client covers four of the six real drivers.
-  "@anthropic-ai/sdk": ^1.14.0
-  openai: ^7.65.0
-  "@google/genai": ^3.6.1
+  "@anthropic-ai/sdk": ^1.17.0
+  openai: ^7.69.0
+  "@google/genai": ^3.7.0
   # The design system (P2-T10), approved by the human alongside P2-T11's
   # TipTap. CLAUDE.md's locked stack already names Tailwind, Base UI and
   # SmoothUI on Motion; these are the concrete packages that stack resolves
@@ -78,9 +78,9 @@ catalog:
   postcss: ^8.5.34
   "@base-ui-components/react": 1.0.0-rc.0
   motion: ^14.14.0
-  lucide-react: ^1.84.0
+  lucide-react: ^1.87.0
   clsx: ^2.1.1
-  tailwind-merge: ^3.7.1
+  tailwind-merge: ^3.7.3
   class-variance-authority: ^0.7.1
   # The persisted client cache (P2-T10 item 9), part of the locked stack's
   # "TanStack Query, Table and Virtual" line — its own persistence add-ons,
