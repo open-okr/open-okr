@@ -41,8 +41,8 @@
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "pg": "catalog:",
-    "read-excel-file": "^9.3.20",
-    "write-excel-file": "^4.1.1",
+    "read-excel-file": "^9.3.23",
+    "write-excel-file": "^4.1.3",
     "zod": "catalog:"
   },
   "devDependencies": {
