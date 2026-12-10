@@ -14,6 +14,15 @@ allowBuilds:
   # on a consumer install.
   protobufjs: true
 
+overrides:
+  # write-excel-file zips through archiver-node from 4.1.2, and archiver-node
+  # 8.0.9 and its readdir-glob 3 ask for minimatch ^10. Every 10.x is inside
+  # GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4; 11.0.8 is the first fix.
+  # readdir-glob 4.0.0 is the same code on minimatch ^11, so 11 is safe here.
+  # Nothing here globs: write-excel-file only adds buffers by name. Drop this
+  # once archiver-node asks for minimatch 11 itself.
+  minimatch: ^11.0.8
+
 catalog:
   # The native compiler, adopted on 30 September 2026 after measuring it: the
   # web app checks in 6 seconds and 2.8 GB single-threaded, against 18 seconds
