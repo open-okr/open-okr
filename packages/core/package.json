@@ -41,8 +41,8 @@
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "pg": "catalog:",
-    "read-excel-file": "^9.3.20",
-    "write-excel-file": "^4.1.1",
+    "read-excel-file": "^9.3.24",
+    "write-excel-file": "^4.1.7",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -50,7 +50,7 @@
     "@opentelemetry/api": "^1.10.0",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
