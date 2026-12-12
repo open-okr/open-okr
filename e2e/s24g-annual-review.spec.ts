@@ -6,9 +6,10 @@
  *   review falls before the next year's drafting opens and no weekly
  *   check-in is booked on it.
  *
- * The year's own annual cycle is booked for a space this spec makes, so the
- * sessions it books reach no other spec; they are deleted and the space
- * archived afterwards. Where the review lands is proved to the day in
+ * The year's own annual cycle, or in December the next year's, is booked for
+ * a space this spec makes, so the sessions it books reach no other spec; they
+ * are deleted and the space archived afterwards, and a next year's cycle this
+ * spec made is deleted with them. Where the review lands is proved to the day in
  * `packages/method`; this is the booking through the instance and the
  * session it leaves behind.
  */
@@ -37,6 +38,8 @@ let token = "";
 let spaceId = "";
 let cycleId = "";
 let cycleEndsOn = "";
+/** Whether this spec made next year's annual cycle, which no other spec expects. */
+let madeNextYear = false;
 
 const authed = () => ({ authorization: `Bearer ${token}` });
 
@@ -69,6 +72,11 @@ test.afterAll(async () => {
       });
     }
   }
+  if (madeNextYear && cycleId) {
+    await pool.query("update cycles set deleted_at = now() where id = $1", [
+      cycleId,
+    ]);
+  }
   await api?.dispose();
   await pool?.end();
   await context?.close();
@@ -96,27 +104,39 @@ test("sign in, with this year's annual cycle and a space of its own", async () =
   if (!member) {
     throw new Error("Member not found. Did the claiming spec run?");
   }
+  // **In December the year booked is the next one.** A year's review falls
+  // before the next year's drafting opens, three weeks before the year ends,
+  // and nothing is booked in the past. So from about 10 December this year's
+  // review has no day left, the booking rightly books nothing, and this spec
+  // failed on every run until the new year. The next year's cycle proves the
+  // same acceptance with its review still ahead.
+  const today = new Date();
+  const thisYear = today.getUTCFullYear();
+  const year = today.getUTCMonth() === 11 ? thisYear + 1 : thisYear;
+  // Mid-year, so the workspace timezone cannot move the year.
+  const midYear = `${year}-06-30`;
   const openAnnual = async () =>
     (
       await pool.query<{ id: string; ends_on: string }>(
         `select id, ends_on::text from cycles
           where workspace_id = $1 and mode = 'annual' and status <> 'closed'
             and deleted_at is null and ends_on >= current_date
+            and starts_on <= $2::date and ends_on >= $2::date
           order by starts_on limit 1`,
-        [member.workspace_id],
+        [member.workspace_id, midYear],
       )
     ).rows[0];
   // **Made here when no earlier spec made it.** `s04-annual-cycle` creates
   // this year's annual cycle, and on a CI shard without it this spec used to
   // skip its first test and then fail the next on an empty id. Made with what
-  // the cycle screen sends, mid-year so the workspace timezone cannot move the
-  // year.
+  // the cycle screen sends.
   if (!(await openAnnual())) {
     await post("cycles.create", {
-      on: `${new Date().getUTCFullYear()}-06-30`,
+      on: midYear,
       mode: "annual",
       firstCycle: false,
     });
+    madeNextYear = year !== thisYear;
   }
   const annual = await openAnnual();
   if (!annual) throw new Error("No open annual cycle, even after creating one.");
