@@ -76,11 +76,11 @@
     "@changesets/cli": "^3.1.0",
     "@openokr/db": "workspace:*",
     "@openokr/test-support": "workspace:*",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@types/pg": "catalog:",
-    "knip": "6.52.0",
+    "knip": "6.55.0",
     "pg": "catalog:",
-    "turbo": "2.11.13",
+    "turbo": "2.11.14",
     "typescript5": "catalog:",
     "vitest": "catalog:"
   }
