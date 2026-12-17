@@ -154,8 +154,7 @@ export async function providerForTier(
 
 /** A provider, or the step of the chain that stopped one being built. */
 export type ProviderOutcome =
-  | { readonly routed: RoutedProvider }
-  | { readonly off: AIOffReason };
+  { readonly routed: RoutedProvider } | { readonly off: AIOffReason };
 
 /**
  * `providerForTier`, saying which step stopped it when it builds nothing

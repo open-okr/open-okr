@@ -63,11 +63,7 @@ export interface PaletteRow {
 }
 
 export type PaletteGroupId =
-  | "recent"
-  | "goTo"
-  | "results"
-  | "related"
-  | "actions";
+  "recent" | "goTo" | "results" | "related" | "actions";
 
 /** How many recents the palette draws, whatever the server returned. */
 const RECENT_SHOWN = 8;

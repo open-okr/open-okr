@@ -36,12 +36,7 @@ export interface SubjectDocument {
 
 /** What a document can hang on: `documents.create`'s own list. */
 type DocumentSubjectType =
-  | "space"
-  | "goal"
-  | "key_result"
-  | "initiative"
-  | "cycle"
-  | "session";
+  "space" | "goal" | "key_result" | "initiative" | "cycle" | "session";
 
 /**
  * The documents on one subject, in the shape the panel draws. One read for

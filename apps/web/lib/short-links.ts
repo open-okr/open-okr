@@ -10,12 +10,7 @@
 
 /** The kinds a page has a short link for. A key result opens on its goal. */
 export type ShortLinkKind =
-  | "cycle"
-  | "goal"
-  | "initiative"
-  | "task"
-  | "document"
-  | "session";
+  "cycle" | "goal" | "initiative" | "task" | "document" | "session";
 
 const PAGE: Readonly<Record<ShortLinkKind, (address: string) => string>> = {
   cycle: (address) => `/cycle?cycle=${address}`,

@@ -40,8 +40,7 @@ import {
 
 /** What an address field resolves by: one kind, or the kind a sibling names. */
 type AddressMeta =
-  | { readonly kind: AddressKind }
-  | { readonly subjectTypeField: string };
+  { readonly kind: AddressKind } | { readonly subjectTypeField: string };
 
 /**
  * Which schemas are addresses. A registry rather than identity, because

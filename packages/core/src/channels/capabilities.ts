@@ -14,11 +14,7 @@
  */
 
 export type ChannelProviderKey =
-  | "email"
-  | "slack"
-  | "teams"
-  | "whatsapp"
-  | "telegram";
+  "email" | "slack" | "teams" | "whatsapp" | "telegram";
 
 /**
  * The four that need installing.

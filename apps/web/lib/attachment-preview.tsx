@@ -34,12 +34,7 @@ import { useState } from "react";
  */
 
 export type FileKind =
-  | "image"
-  | "pdf"
-  | "spreadsheet"
-  | "document"
-  | "text"
-  | "file";
+  "image" | "pdf" | "spreadsheet" | "document" | "text" | "file";
 
 /** What kind of file a content type is, for its icon and its label. */
 export function fileKind(contentType: string): FileKind {

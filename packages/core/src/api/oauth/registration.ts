@@ -44,8 +44,7 @@ const DANGEROUS_SCHEMES = new Set([
 ]);
 
 export type RegistrationRefusal =
-  | "invalid_redirect_uri"
-  | "invalid_client_metadata";
+  "invalid_redirect_uri" | "invalid_client_metadata";
 
 export type RegistrationOutcome =
   | { readonly kind: "registered"; readonly client: OAuthClient }

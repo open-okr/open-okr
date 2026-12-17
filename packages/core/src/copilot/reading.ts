@@ -177,8 +177,7 @@ async function threadAnchor(
  * (plan 0.9.0 A4-D5) rather than after the loop ends.
  */
 export type ReadingEvent =
-  | CopilotStep
-  | { readonly step: "card"; readonly proposalId: string };
+  CopilotStep | { readonly step: "card"; readonly proposalId: string };
 
 /** What a finished read loop hands back to a caller. */
 export interface ReadingOutcome {

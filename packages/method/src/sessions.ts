@@ -507,9 +507,7 @@ export const MANAGEMENT_RETRO_QUESTIONS: readonly string[] = [
 ];
 
 export type DiagnosisKind =
-  | "results_delivered"
-  | "strategy_or_quality"
-  | "rhythm";
+  "results_delivered" | "strategy_or_quality" | "rhythm";
 
 export interface Diagnosis {
   readonly kind: DiagnosisKind;

@@ -240,11 +240,7 @@ export async function setRegistrationPolicyAsOperator(
 
 /** Who chose the policy in force, for the S-47 card's source line (§9.3). */
 export type RegistrationOrigin =
-  | "operator"
-  | "admin"
-  | "wizard"
-  | "environment"
-  | "default";
+  "operator" | "admin" | "wizard" | "environment" | "default";
 
 export async function registrationPolicyOrigin(
   pool: Pool,

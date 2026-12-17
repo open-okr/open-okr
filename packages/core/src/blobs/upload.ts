@@ -32,9 +32,7 @@ import {
 
 /** Why an image was refused. The `ImageProcessor` port's own reasons. */
 export type ImageRefusal =
-  | "not_an_image"
-  | "unsupported_type"
-  | "too_many_pixels";
+  "not_an_image" | "unsupported_type" | "too_many_pixels";
 
 interface EncodedImage {
   readonly body: Buffer;

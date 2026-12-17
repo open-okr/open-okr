@@ -42,12 +42,7 @@ export type DeliveredEvent = WebhookEvent | typeof PING_EVENT;
 
 /** The subject type each event's `data` describes, for the summary read. */
 export type WebhookSubjectType =
-  | "goal"
-  | "key_result"
-  | "kpi"
-  | "initiative"
-  | "task"
-  | "cycle";
+  "goal" | "key_result" | "kpi" | "initiative" | "task" | "cycle";
 
 /** What one event is about, by the event's family. */
 export function subjectTypeOf(event: WebhookEvent): WebhookSubjectType {

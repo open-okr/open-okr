@@ -10,12 +10,7 @@
  */
 
 export type ChannelProvider =
-  | "email"
-  | "slack"
-  | "teams"
-  | "whatsapp"
-  | "telegram"
-  | "none";
+  "email" | "slack" | "teams" | "whatsapp" | "telegram" | "none";
 
 export interface ChannelMessage {
   /** Always required: the fallback every provider can render. */

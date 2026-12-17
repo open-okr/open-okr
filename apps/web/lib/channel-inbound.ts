@@ -66,10 +66,7 @@ export const silence = (): Response => new Response(null, { status: 200 });
  * | `failed_verification`: the signature, shared secret, token or verify token does not match | The refusal |
  */
 type InboundRefusalReason =
-  | "no_tenant"
-  | "unknown_tenant"
-  | "no_connection"
-  | "failed_verification";
+  "no_tenant" | "unknown_tenant" | "no_connection" | "failed_verification";
 
 /**
  * The least time a refusal takes, from the moment the request arrived.

@@ -833,11 +833,7 @@ async function runOne(
  * after a boot that never started it. Both read this now.
  */
 export type SchedulerState =
-  | "off"
-  | "elsewhere"
-  | "starting"
-  | "running"
-  | "failed";
+  "off" | "elsewhere" | "starting" | "running" | "failed";
 
 const globals = globalThis as typeof globalThis & {
   openokrScheduler?: PgBossJobQueue;

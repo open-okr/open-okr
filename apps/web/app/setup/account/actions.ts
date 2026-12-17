@@ -30,8 +30,7 @@ export interface FinishSetupInput {
 }
 
 export type FinishSetupResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly message: string };
+  { readonly ok: true } | { readonly ok: false; readonly message: string };
 
 export async function finishSetup(
   input: FinishSetupInput,

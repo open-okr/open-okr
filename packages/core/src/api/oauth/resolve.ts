@@ -33,11 +33,7 @@ import { liveGrant, stampGrantUse } from "./grants.ts";
 import { hashSecret, kindFromText } from "./secrets.ts";
 
 export type AccessRejection =
-  | "invalid"
-  | "expired"
-  | "revoked"
-  | "wrong_resource"
-  | "no_member";
+  "invalid" | "expired" | "revoked" | "wrong_resource" | "no_member";
 
 export type AccessResolution =
   | {
