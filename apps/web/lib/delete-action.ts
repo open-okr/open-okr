@@ -29,11 +29,7 @@ import { getTranslations } from "./translations";
 import { requireWorkspace } from "./workspace";
 
 export type DeletableSubject =
-  | "goal"
-  | "key_result"
-  | "initiative"
-  | "task"
-  | "document";
+  "goal" | "key_result" | "initiative" | "task" | "document";
 
 const ACTION = {
   goal: "goals.delete",

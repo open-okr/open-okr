@@ -438,8 +438,7 @@ const QUALITY = QUALITY_ROWS.map((entry) => ({
  * back from a stored row or a form is only a string until it is checked.
  */
 export type TriggerKey =
-  | (typeof RHYTHM_ROWS)[number]["key"]
-  | (typeof QUALITY_ROWS)[number]["key"];
+  (typeof RHYTHM_ROWS)[number]["key"] | (typeof QUALITY_ROWS)[number]["key"];
 
 export const TRIGGER_CATALOGUE: readonly Trigger[] = [...RHYTHM, ...QUALITY];
 

@@ -13,16 +13,7 @@ import { cn } from "../lib/cn.ts";
 
 export type AvatarSize = "sm" | "default" | "lg";
 export type AvatarTone =
-  | "a1"
-  | "a2"
-  | "a3"
-  | "a4"
-  | "a5"
-  | "a6"
-  | "a7"
-  | "a8"
-  | "bot"
-  | "bot2";
+  "a1" | "a2" | "a3" | "a4" | "a5" | "a6" | "a7" | "a8" | "bot" | "bot2";
 
 const sizeClass: Record<AvatarSize, string> = {
   sm: "size-5 text-[8.5px]",

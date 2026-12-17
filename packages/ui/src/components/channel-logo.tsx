@@ -17,12 +17,7 @@ import { Bell, Mail } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
 export type ChannelLogoChannel =
-  | "app"
-  | "email"
-  | "slack"
-  | "teams"
-  | "whatsapp"
-  | "telegram";
+  "app" | "email" | "slack" | "teams" | "whatsapp" | "telegram";
 
 export interface ChannelLogoProps {
   readonly channel: ChannelLogoChannel;

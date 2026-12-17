@@ -76,9 +76,7 @@ export function clientDisplayName(
 
 /** Why a client was refused, in words the error response carries. */
 export type ClientRejection =
-  | "unknown_client"
-  | "redirect_not_registered"
-  | "redirect_insecure";
+  "unknown_client" | "redirect_not_registered" | "redirect_insecure";
 
 export type ClientResolution =
   | { readonly kind: "ok"; readonly client: OAuthClient }

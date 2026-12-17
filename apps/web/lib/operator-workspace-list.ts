@@ -23,8 +23,7 @@ export const WORKSPACE_SEARCH_MAX = 200;
  * sentinel.
  */
 type PlanFilter =
-  | { readonly kind: "none" }
-  | { readonly kind: "key"; readonly key: string };
+  { readonly kind: "none" } | { readonly kind: "key"; readonly key: string };
 
 interface WorkspaceListFilter {
   readonly query: string;

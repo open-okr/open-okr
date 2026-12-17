@@ -39,12 +39,7 @@ import { QUALITY_WORD_LISTS } from "./word-lists.ts";
 
 /** Which §11 table a parameter comes from. Drives the admin card grouping. */
 export type ThresholdGroup =
-  | "cadence"
-  | "scoring"
-  | "quality"
-  | "alignment"
-  | "kpi"
-  | "sessions";
+  "cadence" | "scoring" | "quality" | "alignment" | "kpi" | "sessions";
 
 export interface ThresholdParameter<T> {
   readonly group: ThresholdGroup;

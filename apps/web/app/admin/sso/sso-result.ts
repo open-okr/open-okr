@@ -32,9 +32,7 @@ export type SSODomainStartResult =
 
 /** Why a DNS check did not verify the domain. */
 export type SSODomainCheckReason =
-  | "record_missing"
-  | "record_mismatch"
-  | "lookup_failed";
+  "record_missing" | "record_mismatch" | "lookup_failed";
 
 /** What one DNS check found. `reason` is null when the domain verified. */
 export type SSODomainCheckResult =

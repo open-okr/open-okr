@@ -35,11 +35,7 @@ import { emailDomain, hashInviteToken } from "./tokens.ts";
 
 /** Why a token cannot be used. One word, and the caller says the same thing. */
 export type InviteRefusal =
-  | "invalid"
-  | "revoked"
-  | "expired"
-  | "used_up"
-  | "already_taken";
+  "invalid" | "revoked" | "expired" | "used_up" | "already_taken";
 
 export interface InvitePreview {
   readonly kind: "usable";
@@ -63,8 +59,7 @@ export interface InvitePreview {
 }
 
 export type InviteResolution =
-  | InvitePreview
-  | { readonly kind: "refused"; readonly reason: InviteRefusal };
+  InvitePreview | { readonly kind: "refused"; readonly reason: InviteRefusal };
 
 /**
  * Reads what a token admits, and refuses identically whatever the reason.

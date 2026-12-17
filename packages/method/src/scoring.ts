@@ -831,10 +831,7 @@ export function cycleScore(scores: readonly number[]): number | null {
 }
 
 export type PortfolioVerdict =
-  | "too_safe"
-  | "healthy"
-  | "partial"
-  | "outran_capacity";
+  "too_safe" | "healthy" | "partial" | "outran_capacity";
 
 /**
  * §3.4, the average across a scored set of **aspirational** key results.
@@ -915,10 +912,7 @@ export function confidenceBand(
 }
 
 export type DraftVerdict =
-  | "near_certain"
-  | "comfortable"
-  | "sweet_spot"
-  | "moonshot";
+  "near_certain" | "comfortable" | "sweet_spot" | "moonshot";
 
 /**
  * §3.2's drafting table, judged on the **set** average of the aspirational

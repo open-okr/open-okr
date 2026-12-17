@@ -12,14 +12,7 @@
 
 /** A key in `CAST`. Used everywhere a demo person is referred to. */
 export type CastKey =
-  | "admin"
-  | "priya"
-  | "daniel"
-  | "mei"
-  | "tomas"
-  | "sara"
-  | "jonas"
-  | "amara";
+  "admin" | "priya" | "daniel" | "mei" | "tomas" | "sara" | "jonas" | "amara";
 
 interface CastMember {
   readonly key: CastKey;

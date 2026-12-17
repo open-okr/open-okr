@@ -24,10 +24,7 @@ import {
 import { readSetting, resolveSetting } from "../secrets/instance-settings.ts";
 
 export type CloudPreflightWarning =
-  | "mail_console"
-  | "terms_missing"
-  | "privacy_missing"
-  | "retention_zero";
+  "mail_console" | "terms_missing" | "privacy_missing" | "retention_zero";
 
 const read = async (pool: Pool, key: string): Promise<unknown> => {
   const definition = getInstanceSetting(key);

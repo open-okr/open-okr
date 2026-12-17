@@ -77,10 +77,7 @@ export async function issueAuthorisationCode(
 }
 
 export type GrantRefusal =
-  | "invalid_grant"
-  | "invalid_request"
-  | "invalid_client"
-  | "access_denied";
+  "invalid_grant" | "invalid_request" | "invalid_client" | "access_denied";
 
 export type TokenOutcome =
   | { readonly kind: "issued"; readonly tokens: IssuedTokens }

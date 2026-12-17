@@ -117,10 +117,7 @@ export function cycleClosingDue(
 
 /** Which of §6.4's three session messages a scheduled session has earned. */
 export type SessionLifecycleStage =
-  | "due_soon"
-  | "open"
-  | "missed"
-  | "left_open";
+  "due_soon" | "open" | "missed" | "left_open";
 
 /**
  * The weekly session lifecycle, from hours rather than days.

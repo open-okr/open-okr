@@ -226,11 +226,7 @@ export async function addressHasAccount(
 
 /** Why an opened link changed nothing, after the request was accepted (D19). */
 export type CompletionRefusal =
-  | "demo"
-  | "directory"
-  | "enforced"
-  | "company"
-  | "taken";
+  "demo" | "directory" | "enforced" | "company" | "taken";
 
 /**
  * Checks D16 (1) and (2) again when the link is opened, and that the new

@@ -28,12 +28,7 @@ type BenchmarkFunction =
 
 /** The organisation's industry. The function is the team inside it. */
 type BenchmarkIndustry =
-  | "saas"
-  | "manufacturing"
-  | "retail"
-  | "health_care"
-  | "nonprofit"
-  | "school";
+  "saas" | "manufacturing" | "retail" | "health_care" | "nonprofit" | "school";
 
 type BenchmarkLevel = "company" | "team" | "individual";
 

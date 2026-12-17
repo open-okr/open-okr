@@ -23,12 +23,7 @@ import { API_VERSION, REST_ROUTES, type RestRoute } from "./surface.ts";
 
 /** What a flag can carry, in the terms a command line can check. */
 export type FlagType =
-  | "string"
-  | "number"
-  | "integer"
-  | "boolean"
-  | "array"
-  | "object";
+  "string" | "number" | "integer" | "boolean" | "array" | "object";
 
 export interface CliFlag {
   /** As typed: `--space-id`. */

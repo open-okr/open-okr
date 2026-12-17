@@ -56,10 +56,7 @@ export const formulaNodeSchema: z.ZodType<FormulaNode> = z.lazy(() =>
 );
 
 export type FormulaProblem =
-  | "too_deep"
-  | "too_many_nodes"
-  | "too_many_references"
-  | "not_a_formula";
+  "too_deep" | "too_many_nodes" | "too_many_references" | "not_a_formula";
 
 export interface FormulaShape {
   readonly ok: boolean;

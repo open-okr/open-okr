@@ -23,11 +23,7 @@ import { useState } from "react";
  */
 
 export type TargetType =
-  | "at_least"
-  | "at_most"
-  | "increase_to"
-  | "decrease_to"
-  | "range";
+  "at_least" | "at_most" | "increase_to" | "decrease_to" | "range";
 
 export interface Rule {
   readonly targetType: TargetType;
