@@ -2,7 +2,7 @@
 
 Proposed by Agung on 30 November 2026. Release owner: Akmal.
 
-Status: **reviewed by Akmal on 3 December 2026.** The review checked the draft against the code at `v0.10.0`. Its corrections and additions are written into the sections below and listed in section 9. Section 7 shows which decisions are answered and which are still open. No target date yet. Design approvals for K9 to K12 and R1 still wait for an explicit "design approved".
+Status: **built and ready to cut. Reviewed a second time on 17 December 2026.** Sections 0, 2, 3a and 3b are on `main`. Section 10 says what is built. Section 11 is the second review and its recommendation. Section 12 is the work left before the tag, row by row. What is not built moves to [0.11.1](release-0.11.1.md) or 0.12.0, and section 11.3 says which. A-Q1 and A-Q2 still need Akmal's answer: the recommendation is to ship now. The first review, of 3 December, is section 9.
 
 0.10.0 was released on 29 November 2026 (tag `v0.10.0`). It already carries the okri.io branding, stand-alone key result check-ins and tasks with no project (#235).
 
@@ -202,23 +202,153 @@ Akmal asked for a review of the draft and for anything else worth adding. The dr
 
 Added from the repository's own record of unfinished work: O4 (TECHNICAL-PLAN §7.2 pending rows), R1 and R2 (removals promised in 0.2.0), F5 and F6 (the 0.10.0 checks and changelog), F7 (KPI access design §11), F8, F9 and F10. Added at Akmal's request: G1 and G2.
 
-## 10. Progress, 4 December 2026
+## 10. Progress, 17 December 2026
 
-Built on `agung`, pull request #244. Nothing merged.
+Everything below is on `main` at `b4a7f65e`. Pull request #244 merged on 4 December. This table replaces the progress note of 4 December, which described work not yet committed.
 
-| Row | State |
+Three Dependabot pull requests merged after the review (#258, #261, #262). `main` is now at `3033d182`, with CI run 50084691366 and Code scanning green, and twenty pending changesets. None of the three touches a row below, and protobufjs is still 7.6.5, so P2 stands.
+
+| Row | State | Where |
+|---|---|---|
+| U1 | Done | `8b5f4c19`, `349d4dde`. The nightly Upgrade run has been green since, with one failure on 15 December that row P3 below explains |
+| U2 | Done | `9f96da9a`. The baseline holds a KPI and a share, and the run checks `0038_kpi_contexts_sweep` after the upgrade |
+| K12, K9, K10, K11 | Done | `f7b90069`, `a2eb111f`. Data change 0038, migration 0175, archive import, one access path, `kpi_shares` no longer read |
+| R1, R2 | Done | `fd324e30`, `8930af7d` |
+| F1, F2, F6, F7, F8 | Done | `d7a19b7e`, `ea354ed2`, `1af1e30e`, `2d16b268`, `77c2af3f`. The `dir="auto"` gap F1 found in lists is closed by `3c926f3e` |
+| F3 | Done, with a finding | `fa85ce65`, [the live runs report](../report/ai-live-runs-0.11.0.md). 20 of 285 fixtures answered in English when another language was asked for, worst in Indonesian and Malay. Not fixed in 0.11.0. See 11.5 |
+| G1, G2 | Done | `60040265`, `d21197af`, `0fbe6025` |
+| B1, B2, B3 | Done | `17f00255`, `fa85ce65`. Baseline 14 of 30 on `openai/gpt-6-luna`. B5 dropped (B-Q4 c) |
+| F10 | Done | #239, #240, #241, #243 merged |
+| F5 | **Not done** | A manual run with the relay and the worker on. Moves to [0.11.1](release-0.11.1.md) |
+| F9 | **Not done** | Waits for a Malay speaker. Not tied to a release |
+| B4 | **Not done** | Waits for B-Q3 and B-Q5. Moves to 0.12.0 with the writing-language fix |
+| O2, O3, O4 | **Not started** | Wait for okri.io to serve the export (O-Q1). Not tied to this release, as A-Q1 b) recommends |
+| K13 | 0.12.0 | As planned |
+
+Since #244, `main` also took the 0.10.1 security patch (#247), cross-spawn 7.1.2 (#248), the minimatch override (`50222870`), the December annual review fix (#257) and five Dependabot groups.
+
+## 11. Second review, 17 December 2026
+
+Akmal asked whether 0.11.0 is ready, and for a review with a recommendation. The review read `main` at `b4a7f65e`, the nineteen pending changesets, the upgrade runbook and the continuous integration history. It also read OKRGoal's own hosted instance, which runs 0.10.0, through read-only transactions.
+
+### 11.1 Verdict
+
+**0.11.0 is ready to cut once the three rows in section 12 are done. Each is under a day.** Nothing else on the list should hold it.
+
+| Check | Result |
 |---|---|
-| U1 | Done. A second fault was found and fixed: the seed step sent no setup code, so the v0.10.0 Compose baseline (never run on `main`, where the newest tag is the commit under test) got 422. Upgrade run 47043626160 green on all five jobs |
-| F1 | Done. KPI AC-13, AC-14, AC-39 tested; AC-18 now calls `deliverWebhook` and asserts `withheld`; languages AC-11, 13, 15, 18, 20, 24, 25, 33 each cite a test. **Gap found:** languages AC-18 also says a saved title renders with `dir="auto"` in lists, and no list does that. Only the fields do. A follow-up row, not a test |
-| F2 | Done. Review point: the workspace language is read directly, gated on active membership, instead of through `workspace.overview` |
-| F6 | Done. Horizon note, budget refusals and the Coach and Champion run-log lines are translated (seven run-log codes added inside `jsonb`, no migration; an older release shows the stored sentence). The `sessions.*` API labels stay English by design: screens use the key numbers |
-| F7 | Done. An ordinary notification (reason `role`, as for a task assignee), not a proactive message kind, so no rule key or nudge row. Told on a first share or a raise to edit, never the sharer. Design kpi-access.md §9.1 |
-| F8, R2, G1, G2 | Done. G2: there is no member language select on People, so the row named one that does not exist |
-| B1 | Done. 30 requests in `packages/agents/src/evaluation/benchmark-requests.ts`, at least five each for SaaS, manufacturing, retail and health care |
-| K9, K12 | Built (uncommitted on `agung`): data change 0038 and guard migration 0175, archive import gives every KPI its context. Findings in kpi-access.md §4.1.11 |
-| K12 follow-up | Built 4 December 2026 (uncommitted). The archive's `workspace_standard` group and a matched member's own group now map onto the target's, so a goal, space, task or KPI shared with everyone stays shared, and a person matched by email keeps what names them. AC-43 adds 0 bindings again. `repairImportedKpiAccess` kept: still needed for 0.9.x archives (AC-40 to AC-42). Design ids-across-a-move.md §6 |
-| K10 | Built 4 December 2026 (uncommitted). Fallback removed in the resolver, `requireKpiAccess`, `visibleKpiIds` and `kpis.shares`; AC-24 and AC-25 tests retired, AC-49 and AC-50 added; `goals.test.ts`, `s20d` and `s42b` give their KPIs a context. Two deviations in kpi-access.md §4.1.11: the resolver keeps a live-KPI join, and `kpis.grid` stays at 5 (measured) |
-| K11 | Built 4 December 2026 (uncommitted). `kpi_shares` is `exclude`, out of the person export, the Drizzle schema and the `packages/db` exports; AC-52 and AC-53 tested. The table stays until K13 |
-| R1 | Built 4 December 2026 (uncommitted). `workflow.read` answers `calibration: null` (R-Q2 a), archive excludes `cycle_calibrations`, person export and Drizzle definition kept (R-Q3 a). S-11 code and its keys unchanged until 0.12.0. CAL-1 to CAL-5 tested; CAL-6 no contract drift (descriptions are not published) |
-| F10 | Done outside #244 |
-| U2, K13, O2 to O4, F3, F5, F9, B2 to B5 | Not started: they wait on K9, release 0.12.0, okri.io, a paid run, a manual run with the relay and worker, a Malay speaker, or the B-Q answers |
+| `main` | Green. CI run 48951654332 and Code scanning on `b4a7f65e` |
+| Version | Nineteen changesets. `kpi-contexts-sweep.md` is a minor bump in `@openokr/db`, so the fixed group moves every package to 0.11.0 |
+| Upgrade runbook | `docs/runbooks/upgrade.md` has "0.10 to 0.11". It names migration 0175, data change 0038, the 0.9 rule and the recovery query |
+| Publish path | `release.yml`, `image.yml` and `.github/actions` are unchanged since `v0.10.1`, so no release candidate is needed |
+| Open decisions | A-Q1 (when to ship) and A-Q2 (final scope) have no answer. Recommended below |
+
+### 11.2 What the hosted instance showed
+
+| # | Finding | What it means for this release |
+|---|---|---|
+| 1 | Ten of its twenty KPIs have no access context. Data change 0037 recorded itself complete there with 0 rows in 0.10.0, because the role that runs data changes owns the tables and is not a superuser | This is exactly the case 0038 was written for. The upgrade repairs them. Check it on the staging copy first (section 12, "After the tag") |
+| 2 | `kpi_shares` holds 0 rows and `cycle_calibrations` holds 0 rows | K-Q2's condition for the 0.12.0 drop is met for that instance |
+| 3 | Nobody there has chosen a language other than the workspace's. Every workspace is English | G1 (the picker on sign-up) is the change in this release most likely to matter to a new visitor. F9 and the writing-language fix do not block |
+| 4 | **Almost everything the database holds was written by the scheduler about nothing.** A workspace nobody has opened in weeks gains about 385 audit rows, 385 activity rows and 480 outbox rows a day. Audit rows are append-only | Not caused by 0.11.0 and not fixed by it. It is the reason for [0.11.1](release-0.11.1.md), which should follow at once |
+| 5 | The OKR Champion calls the model once an hour for every overdue objective, to draft a check-in it then throws away because a proposal is already waiting | Same. Row Q2 of 0.11.1 |
+| 6 | A person who signs up and does not come back is sent a summary by email every day, and their inbox fills with one item an hour for the same overdue check-in. No reminder was ever recorded as acted on, because nothing sets that column | Same. Rows Q3, Q9 and Q10 of 0.11.1 |
+| 7 | The scheduler tries a closed workspace on every tick and logs a failure each time, about 2,700 lines a week for one workspace | Same. Row Q6 of 0.11.1 |
+
+Usage figures for that instance are with the release owner and are not written here.
+
+### 11.3 Recommendation
+
+1. **Answer A-Q1 with "now".** Sections 0, 2, 3a and 3b are complete. Section 3 is complete except F5 and F9, and neither changes what the release does.
+2. **Cut 0.11.0 after section 12.** It carries two dependency security fixes (cross-spawn, minimatch) that are not in any published release yet.
+3. **Start 0.11.1 the same week.** It is small, it needs six short decisions from Akmal, and every day without it adds rows to an audit trail that can never be pruned.
+4. **Do not start new features before 0.11.1 is out.** The instance shows the next problem is what happens after a person's first day, not what the product lacks.
+
+Where each unbuilt row goes:
+
+| Row | Goes to | Why |
+|---|---|---|
+| F5 | 0.11.1, as a check before that release | It is a manual verification, not a change |
+| F9 | Whenever a Malay speaker answers the 13 items | Catalogue-only. Any release can carry it |
+| F3's finding (replies in English) and B4 | 0.12.0 | Both change the built-in prompts, which B-Q3 and B-Q5 govern. Those have no answer yet |
+| O2, O3, O4 | When okri.io serves the export | Another team's deploy |
+| K13 and the `cycle_calibrations` drop | 0.12.0 | Two-release rule |
+
+### 11.4 Section 5 checks, as they stand
+
+| Check | State on 17 December |
+|---|---|
+| Upgrade from 0.10.x | Green nightly, with the U2 additions. Latest run 50010405339 |
+| Direct upgrade from 0.9.x | Green on 4 December (run 47260654381, baseline `v0.9.1`, Compose and Helm), on the commit that added 0175. `main` has moved since. **Row P1 runs it again** |
+| Nothing reads what 0.12.0 will drop | Confirmed by search. `kpi_shares` appears only as an `exclude` entry in the portability policy. `cycle_calibrations` is read only by the person export and keeps its Drizzle definition, both on purpose (R-Q3 a) |
+| Archive round trip | Covered by tests AC-40 to AC-43. No manual round trip is recorded. Not blocking |
+| KPI access unchanged for people | The KPI end-to-end specs pass in CI with the fallback removed |
+| okri.io import | Not done. Moved, see 11.3 |
+| Full suites | CI on `b4a7f65e`, green |
+
+### 11.5 Known issues to name in the release pull request
+
+| Issue | Where it is tracked |
+|---|---|
+| An AI reply can come back in English when the member's language is Indonesian, Malay, French, Spanish, Italian, German, Portuguese or Arabic: 20 of 285 fixtures on `openai/gpt-6-luna` | [Live runs report](../report/ai-live-runs-0.11.0.md), 0.12.0 |
+| The scheduler records housekeeping that did nothing, and the Champion drafts the same check-in every hour | [0.11.1](release-0.11.1.md) Q1 to Q4 |
+| Mail, chat templates and the two exports were not checked in a language other than English with the worker on | F5, a 0.11.1 check |
+
+## 12. Work left before the tag
+
+Three rows. Each is one change in the CLAUDE.md change loop: restate it, tests first where there is code, one signed-off commit on its own branch, the local tier (`pnpm check:fast` and `pnpm test:changed`), then stop. **Do not push and do not open a pull request until Akmal says so.** Work in a worktree of `origin/main`, never in the shared checkout: other sessions build there.
+
+### P1. Prove the direct upgrade from 0.9.1 on today's `main`
+
+| | |
+|---|---|
+| Kind | A check. No branch, no commit |
+| Why | Section 5 asks for it. The last run was on 4 December, before thirty-one more commits |
+| Do | `gh workflow run upgrade.yml --ref main -f baseline=v0.9.1`, then find the run with `gh run list --workflow upgrade.yml --event workflow_dispatch --limit 3 --json databaseId,headSha,conclusion,createdAt` and watch it to its end with `gh run watch <id>` |
+| Done when | "Upgrade on Compose (from v0.9.1)" and "Upgrade on the Helm chart (from v0.9.1)" both end in success. Report the run id. It goes in the release pull request body |
+| If it fails | Read `gh run view <id> --log-failed`. If the failing line is "an audit row written with the worker on was not chained within two minutes", that is row P3: do P3 first, then run this again. Anything else: stop and report. Do not fix it inside this row |
+
+### P2. protobufjs 7.6.6, past its two advisories
+
+| | |
+|---|---|
+| Kind | `fix/protobufjs-7-6-6`. Lockfile only |
+| Why | Dependabot alerts #53 (medium, GHSA-vr58-973w-rrxh, unbounded recursion in `Any.fromObject`) and #52 (low, GHSA-85hq-9rm8-3w8q). Both fixed in 7.6.6. The lockfile holds 7.6.5, and the only path to it is `@google/genai` in `packages/adapters` |
+| First | `gh pr list --search "protobufjs in:title"`. If Dependabot has opened its own pull request since, stop: that one is Akmal's to merge |
+| Do | Read commit `7140fafb` (cross-spawn, the same kind of change) and repeat its method. Check that `@google/genai`'s range for protobufjs admits 7.6.6 with `pnpm why protobufjs -r`. Move the lockfile entry and nothing else. If the range does not admit it, stop and ask: an override in `pnpm-workspace.yaml` is a decision |
+| Changeset | A patch naming `@openokr/web`, worded like `.changeset/cross-spawn-advisories.md`. Say whether the product can reach the fault: find where the Google driver in `packages/adapters/src/drivers/ai/` hands model output to the SDK, and write what you find, not what is convenient |
+| Tests | No new test. `pnpm install --frozen-lockfile`, `pnpm check:fast`, `pnpm --filter @openokr/adapters test` |
+| Done when | `pnpm why protobufjs -r` shows 7.6.6 only, and the local tier is green |
+
+### P3. The Helm check that fails now and then
+
+| | |
+|---|---|
+| Kind | `fix/helm-chain-check`. Test script only |
+| Why | `deploy/helm/cluster-test.sh` failed with "an audit row written with the worker on was not chained within two minutes" on the nightly Upgrade run of 15 December (49654684222) and on Dependabot #260 (run 49327489867). The release pull request runs the same script |
+| Read first | Both failed logs: `gh run view 49654684222 --log-failed` and `gh run view 49327489867 --log-failed`. Then `deploy/helm/cluster-test.sh`, about lines 487 to 506 |
+| The likely cause | The step writes one unchained audit row, then waits until **no** row in the table has a null `seq`. The scheduler in the same cluster writes new audit rows all the time (a drain every five minutes, four Champion runs an hour, see 0.11.1), and each is unchained for up to a minute. So "none unchained" is a moving target, and a poll every five seconds can miss every gap for two minutes |
+| Confirm it | In the failed log, find the count the loop last read. If the log does not show it, add the count to the failure message as part of this change. **If the logs show the chain job itself failing on the copied row, stop and report.** That is a product defect, not a test defect, and it is not this row |
+| Change | Keep the id the insert returns (`$written` already holds it). Wait for that row: `select seq is not null from audit_events where id = '<id>'`. Keep the 120 second limit and the failure message. Say in the comment above the step why the check names its own row |
+| Deployment scripts | The change is under `deploy/`, so run `sh deploy/helm/check.sh`. Where kind is installed, also run `sh deploy/helm/cluster-test.sh` as CLAUDE.md describes. Say which you ran |
+| Changeset | `pnpm changeset --empty`. A running instance does not change |
+| Done when | The script passes locally or in CI three times in a row on the branch, and the summary says which |
+
+### Then, Akmal
+
+| Step | How |
+|---|---|
+| Merge P2 and P3 | `/merge-prs`. No Dependabot pull request is open on 18 December |
+| Cut the release | `/release`. It builds the release pull request, names `@openokr/web` in the changesets that lack it, and tags the merge commit |
+
+### After the tag
+
+For any instance whose data changes run as the table owner and not as a superuser, which includes OKRGoal's:
+
+| Check | How | Expect |
+|---|---|---|
+| 0038 ran and found work | `select name, rows_changed, completed_at from _data_changes where name = '0038_kpi_contexts_sweep'` | `completed_at` is set, and `rows_changed` is above 0 where the instance had KPIs from before 0.10.0 |
+| No KPI is left without a context | The detection query in `docs/runbooks/upgrade.md`, "If a 0.9 deployment was rolled anyway" | No rows |
+| An owner still sees a KPI made before 0.10.0 | Sign in as that owner and open it | It opens |
+
+Do these on the staging copy before production. OKRGoal's staging copy holds one such KPI and its production holds ten.
