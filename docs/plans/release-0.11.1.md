@@ -2,7 +2,7 @@
 
 Written on 17 December 2026, from the second review of [0.11.0](release-0.11.0.md#11-second-review-17-december-2026). Release owner: Akmal.
 
-Status: **draft. Nothing is approved and nothing is built.** Section 4 holds seven decisions for Akmal. Rows Q1, Q3, Q4, Q7, Q8, Q9 and Q10 wait on them. Rows Q2, Q5, Q6 and Q11 need no decision and can start.
+Status: **folded into [0.12.0](release-0.12.0.md) on 18 December 2026, by the release owner. There is no 0.11.1 release.** Rows Q1 to Q11 are built from section 3 of this file, unchanged. Their order, the six decisions still open (D1 to D6), the checks before the release and the upgrade notes are in the 0.12.0 plan, and where the two files disagree that one wins. D7 is answered there as N10. Nothing is built. Rows Q2, Q5, Q6 and Q11 need no decision and can start.
 
 This patch does one thing: **a workspace nobody is using should cost nothing and say nothing.** Today it does neither. The scheduler writes audit rows about sweeps that found nothing, the OKR Champion pays a model every hour to redraft a check-in nobody has read, and a person who left after their first day is sent mail every morning. None of it is new in 0.11.0. All of it was found by reading a running instance.
 
@@ -216,9 +216,11 @@ Write the answer in the last column: "as recommended", another letter, or a sent
 | D4 | In a workspace of one, escalation reaches step 4 and the only recipient is the person who is late. Each step is exempt from deduplication, so they are reminded again each time | Should a step count only when it reaches somebody new? | a) Yes. b) Leave | **a)**. METHOD.md's days and steps do not change, only who a step is recorded for | Q8 | |
 | D5 | Somebody who signs up and never returns is mailed a summary every morning with no end. No written rule covers it. A new rule is a METHOD.md §11 threshold | Hold mail and chat for a member with no activity for some days? | a) After 14 days, hold every channel but the inbox, until they do anything. b) After 14 days go weekly, after 30 stop. c) Leave | **a)**, at 14 days. One rule, one number, and it ends by itself. The inbox item is still written | Q9 | |
 | D6 | Publishing a check-in leaves its reminders unread, and `acted_at` is never set. Separately, the inbox items Q3 stops creating are already there, hundreds for one person in places | Two questions. May publishing settle the reminders? And may a data change mark the existing duplicate unread items read, keeping the newest for each subject? | a) Yes to both. b) Yes to the first only. c) Neither | **a)**. The data change touches stored user data, so it needs this answer, a short design and the data-change runner | Q10, and a follow-up row to Q3 | |
-| D7 | An objective's first check-in is due from the day it is created, whatever the cycle's phase. METHOD.md puts check-ins in phase 6. A person who writes one objective during planning is chased for a check-in a week later, while the cycle is still in phase 1 | Should the first due date wait for the cycle to be published? | a) Decide in 0.12.0, with a METHOD.md change. b) Leave as it is | **a)**. It is a practice question and no row here depends on it | Nothing | |
+| D7 | An objective's first check-in is due from the day it is created, whatever the cycle's phase. METHOD.md puts check-ins in phase 6. A person who writes one objective during planning is chased for a check-in a week later, while the cycle is still in phase 1 | Should the first due date wait for the cycle to be published? | a) Decide in 0.12.0, with a METHOD.md change. b) Leave as it is | **a)**. It is a practice question and no row here depends on it | Nothing | **a)**, 18 December 2026. N10 of the 0.12.0 plan |
 
 ## 5. Suggested order
+
+Superseded by [release-0.12.0.md](release-0.12.0.md) §7. Kept as written.
 
 | Step | Rows | Note |
 |---|---|---|
@@ -232,6 +234,8 @@ Write the answer in the last column: "as recommended", another letter, or a sent
 
 ## 6. Checks before the release
 
+Carried into [release-0.12.0.md](release-0.12.0.md) §8. The upgrade notes are "0.11 to 0.12.0", not "0.11.0 to 0.11.1".
+
 | Check | How |
 |---|---|
 | An idle workspace is quiet | Start a fresh instance, run `pnpm db:seed --quarter`, sign nobody in, leave the server and the scheduler running for two hours. Then, for the seeded workspace, count the audit rows of those two hours by action. Expect none from `notifications.drainBatches`, the three sweeps or a scheduled `agents.runChampion`, apart from runs that did something. Put the counts in the release pull request |
@@ -242,6 +246,8 @@ Write the answer in the last column: "as recommended", another letter, or a sent
 | Full suites | CI |
 
 ## 7. Not in this patch
+
+What this table sends to 0.12.0 is now in the same release as the rows above. See [release-0.12.0.md](release-0.12.0.md) §3e and §9.
 
 | Item | Why, and where it is recorded |
 |---|---|
