@@ -6,6 +6,7 @@
       "repo": "open-okr/open-okr"
     }
   ],
+  "format": false,
   "commit": false,
   "fixed": [
     [
