@@ -2,13 +2,19 @@
 
 Written on 18 December 2026, from a review of `main` at `f860f30a` (release 0.11.0) and a second reading of a hosted instance. Release owner: Akmal.
 
-Status: **decisions answered, nothing built.** Akmal answered N1 to N11 on 18 December 2026, each as recommended (section 6). Rows W1, W4, T1, T2, H1, H2 and H4 can start once 0.11.1 is out. Every S row still waits for the design in S1 and an explicit "design approved": agreeing to the decisions is not that approval, because the design is not written yet.
+Status: **nothing built.** Akmal answered N1 to N11 on 18 December 2026, each as recommended (section 6.1). On the same day he folded the [0.11.1 plan](release-0.11.1.md) into this release, so there is no 0.11.1. Its six open decisions, D1 to D6, are still open (section 6.2). Rows Q2, Q5, Q6, Q11, W1, W4, T1, T2, H1 and H2 need no decision and can start now. Every S row waits for the design in S1 and an explicit "design approved": agreeing to the decisions is not that approval, because the design is not written yet.
 
-This release does one thing: **a person can sign up and run their OKRs from their own AI agent, without opening the product in a browser.** Today an agent that holds only the instance address can find the endpoint and register itself, and then stops, because every credential is handed out by a signed-in browser. The release also carries what earlier plans held for 0.12.0.
+This release does two things.
+
+**A workspace nobody is using costs nothing and says nothing.** These are the eleven rows of the 0.11.1 plan, Q1 to Q11. They are built first.
+
+**A person can sign up and run their OKRs from their own AI agent, without opening the product in a browser.** Today an agent that holds only the instance address can find the endpoint and register itself, and then stops, because every credential is handed out by a signed-in browser.
+
+The release also carries what earlier plans held for 0.12.0.
 
 Each numbered row is one change in the CLAUDE.md change loop. **S** is under a day, **M** is a few days, **L** is about a week or more. Line numbers are those of `main` at `f860f30a` and will drift, so every row also names the function.
 
-[0.11.1](release-0.11.1.md) goes first. An agent that creates a workspace and then goes quiet would otherwise add to exactly the noise that patch removes.
+The two halves belong in this order. An agent that creates a workspace and then goes quiet would otherwise add to exactly the noise the Q rows remove. Folding them in has one cost: a hosted instance keeps writing that noise until 0.12.0 is deployed, where a patch would have stopped it sooner. Section 7 says where the release can be cut early so that cost stays small.
 
 ## 1. What the reading showed
 
@@ -19,11 +25,11 @@ Read on 18 December 2026 through read-only transactions, on a hosted instance ru
 | Almost every workspace has one person in it, and that person was active on one or two days | The product is met alone, once. Whatever a person does not do in the first sitting, they do not do |
 | The first objective, its key results and the first KPI are written by the welcome wizard in under a minute. Most workspaces hold nothing a person wrote afterwards | "Created an objective" is not a sign of use. The wizard did it |
 | The check-in composer was opened many times and a check-in was published a handful of times. Outside the team's own test workspaces, the one published check-in was a draft the OKR Champion wrote and the person approved | The step the whole rhythm rests on is the step people leave at. Rows W3 and W4 |
-| No inbox item created by a reminder has ever been marked read, and every one of them is filed as `check_in` | Already rows Q3 and Q10 of 0.11.1. Row H4 here |
+| No inbox item created by a reminder has ever been marked read, and every one of them is filed as `check_in` | Rows Q3 and Q10. Row H4 for the reason |
 | Outside agents registered themselves and connected: three different clients, by OAuth and by agent token. The people who connected an agent are the people who stayed longest | The agent surface is where the interest is |
 | One agent has called the same two read tools a few times a day for over two weeks, against a workspace that holds no objectives. Nothing in any answer tells it the workspace is empty or what to do first | Row T1 |
 | One hosted chat client opened a session on most days for a week and made eight calls in total, all reads | Reading works. Nothing leads an agent from reading to writing |
-| `mcp_sessions.client_name` is null on every row | Row Q11 of 0.11.1. Row S5 records it for the new path as well |
+| `mcp_sessions.client_name` is null on every row | Row Q11. Row S5 records it for the new path as well |
 | No account has a passkey or a second factor. Every account signs in with a password | A password is the only way in today. Row S7 removes the need for one on the agent path |
 | `kpi_shares` holds 0 rows and `cycle_calibrations` holds 0 rows | The condition for both drops is met for that instance. Rows H1 and H2 |
 
@@ -60,16 +66,34 @@ AI-NATIVE-PLAN §8 also says "Admin tools need admin scope", and the code has no
 
 ## 3. The rows
 
-### 3a. Repairs to what is already there
+### 3a. A quiet workspace, carried from the 0.11.1 plan
+
+The detail of each row, with its files, tests and documents, is in [release-0.11.1.md](release-0.11.1.md) §3 and is built from there, unchanged. What changes by being in this release is in section 4.
+
+| # | What a person meets | Change | Design first | Size | Depends on |
+|---|---|---|---|---|---|
+| Q1 | Nothing visible. An idle workspace stops gaining audit rows | The four housekeeping sweeps record nothing when they changed nothing | No | S | D1 |
+| Q2 | Nothing visible. AI credits are not spent on drafts nobody sees | The Champion drafts a check-in once for each due date, not once an hour | No | S to M | None |
+| Q3 | The inbox holds one item for an overdue check-in, not one an hour | A held or deduplicated nudge is recorded once in the deduplication window, and makes one inbox item for each subject | No | M | D2 |
+| Q4 | Nothing visible. Admin > Agents lists runs that did something | A scheduled agent run that did nothing leaves no run row, activity, audit row or outbox row. `runId` becomes nullable | No | M | D1, Q2, Q3 |
+| Q5 | The activity feed no longer shows housekeeping | Housekeeping kinds and scheduled run completions stay out of the feed and send no live ping | No | S | None |
+| Q6 | Nothing visible. A scheduler log where "failed" means something | The scheduler skips a workspace that is not active, and its log names the workspace by id | No | S | None |
+| Q7 | A sample person or an agent is never "reminded" | Nudge recipients are people with somebody behind them | No | S to M | D3 |
+| Q8 | In a workspace of one, a late check-in is one reminder a day | An escalation step counts only when it reaches somebody new | No | M | D4 |
+| Q9 | Somebody who stopped using the product stops getting mail from it | Mail and chat are held for a member with no activity for a set number of days | **Yes.** A METHOD.md §11 threshold, a new suppression reason, a migration | M | D5 |
+| Q10 | A reminder goes away when the check-in is published | Publishing a check-in marks its reminders acted and their inbox items read | No | M | D6 |
+| Q11 | Admin sees which agent client connected | The MCP session records the client's name and version | No | S | None |
+
+### 3b. Repairs to what is already there
 
 | # | What a person meets | Change | Design first | Size | Depends on |
 |---|---|---|---|---|---|
 | W1 | Somebody who is sent to sign in comes back to where they were going. An agent's connection request survives the sign-in | Sign-in, the link to sign-up, the sign-up form and the welcome wizard carry `next` and return to it | No. The rule for a safe return address is written into the design that owns the sign-in page in the same change | S to M | None |
 | W2 | `okr login` can give `okr mcp` its token. Nobody copies a token by hand | The device login can ask for an agent token as well as a script token | Yes, short. It changes what a device approval may mint | S to M | None |
-| W3 | Nothing visible. Looking at a check-in again is not an audited write | `goals.startCheckIn` records nothing when it reopened a draft that already exists | No | S | 0.11.1 D1 |
+| W3 | Nothing visible. Looking at a check-in again is not an audited write | `goals.startCheckIn` records nothing when it reopened a draft that already exists | No | S | D1 |
 | W4 | A person who opens the check-in composer can finish | Find out why opened check-ins are not published, report it, then fix what the report names | Not for the finding | S to find | None |
 
-### 3b. Sign-up and sign-in from an agent
+### 3c. Sign-up and sign-in from an agent
 
 | # | What a person meets | Change | Design first | Size | Depends on |
 |---|---|---|---|---|---|
@@ -83,7 +107,7 @@ AI-NATIVE-PLAN §8 also says "Admin tools need admin scope", and the code has no
 | S8 | The first administrator of a fresh self-hosted instance sets it up from an agent, with the setup code | The request accepts the setup code on an unclaimed instance. Instance settings get registry actions | Yes, S1 | M | S5, N6 |
 | S9 | A person finds out they can do this | `/agent-setup/prompt.md`, the sign-up page, the invitation mail and the documentation | No | S | S5 |
 
-### 3c. Running the workspace from the agent
+### 3d. Running the workspace from the agent
 
 | # | What a person meets | Change | Design first | Size | Depends on |
 |---|---|---|---|---|---|
@@ -93,21 +117,33 @@ AI-NATIVE-PLAN §8 also says "Admin tools need admin scope", and the code has no
 | T4 | On a cloud, the agent can say what the plan is and hand over the link to pay | The read, and the three actions that only return a hosted payment address, come onto the agent surface | No. Updates `billing.md` and `mcp-toolsets.md` | S | N7 |
 | T5 | An agent that needs to delete something asks, and the person approves it the same way they approved the sign-in | A connection asks for a wider scope through the same request | Yes, a section of S1 | S to M | S5 |
 
-### 3d. Held for this release by earlier plans
+### 3e. Held for this release by earlier plans
 
 | # | What a person meets | Change | Design first | Size | Depends on |
 |---|---|---|---|---|---|
 | H1 | Nothing visible | K13: the migration drops `kpi_shares` | Designed, `kpi-access.md` | S | None |
 | H2 | Nothing visible. An API client no longer receives `calibration` | The migration drops `cycle_calibrations`. `workflow.read` loses the key. The person export stops reading the table | Designed, `adaptable-practice.md` §3.1 | S | None |
 | H3 | An owner who loaded the sample company can remove it | A removal path for sample data | Yes. It deletes stored data | M | N9 |
-| H4 | A session reminder is filed as a session reminder | An inbox item a nudge creates carries the reason of its own rule | No | S | 0.11.1 Q3 |
+| H4 | A session reminder is filed as a session reminder | An inbox item a nudge creates carries the reason of its own rule | No | S | Q3 |
 | H5 | An AI reply comes back in the member's language | The built-in prompts, with B4 of the 0.11.0 plan | No | M | B-Q3 and B-Q5 of the 0.11.0 plan |
-| H6 | The first check-in is due when the cycle is running, not while it is being planned | 0.11.1 D7. A METHOD.md change | Yes. Practice | S to M | N10 |
-| H7 | Mail stops for somebody who has stopped | 0.11.1 Q9, only if it did not ship there | Yes | M | 0.11.1 D5 |
+| H6 | The first check-in is due when the cycle is running, not while it is being planned | A METHOD.md change. It was D7 of the 0.11.1 plan and is N10 here | Yes. Practice | S to M | N10, and Akmal's sentence for METHOD.md §7.1 |
 
 ## 4. Each row in detail
 
 Read the row, then the files it names, before restating the change. Where a row says "stop and report", do that instead of improvising.
+
+### Q1 to Q11. The quiet workspace
+
+Each row is built from its own table in [release-0.11.1.md](release-0.11.1.md) §3: the branch, what is wrong, the change, the tests to write first, the documents to update in the same change, and when it is done. Nothing there is restated here. Being part of 0.12.0 changes only what this table lists.
+
+| What | In the 0.11.1 plan | In this release |
+|---|---|---|
+| Line numbers | Those of `main` at `b4a7f65e` | The same commits are on `main`, with later ones on top. Find each function by name |
+| Changesets | "Patch" on every row | Still a patch changeset for each row. The release is a minor because other rows are |
+| Q4's contract change | Named in the 0.11.1 upgrade notes | Named in "0.11 to 0.12.0", with H2's: a scheduled run with nothing to do answers `runId: null` |
+| Q9 | "Moves to 0.12.0 if it would hold the patch" | It is here. Design, then "design approved", then code, and it does not hold the release if D5 has no answer: see section 7 |
+| Q11 | Its own row | Still its own row, and S5 widens it. Build Q11 first |
+| The checks before the release | 0.11.1 §6 | Section 8 of this plan, which carries them |
 
 ### W1. Sign-in returns to where the person was going
 
@@ -141,7 +177,7 @@ Read the row, then the files it names, before restating the change. Where a row 
 | | |
 |---|---|
 | Branch | `fix/reopened-draft-records-nothing` |
-| Needs | 0.11.1 D1, which decides whether an operation that changed nothing may record nothing |
+| Needs | D1, which decides whether an operation that changed nothing may record nothing. Build it with Q1: it is the same rule applied to a fifth action |
 | What is wrong | `apps/web/app/check-in/page.tsx`, about 320 to 326, calls `goals.startCheckIn` whenever a due goal's composer is rendered. The action (`packages/core/src/actions/check-ins.ts`, about 138 to 187) returns an activity and an audit row even when `draft.reopened` is true. So reading a page writes two rows, every time |
 | Change | When `reopened` is true, return `{ result }` alone |
 | Tests first | In the check-in tests of `packages/core/test/`: open a draft, count `activities` and `audit_events`, open it again, count again. The first opening still records one of each |
@@ -217,7 +253,7 @@ Read the row, then the files it names, before restating the change. Where a row 
 | The session | Today a session row exists only for OAuth grants. A session that has signed in is bound to the token it was given, and stays signed in until it has been idle for the time S1 names or the token is revoked |
 | Rate limit | Today the limit is keyed on the grant or the token (about 226 to 246). A request with no token is keyed on the caller address, with its own lower number |
 | Catalogue | The three tools are outside the registry, like `search` and `fetch` (`packages/core/src/api/mcp/catalogue.ts`, about 503 to 508). `pnpm gen:contract`, commit `contract/mcp.json`, `pnpm check:contract` green |
-| Also | Read `params.clientInfo` at `initialize` for every connection, token or grant, which is Q11 of 0.11.1 widened |
+| Also | Read `params.clientInfo` at `initialize` for every connection, token or grant, which is Q11 widened. If Q11 is merged first, this row only adds the connections Q11 did not cover |
 | Tests | `apps/web/test/`: each of the four requests with no token. A protected tool with no token answers 401 with the header. End to end, the happy path of this release: a client that holds only the address signs up, the test approves from the outbox mail, and the same session creates an objective |
 | AI off | Nothing here calls a model. The spec runs with no provider configured |
 
@@ -333,14 +369,13 @@ Read the row, then the files it names, before restating the change. Where a row 
 | Evidence | An owner loaded the sample company, erased its people one at a time, and then closed the workspace. A second workspace loaded it and holds it still |
 | The design must say | What counts as sample data and how a row is known to be sample, what happens to something a real person wrote on a sample objective, whether removal is one step or a choice, and what the audit trail records |
 
-### H4, H5, H6, H7
+### H4, H5, H6
 
 | Row | Where it is written |
 |---|---|
-| H4 | [0.11.1](release-0.11.1.md) §7. `packages/core/src/nudges/deliver.ts` about line 378 and `held.ts` about line 85 |
+| H4 | [release-0.11.1.md](release-0.11.1.md) §7. `packages/core/src/nudges/deliver.ts` about line 378 and `held.ts` about line 85. After Q3, which rewrites the same lines |
 | H5 | [0.11.0](release-0.11.0.md) §11.5 and the [live runs report](../report/ai-live-runs-0.11.0.md). Waits on B-Q3 and B-Q5 |
-| H6 | 0.11.1 D7. A METHOD.md change, so it starts with N10 |
-| H7 | 0.11.1 Q9. Here only if it moved |
+| H6 | N10. A METHOD.md change, so it starts with Akmal's sentence for §7.1, then the cadence engine's design |
 
 ## 5. Starting point for the design in S1
 
@@ -411,6 +446,8 @@ Not the design. What the review found a design has to hold, so S1 starts from it
 
 ## 6. Decisions for Akmal
 
+### 6.1 Answered
+
 Answered by Akmal on 18 December 2026: every row as recommended.
 
 | # | Context | Question | Options | Recommended | Blocks | Akmal's answer |
@@ -424,30 +461,56 @@ Answered by Akmal on 18 December 2026: every row as recommended.
 | N7 | `billing.ts` says "An agent does not spend somebody's money", and all six billing actions are off the agent surface. Three of them only return the address of a hosted payment page | May an agent read the plan and hand the person the payment link? | a) Yes: `billing.summary` and the three link actions. b) The read only. c) Neither | **a)**. Nothing is spent by the call. Without it "from your agent" ends at the first invoice | T4 | As recommended, 18 December 2026 |
 | N8 | The sign-up form shows a line of terms with links when the instance has them. Nothing records that anybody accepted, on any path | What does the approval page do? | a) Shows the same line, records nothing, as the web does. b) Shows it and records the time of acceptance on the account, on both paths. c) Nothing | **a)** for this release, and b) is worth asking whoever advises on the terms. It adds a column, so it is a migration | S4 | As recommended, 18 December 2026 |
 | N9 | Sample data cannot be removed. One owner erased the sample people by hand and closed the workspace | Build removal in this release? | a) Yes, design first. b) Stop offering the sample company until removal exists. c) Leave | **a)**. If the design runs long, do b) in the meantime: it is one step of the wizard | H3 | As recommended, 18 December 2026 |
-| N10 | 0.11.1 D7: the first check-in is due from the day an objective is created, whatever the cycle's phase | Should the first due date wait for the cycle to be running? | a) Yes, with a METHOD.md change. b) Leave | **a)**. It is practice, so it needs your sentence for METHOD.md §7.1 before anybody touches the cadence engine | H6 | As recommended, 18 December 2026 |
+| N10 | D7 of the 0.11.1 plan: the first check-in is due from the day an objective is created, whatever the cycle's phase | Should the first due date wait for the cycle to be running? | a) Yes, with a METHOD.md change. b) Leave | **a)**. It is practice, so it needs your sentence for METHOD.md §7.1 before anybody touches the cadence engine | H6 | As recommended, 18 December 2026 |
 | N11 | The 0.11.0 plan also held two larger items for 0.12.0: the KPI tree edit panel on S-18, and workspace archives over 512 MB | Do they stay in this release? | a) Both move to 0.13.0. b) Both stay. c) Name one | **a)**. Nothing in the reading asks for either, and each is a week or more | Scope | As recommended, 18 December 2026 |
+
+### 6.2 Still open, carried from the 0.11.1 plan
+
+The full context of each is in [release-0.11.1.md](release-0.11.1.md) §4. Write the answer in the last column: "as recommended", another letter, or a sentence. D7 of that plan is N10 above, and answered.
+
+| # | Question | Recommended | Blocks | Akmal's answer |
+|---|---|---|---|---|
+| D1 | May an operation that changed nothing record nothing, as a stated rule in `operation-pipeline.md`? | **a) Yes.** An audit trail that is 99% "nothing happened" is harder to read, not safer, and it can never be pruned | Q1, Q4, W3 | |
+| D2 | Record a suppressed nudge once in the deduplication window for each reason, and make one inbox item for each subject? | **a) Yes.** It is what "one nudge per subject per member per day" already says | Q3, and H4 after it | |
+| D3 | Only a human or guest member with an account receives a nudge? | **a) Yes.** A placeholder has nobody to read it | Q7 | |
+| D4 | Should an escalation step count only when it reaches somebody new? | **a) Yes.** METHOD.md's days and steps do not change, only who a step is recorded for | Q8 | |
+| D5 | Hold mail and chat for a member with no activity for some days? | **a) After 14 days**, every channel but the inbox, until they do anything. A new METHOD.md §11 threshold | Q9 | |
+| D6 | May publishing a check-in settle its reminders? And may a data change mark the existing duplicate unread items read, keeping the newest for each subject? | **a) Yes to both.** The data change touches stored user data, so it also needs a short design | Q10, and the follow-up to Q3 | |
 
 ## 7. Suggested order
 
 | Step | Rows | Note |
 |---|---|---|
-| 0 | 0.11.1, and the hosted instance moved onto it | Not this plan. Nothing here is released before it |
-| 1 | W1, W4, T1, T2, H1, H2, H4 | No decision needed. One at a time, each its own branch and commit. W1 first: it repairs a path people are already on |
-| 2 | N1 to N11 | Done, 18 December 2026 |
-| 3 | S1 | The design. Then stop for "design approved" |
-| 4 | W2, W3, T3 | While the design is read |
-| 5 | S2, S3, S4, S5 | In that order. S5's end-to-end spec is the release's happy path |
-| 6 | S6, S7, T5 | Each stands on S5 |
-| 7 | S8, T4, S9 | |
-| 8 | H3, H5, H6, H7 | As their answers arrive. None holds the release |
-| 9 | Section 8 checks, then the release | Akmal merges and tags |
+| 1 | Q2, Q5, Q6, Q11, then W1 | No decision needed. One at a time, each its own branch and commit |
+| 2 | D1 to D6 | Akmal. N1 to N11 are done |
+| 3 | Q1 with W3, then Q3, then H4 | Q3 is the larger. H4 follows it on the same lines |
+| 4 | Q4 | After Q2 and Q3 are merged |
+| 5 | Q7, Q8, Q10 | As their answers arrive |
+| 6 | S1, with W4, T1, T2, H1 and H2 beside it | S1 is the design. Then stop for "design approved". The others need no decision |
+| 7 | Q9, W2, T3 | Q9 is design, approval, then code. While the S1 design is read |
+| 8 | S2, S3, S4, S5 | In that order. S5's end-to-end spec is the happy path of the second half |
+| 9 | S6, S7, T5 | Each stands on S5 |
+| 10 | S8, T4, S9 | |
+| 11 | H3, H5, H6 | As their answers arrive. None holds the release |
+| 12 | Section 8 checks, then the release | Akmal merges and tags |
 
-If the release has to be cut early, the line is after step 5. A person can sign up and work from an agent that keeps a session or a token. Hosted chat clients (S7), invited people (S6) and a fresh instance (S8) follow in 0.12.1.
+Steps 1 to 5 are the whole of what 0.11.1 would have been, apart from Q9. They are a few days of work and need nothing from the second half.
+
+There are two places to cut early.
+
+| Cut after | What ships | What follows |
+|---|---|---|
+| Step 5 | A quiet workspace and the sign-in repair. It can be tagged 0.11.1 after all, because every changeset in it is a patch | The agent half, as 0.12.0 |
+| Step 8 | Both halves. A person can sign up and work from an agent that keeps a session or a token | Hosted chat clients (S7), invited people (S6) and a fresh instance (S8), in 0.12.1 |
 
 ## 8. Checks before the release
 
 | Check | How |
 |---|---|
+| An idle workspace is quiet | Start a fresh instance, run `pnpm db:seed --quarter`, sign nobody in, leave the server and the scheduler running for two hours. Count the seeded workspace's audit rows of those two hours by action. Expect none from `notifications.drainBatches`, the three sweeps or a scheduled `agents.runChampion`, apart from runs that did something. Put the counts in the release pull request |
+| The Champion still works | In the same instance let one check-in fall due. Expect one draft, one proposal, one reminder, one inbox item. Publish the check-in. Expect the reminder acted and the item read (Q10) |
+| An agent-made workspace is quiet too | Sign up through an agent, write nothing, and leave it for two hours. The same counts as the first check |
+| F5, carried from 0.11.0 | Account mail and notification mail in a language other than English, one chat template, and the account export and workspace archive through the background worker. With the relay and the worker on. Record each result in `docs/report/` |
 | From an address to an objective | With a real agent that holds only the instance address: paste the sentence from the sign-up page, give an email address, approve from the mail, and ask it to write one objective with two key results. Record what the person was asked for. Expect: an email address, a name, a number. Nothing else |
 | The same through a hosted chat client | Add the instance as a connector, with no account. Expect the consent screen to ask for an email address and no password, and the first tool call to be repeated by the client after consent |
 | An invited person | Invite a second address from the first agent. Join from a second agent with that address alone |
@@ -457,15 +520,18 @@ If the release has to be cut early, the line is after step 5. A person can sign 
 | AI off | All of the above with no provider configured |
 | The limits | The sixth request in an hour from one caller address is refused, and the refusal does not say why in a way that names the address |
 | Air gap | `pnpm check:air-gap`. The approval page loads nothing from another host |
-| Upgrade notes | `docs/runbooks/upgrade.md` gets "0.11 to 0.12.0": the two dropped tables, the `calibration` key, the new settings and their defaults, and that the agent path follows the registration policy the instance already has |
+| Upgrade notes | `docs/runbooks/upgrade.md` gets "0.11 to 0.12.0": the housekeeping rows already written stay, a scheduled run with nothing to do answers `runId: null` (Q4), the two dropped tables, the `calibration` key, the new settings and their defaults, and that the agent path follows the registration policy the instance already has |
 | Full suites | CI |
 
 ## 9. Not in this release
 
 | Item | Why, and where it is recorded |
 |---|---|
+| Deleting the no-op rows already written | Audit rows cannot be deleted, by design. Q5 hides the activity rows from the feed. Not worth a data change |
+| "No address" recorded as a send | A new suppression reason is a migration. See Q7 in [release-0.11.1.md](release-0.11.1.md) |
+| okri.io import (O2 to O4) and the Malay wording (F9) | Wait on people outside this plan |
 | The KPI tree edit panel on S-18, and archives over 512 MB | N11. Both L. 0.13.0 |
-| What a new owner meets in the browser after the welcome wizard | Still the largest thing the reading shows, and still wants a product brief from the release owner before it has rows (0.11.1 §7). This release answers it for somebody with an agent, and repairs the check-in composer for somebody without |
+| What a new owner meets in the browser after the welcome wizard | Still the largest thing the reading shows, and still wants a product brief from the release owner before it has rows ([release-0.11.1.md](release-0.11.1.md) §7). This release answers it for somebody with an agent, and repairs the check-in composer for somebody without |
 | A token minted by a token, in any form | TECHNICAL-PLAN, about line 642. Unchanged |
 | Changing a plan from an agent | `billing.changePlan` and `workspace.changePlan` stay off the agent surface. T4 hands over a link and nothing more |
 | Password, passkey, second factor, email change and account deletion as tools | Each is an account matter Better Auth owns. A person who signed up from an agent has no use for the first three, and the other two can wait for somebody to ask |
