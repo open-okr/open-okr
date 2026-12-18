@@ -496,15 +496,29 @@ written=$(psql_test "create temp table fresh as select * from audit_events order
   update fresh set id = gen_random_uuid(), seq = null, prev_hash = null, row_hash = null;
   insert into audit_events select * from fresh returning id;" 2>&1) \
   || fail "could not write an unchained audit row: $written"
-printf '%s' "$written" | grep -qE '^[0-9a-f-]{36}$' \
+# psql prints each statement's tag (SELECT 1, UPDATE 1, INSERT 0 1) around
+# the id the insert returns, so the id is the one line shaped like one.
+written_id=$(printf '%s\n' "$written" | grep -E '^[0-9a-f-]{36}$' | head -n 1 || true)
+[ -n "$written_id" ] \
   || fail "there was no audit row to copy, so the sign-up wrote none: $written"
+# The wait names its own row, by the id the insert returned, rather than
+# waiting for the table to hold no unchained row at all. The worker's own jobs
+# write audit rows every minute (the support sweep, the notification drain,
+# the Champion's runs), and each stays unchained until the next chain pass,
+# up to a minute later. "Nothing unchained" is then a moving target that a
+# poll every five seconds can miss for two minutes running, which is how this
+# step failed on the nightly Upgrade run 49654684222 and on CI run 49327489867
+# while the worker's log said every chain pass succeeded.
 waited=0
-until [ "$(psql_test "select count(*) from audit_events where seq is null" 2>/dev/null)" = "0" ]; do
+until [ "$(psql_test "select seq is not null from audit_events where id = '$written_id'" 2>/dev/null)" = "t" ]; do
   waited=$((waited + 5))
-  [ "$waited" -lt 120 ] || fail "an audit row written with the worker on was not chained within two minutes"
+  if [ "$waited" -ge 120 ]; then
+    unchained=$(psql_test "select count(*) from audit_events where seq is null" 2>/dev/null || echo "an unknown number of")
+    fail "an audit row written with the worker on was not chained within two minutes (row $written_id; $unchained row(s) unchained in the table)"
+  fi
   sleep 5
 done
-pass "the worker's scheduler chained every audit row within two minutes"
+pass "the worker's scheduler chained the audit row written with it on within two minutes"
 
 # The status through the Service, which reaches only web pods: each judges the
 # relay by the shared outbox and the scheduler by the stamp the worker writes.
