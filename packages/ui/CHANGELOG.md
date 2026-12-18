@@ -1,5 +1,16 @@
 # @openokr/ui
 
+## 0.11.0
+
+### Patch Changes
+
+- [#239](https://github.com/open-okr/open-okr/pull/239) [`7128131`](https://github.com/open-okr/open-okr/commit/712813168ce224023f5026f2e8df35a81839001e) Thanks [@agungksidik](https://github.com/agungksidik)! - The avatar menu has a Report a bug row under Source code. It opens the issue tracker at https://github.com/open-okr/open-okr/issues in a new tab, in every language.
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`1af1e30`](https://github.com/open-okr/open-okr/commit/1af1e30e9c7a5a06f3e8396b5837ae3df4a7000f) Thanks [@agungksidik](https://github.com/agungksidik)! - The horizon note, run and revisit lines on the cycle guidance rail, the AI budget refusals, and the OKR Coach's and the OKR Champion's lines in the agent run log now read in the member's language. Coach and Champion runs written before this release keep their English log. Labels returned through the API stay English.
+- Updated dependencies [[`0fbe602`](https://github.com/open-okr/open-okr/commit/0fbe6025720763178e3cd94a62ec18dafc4ca801)]:
+  - @openokr/formats@0.11.0
+  - @openokr/method@0.11.0
+
 ## 0.10.1
 
 ### Patch Changes

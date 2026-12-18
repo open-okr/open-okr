@@ -1,5 +1,15 @@
 # @openokr/agents
 
+## 0.11.0
+
+### Patch Changes
+
+- Updated dependencies [[`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90), [`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90), [`fd324e3`](https://github.com/open-okr/open-okr/commit/fd324e300e3f2245db0d821e261277fb172bc0e4), [`8930af7`](https://github.com/open-okr/open-okr/commit/8930af7d554da7c2e3a296155b9db448be1ef7fb), [`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90), [`f7b9006`](https://github.com/open-okr/open-okr/commit/f7b90069b936a90dbfcb4bbd0dc14f1b37776256), [`2d16b26`](https://github.com/open-okr/open-okr/commit/2d16b268ad05e542be2973612998a41100cf4d8d), [`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90), [`ea354ed`](https://github.com/open-okr/open-okr/commit/ea354ed227e4c13d5b1a47215253b83e730e58a6), [`1af1e30`](https://github.com/open-okr/open-okr/commit/1af1e30e9c7a5a06f3e8396b5837ae3df4a7000f)]:
+  - @openokr/core@0.11.0
+  - @openokr/db@0.11.0
+  - @openokr/adapters@0.11.0
+  - @openokr/method@0.11.0
+
 ## 0.10.1
 
 ### Patch Changes
