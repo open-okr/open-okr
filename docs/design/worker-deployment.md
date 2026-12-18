@@ -302,7 +302,7 @@ Grouped by the row that delivers them (section 7).
 - Given `worker.enabled` with persistence `ReadWriteOnce` and no bucket, or persistence off and no bucket, then the render fails naming the remedies. (`check.sh`)
 - Given `worker.enabled` and an `extraEnv` entry `OPENOKR_SCHEDULER`, then the render fails naming the variable. (`check.sh`)
 - Given `worker.replicaCount=2`, then a worker PDB with `minAvailable: 1` renders. (`check.sh`)
-- Given a kind install with the worker on and a bucket in a stand-in object store, when it is ready, then the worker's log says `relay: started` and `scheduler: started`, each web pod's log says both run elsewhere, every audit row is chained within two minutes of a sign-up, and `/api/status` through the Service reports every component `operational`. (`cluster-test.sh`)
+- Given a kind install with the worker on and a bucket in a stand-in object store, when it is ready, then the worker's log says `relay: started` and `scheduler: started`, each web pod's log says both run elsewhere, an audit row written with the worker on is chained within two minutes, and `/api/status` through the Service reports every component `operational`. (`cluster-test.sh`)
 
 **H10f, the autoscaler** (`check.sh`):
 
