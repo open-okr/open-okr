@@ -1,5 +1,11 @@
 # @openokr/formats
 
+## 0.11.0
+
+### Patch Changes
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`0fbe602`](https://github.com/open-okr/open-okr/commit/0fbe6025720763178e3cd94a62ec18dafc4ca801) Thanks [@agungksidik](https://github.com/agungksidik)! - Every language list is in alphabetical order by the name it shows: the sign-in menu, the account picker and the two language selects on Admin General.
+
 ## 0.10.1
 
 No changes in this release.

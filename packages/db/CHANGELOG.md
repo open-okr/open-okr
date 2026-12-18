@@ -1,5 +1,21 @@
 # @openokr/db
 
+## 0.11.0
+
+### Minor Changes
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`f7b9006`](https://github.com/open-okr/open-okr/commit/f7b90069b936a90dbfcb4bbd0dc14f1b37776256) Thanks [@agungksidik](https://github.com/agungksidik)! - Every KPI must now have its own access context. Migration 0175 runs data change 0038 first, which gives any KPI still without one its context and bindings and moves the feed rows 0.10 wrote on the workspace context, then refuses the upgrade while a KPI still has none. 0038 also does the work 0037 skipped on an instance whose data changes run as the table owner rather than a superuser.
+  
+  Upgrade note: from 0.10 a rolling upgrade is safe. From 0.9, stop the old pods before upgrading (Compose does this already; on Helm scale the deployments to 0 first). See the upgrade runbook, "0.10 to 0.11".
+
+### Patch Changes
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90) Thanks [@agungksidik](https://github.com/agungksidik)! - The retired `kpi_shares` table is no longer read. A workspace archive leaves it out, and the personal data export no longer names it. An archive from 0.10.x that still lists the table imports as before. The table stays in the database until 0.12.0 drops it.
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`1af1e30`](https://github.com/open-okr/open-okr/commit/1af1e30e9c7a5a06f3e8396b5837ae3df4a7000f) Thanks [@agungksidik](https://github.com/agungksidik)! - The horizon note, run and revisit lines on the cycle guidance rail, the AI budget refusals, and the OKR Coach's and the OKR Champion's lines in the agent run log now read in the member's language. Coach and Champion runs written before this release keep their English log. Labels returned through the API stay English.
+- Updated dependencies []:
+  - @openokr/config@0.11.0
+
 ## 0.10.1
 
 ### Patch Changes

@@ -1,5 +1,32 @@
 # @openokr/core
 
+## 0.11.0
+
+### Patch Changes
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90) Thanks [@agungksidik](https://github.com/agungksidik)! - A workspace archive imported into a workspace that already exists now keeps who could see what. Goals, spaces, tasks and KPIs the source shared with everyone stay shared with everyone, and a person matched by email keeps the goals they champion or review and the tasks assigned to them. Before, the import skipped the bindings that named the workspace's standard group or that person's own group, so those objects arrived visible to nobody.
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90) Thanks [@agungksidik](https://github.com/agungksidik)! - A workspace archive taken before 0.10.0 now imports with every KPI visible to its owner and the workspace's members. The import gives each KPI that arrives without an access context its own, with the standard and owner bindings, adds the two missing bindings to a spaceless KPI that arrives with an agent-only context, and moves the KPI's feed rows onto that context. The import report counts them under `kpiAccess`.
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`fd324e3`](https://github.com/open-okr/open-okr/commit/fd324e300e3f2245db0d821e261277fb172bc0e4) Thanks [@agungksidik](https://github.com/agungksidik)! - The cycle screen's phase 6 no longer shows a mid-cycle calibration recorded before 0.2.0. `workflow.read` answers `calibration: null`, and the key goes in 0.12.0. A workspace archive leaves the retired `cycle_calibrations` table out. A person's own data export still includes the calibration notes they wrote.
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`8930af7`](https://github.com/open-okr/open-okr/commit/8930af7d554da7c2e3a296155b9db448be1ef7fb) Thanks [@agungksidik](https://github.com/agungksidik)! - The `guided` field is gone from the documented input of `goals.create` and `goals.addKeyResult` (REST, command line and agent tools). It had been accepted and ignored since 0.2.0. A client that still sends it is not refused.
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90) Thanks [@agungksidik](https://github.com/agungksidik)! - KPI access is decided one way only: by the KPI's own access context. The 0.10.x fallback that let any member read a KPI with no context of its own is gone. Upgrading runs data change 0038 first, which gives every KPI its context, and an archive import does the same for what it brings. A 0.9.x Helm deployment must be scaled to zero before the upgrade (see the upgrade runbook, "0.10 to 0.11").
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`2d16b26`](https://github.com/open-okr/open-okr/commit/2d16b268ad05e542be2973612998a41100cf4d8d) Thanks [@agungksidik](https://github.com/agungksidik)! - A person a KPI is shared with now gets an inbox notification, "A KPI was shared with you at view" (or edit), in their own language. It also reaches mail or chat when their notification settings route role notifications there. A repeat share at the same level, a lowered level and an imported share tell nobody. The workspace feed keeps its own wording.
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90) Thanks [@agungksidik](https://github.com/agungksidik)! - The retired `kpi_shares` table is no longer read. A workspace archive leaves it out, and the personal data export no longer names it. An archive from 0.10.x that still lists the table imports as before. The table stays in the database until 0.12.0 drops it.
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`ea354ed`](https://github.com/open-okr/open-okr/commit/ea354ed227e4c13d5b1a47215253b83e730e58a6) Thanks [@agungksidik](https://github.com/agungksidik)! - The review inbox, the notification list and every signed-in page read the reader's language with fewer database statements. The member's and the workspace's language come back in one statement instead of five, and a page resolves it once per render instead of once per caller. Which language is chosen does not change.
+
+- [#244](https://github.com/open-okr/open-okr/pull/244) [`1af1e30`](https://github.com/open-okr/open-okr/commit/1af1e30e9c7a5a06f3e8396b5837ae3df4a7000f) Thanks [@agungksidik](https://github.com/agungksidik)! - The horizon note, run and revisit lines on the cycle guidance rail, the AI budget refusals, and the OKR Coach's and the OKR Champion's lines in the agent run log now read in the member's language. Coach and Champion runs written before this release keep their English log. Labels returned through the API stay English.
+- Updated dependencies [[`f7b9006`](https://github.com/open-okr/open-okr/commit/f7b90069b936a90dbfcb4bbd0dc14f1b37776256), [`a2eb111`](https://github.com/open-okr/open-okr/commit/a2eb111ffa56815fc134ffe2f014fe79f92cfe90), [`0fbe602`](https://github.com/open-okr/open-okr/commit/0fbe6025720763178e3cd94a62ec18dafc4ca801), [`1af1e30`](https://github.com/open-okr/open-okr/commit/1af1e30e9c7a5a06f3e8396b5837ae3df4a7000f)]:
+  - @openokr/db@0.11.0
+  - @openokr/formats@0.11.0
+  - @openokr/config@0.11.0
+  - @openokr/method@0.11.0
+
 ## 0.10.1
 
 ### Patch Changes
