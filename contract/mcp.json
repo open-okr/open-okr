@@ -15316,6 +15316,120 @@
       "example": {
         "url": "…"
       }
+    },
+    {
+      "name": "account.startSignIn",
+      "description": "Starts signing a person in, or up, by email, without a token. The person gets one mail with a link; you get a two-digit number to show them, which they type on the page. Answers the same for every address. Then poll account.signInStatus from this same session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "description": "The person's own email address, as they gave it to you."
+          },
+          "name": {
+            "description": "For somebody new: the name to show on their account. Ignored for an existing account.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "workspaceName": {
+            "description": "For somebody new: the name of the workspace to make for them. Ignored when they join or already have one.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "language": {
+            "description": "The language of the mail, as a code such as en or id.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 20
+          },
+          "scopes": {
+            "description": "What the connection may do once signed in. read and write when absent. Ask for destructive only when the person wants to delete things.",
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "write",
+                "destructive"
+              ]
+            }
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "scope": "none",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "email": "…"
+      }
+    },
+    {
+      "name": "account.signInStatus",
+      "description": "Where a sign-in started from this session stands: pending, slow_down, signed_in, refused, expired or cancelled. Call it every pollSeconds. The first signed_in answer carries an agent token, once; this session is signed in from then on.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The requestId account.startSignIn returned."
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
+      "scope": "none",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "requestId": "…"
+      }
+    },
+    {
+      "name": "account.cancelSignIn",
+      "description": "Cancels a sign-in this session started and nobody has approved yet. Use it when the person says they did not ask for it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The requestId account.startSignIn returned."
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
+      "scope": "none",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "example": {
+        "requestId": "…"
+      }
     }
   ],
   "resources": [

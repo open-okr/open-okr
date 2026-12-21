@@ -242,6 +242,19 @@ The session row now names the token. A later request that carries the session id
 
 The header comment of `route.ts` changes: the order protects the data, not the tool names, which `contract/mcp.json` already publishes.
 
+**As built (S5, `apps/web/app/api/mcp/route.ts`, `packages/core/src/api/mcp/sign-in.ts`).**
+
+| Point | As built |
+|---|---|
+| The client's name before sign-in | No row exists until sign-in, so `initialize` keeps `{ clientName, clientVersion, protocolVersion }` in the cache port under a SHA-256 of the session id, for `sessionIdleHours`. `account.startSignIn` names the request after it, and completion records it on the session row |
+| The session id | `<32 random bytes, base64url>.<HMAC-SHA256, base64url>`, keyed from `BETTER_AUTH_SECRET`, for every new session: a grant's, an agent token's (D14) and a signed-out one. A grant session issued before this change keeps its UUID, which is found by its row as before |
+| `resources/templates/list` | Also answered, empty, beside `resources/list` and `prompts/list` |
+| `DELETE` with a signed-out session | 204, and the cached client details are dropped. Nothing else was recorded |
+| A session-only request | Resolved only at `?signin=email`. Plain `/api/mcp` with no header stays 401 for everything (D19) |
+| A session bound to a grant, presented with no header | Refused with 401: a grant's access token must be presented itself |
+| `setupCode`, `invitationToken` on `account.startSignIn` | Not offered yet. S6 and S8 add them with the service that reads them |
+| Step-up (T5) | Not here. A signed-in session is not offered the three tools; T5 adds `account.startSignIn` for step-up |
+
 ### 7.4 The three tools
 
 Outside the registry, like `search` and `fetch`. Listed in `contract/mcp.json`; `pnpm gen:contract` and the drift gate.
@@ -280,6 +293,16 @@ Outside the registry, like `search` and `fetch`. Listed in `contract/mcp.json`; 
 
 The GET reads and changes nothing. The POST decides, spends the link (except a wrong number before the third), and signs nobody in. A cancelled or expired request answers with its state, never an error code.
 
+**As built (S4).** The page is `apps/web/app/agent-approval`; the POST is the server action `decideApproval`.
+
+| Point | As built |
+|---|---|
+| The GET | `viewAgentSignInRequest` in `packages/core/src/auth/agent-sign-in.ts`. Reads the row by its link digest and decides the case again, read-only, so a second factor added since the mail shows the D18 sentence. A `policy` or `suspended` refusal reads as expired, as the agent sees it |
+| The limit on the POST | `auth.agentSignIn.anonymousCallsPerMinute` per caller address, the allowance an anonymous caller gets at the agent endpoint. The link is 32 random bytes and dies after three wrong numbers, so this guards the database rather than the secret |
+| A malformed number | Anything but two digits from 10 to 99 is answered before the service and is not counted as a try |
+| The headers | `proxy.ts` sets `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and `X-Robots-Tag: noindex` for the path. `frame-ancestors 'none'` is already on every page |
+| A refusal at approval other than D18 | "This request cannot be approved, and nothing was made. Ask an administrator of your workspace." |
+
 ## 9. Settings (TECHNICAL-PLAN §4.14, Instance)
 
 Security limits, not practice, so none is a METHOD.md threshold. Every one has a working default; nothing must be set first.
@@ -293,16 +316,6 @@ Security limits, not practice, so none is a METHOD.md threshold. Every one has a
 | `auth.agentSignIn.openPerAddress` | 3 | none | none |
 | `auth.agentSignIn.openPerSession` | 3 | none | none |
 | `auth.agentSignIn.newWorkspacesPerHour` | 20 for the instance | none | none |
-**As built (S4).** The page is `apps/web/app/agent-approval`; the POST is the server action `decideApproval`.
-
-| Point | As built |
-|---|---|
-| The GET | `viewAgentSignInRequest` in `packages/core/src/auth/agent-sign-in.ts`. Reads the row by its link digest and decides the case again, read-only, so a second factor added since the mail shows the D18 sentence. A `policy` or `suspended` refusal reads as expired, as the agent sees it |
-| The limit on the POST | `auth.agentSignIn.anonymousCallsPerMinute` per caller address, the allowance an anonymous caller gets at the agent endpoint. The link is 32 random bytes and dies after three wrong numbers, so this guards the database rather than the secret |
-| A malformed number | Anything but two digits from 10 to 99 is answered before the service and is not counted as a try |
-| The headers | `proxy.ts` sets `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and `X-Robots-Tag: noindex` for the path. `frame-ancestors 'none'` is already on every page |
-| A refusal at approval other than D18 | "This request cannot be approved, and nothing was made. Ask an administrator of your workspace." |
-
 | `auth.agentSignIn.anonymousCallsPerMinute` | 30 per caller address | none | none |
 | `auth.agentSignIn.sessionIdleHours` | 24 | none | none |
 | `auth.agentSignIn.tokenDays` | 365 | none | none |

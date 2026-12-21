@@ -27,9 +27,11 @@ import { type AccessRejection, resolveAccessToken } from "../oauth/resolve.ts";
 import {
   audienceFromText,
   resolveApiToken,
+  resolveApiTokenById,
   stampTokenUse,
   type TokenRejection,
 } from "../tokens.ts";
+import { closeSessionFor, sessionFor } from "./sessions.ts";
 
 interface PrincipalBase {
   readonly kind: "ok";
@@ -110,6 +112,76 @@ export async function resolveAgentPrincipal(
     kind: "ok",
     via: "grant",
     grantId: resolved.grantId,
+    workspaceId: resolved.workspaceId,
+    memberId: resolved.memberId,
+    userId: resolved.userId,
+    scopes: resolved.scopes,
+  };
+}
+
+/** What a session identifier presented without a token resolves to. */
+export type SessionPrincipal =
+  | AgentTokenPrincipal
+  /** A signed identifier with no row: nobody has signed in through it yet. */
+  | { readonly kind: "unbound" }
+  | {
+      readonly kind: "rejected";
+      readonly reason: AgentRejection | "closed";
+    };
+
+/**
+ * Resolves a session that carries no `Authorization` header, through the
+ * agent token it is bound to (agent-sign-up.md D13, section 7.3).
+ *
+ * **From scratch on every request, as a header token is.** The session holds
+ * the token's id, never its secret, and the token is then judged by every rule
+ * a presented one meets: revoked, expired, unused too long, the member
+ * suspended. A session bound to a grant is refused here, because a grant's
+ * access token is short-lived and must be presented itself. A session idle
+ * past `idleHours` is closed on the spot and refused.
+ */
+export async function resolveSessionPrincipal(
+  pool: Pool,
+  input: {
+    readonly sessionId: string;
+    readonly idleHours: number;
+    readonly now: Date;
+  },
+): Promise<SessionPrincipal> {
+  const session = await sessionFor(pool, input.sessionId);
+  if (!session) {
+    return { kind: "unbound" };
+  }
+  if (session.closedAt !== null || session.apiTokenId === null) {
+    return { kind: "rejected", reason: "closed" };
+  }
+  const idleFor = input.now.getTime() - session.lastSeenAt.getTime();
+  if (idleFor > input.idleHours * 3_600_000) {
+    await closeSessionFor(pool, {
+      workspaceId: session.workspaceId,
+      sessionId: input.sessionId,
+      now: input.now,
+    });
+    return { kind: "rejected", reason: "closed" };
+  }
+  const resolved = await resolveApiTokenById(pool, {
+    workspaceId: session.workspaceId,
+    tokenId: session.apiTokenId,
+    audience: "mcp",
+    now: input.now,
+  });
+  if (resolved.kind === "rejected") {
+    return resolved;
+  }
+  await stampTokenUse(pool, {
+    workspaceId: resolved.workspaceId,
+    tokenId: resolved.tokenId,
+    now: input.now,
+  });
+  return {
+    kind: "ok",
+    via: "token",
+    tokenId: resolved.tokenId,
     workspaceId: resolved.workspaceId,
     memberId: resolved.memberId,
     userId: resolved.userId,

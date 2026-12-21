@@ -24,13 +24,22 @@
  * transport runs stateless, because a server built per request has no memory to
  * keep session state in, and a module map of transports stops working the moment
  * a second instance answers a request. So the identifier is generated here at
- * `initialize`, written against the grant, and checked against that same grant
- * on every later request. It authorises nothing: the token on each request is
+ * `initialize`, written against the grant or the agent token, and checked
+ * against that same one on every later request. The token on each request is
  * resolved from scratch, so a grant revoked a second ago is refused a second
- * ago. **An agent token gets no session**, because a session is recorded
- * against a grant and a token has none. The protocol lets a server assign no
- * session identifier, and what a session would record, that the token is in
- * use, the tokens screen already shows as its last use.
+ * ago. The identifier is signed, so one this server did not issue is refused
+ * before anything is looked up (docs/design/agent-sign-up.md D13, D14).
+ *
+ * **Before sign-in, at `?signin=email` only** (agent-sign-up.md section 7). A
+ * caller with no token may initialize, ping, list, and call the three sign-in
+ * tools, and nothing else; every other request is the same 401 as today. The
+ * order still protects the data, which no tool on that path can reach; the
+ * tool names it lists are published in `contract/mcp.json` already. Once a
+ * person approves, the session is bound to the agent token that was minted,
+ * and a request that carries the session and no header is resolved through
+ * that token, from scratch, exactly as if the token had been presented. Plain
+ * `/api/mcp` with no token answers 401 for everything, as it always has, so a
+ * hosted client still starts OAuth there (D19).
  *
  * **An unauthorised answer carries the challenge.** RFC 9728 §5.1: the header
  * points at the resource metadata, so a client that arrived without a token
@@ -40,18 +49,25 @@
  * and a JSON-RPC error in the body answering the request's own id, so a client
  * that reads either learns to wait rather than retry at once.
  */
+import { createHash } from "node:crypto";
 import { McpAgentServer } from "@openokr/adapters";
+import { loadEnv } from "@openokr/config";
 import {
   type AgentRejection,
+  type AgentSignInSettings,
+  type AgentTokenPrincipal,
   API_RATE_LIMIT,
   API_RATE_WINDOW_SECONDS,
   agentInstructions,
   agentRateKey,
   bearerFrom,
+  callerAddress,
   challengeHeader,
   closeSessionFor,
   dispatchResource,
+  dispatchSignInTool,
   dispatchTool,
+  type GrantPrincipal,
   initializeVersion,
   MCP_PROMPTS,
   MCP_RESOURCES,
@@ -61,14 +77,22 @@ import {
   offeredTools,
   originAllowed,
   parseToolsets,
+  readAgentSignInSettings,
   recordSessionFor,
   resolveAgentPrincipal,
+  resolveSessionPrincipal,
   resourceIdentifier,
+  SIGN_IN_TOOLS,
   SUPPORTED_PROTOCOL_VERSIONS,
   sessionFor,
+  sessionIdIssued,
+  signInInstructions,
   stampSessionUse,
+  tokenlessAllowed,
 } from "@openokr/core";
 import type { NextRequest } from "next/server";
+import { agentSignInDeps } from "../../../lib/agent-sign-in-deps";
+import { getAuth } from "../../../lib/auth";
 import { getCache } from "../../../lib/cache";
 import { getInstanceName } from "../../../lib/instance-name";
 import { instanceIssuer } from "../../../lib/issuer";
@@ -139,6 +163,273 @@ function refusalFor(reason: AgentRejection): string {
  */
 const JSON_RPC_SERVER_ERROR = -32000;
 
+/** The scopes a connection before sign-in lists tools for (section 7.2). */
+const SIGNED_OUT_SCOPES: readonly string[] = ["read", "write"];
+
+/** The one sentence plain `/api/mcp` adds to its 401 (section 7.1). */
+const SIGN_IN_HINT =
+  "An agent that can keep a session may sign a person in by email at /api/mcp?signin=email.";
+
+const unauthorized = (
+  issuer: string,
+  description: string,
+  error = "unauthorized",
+): Response =>
+  problem(
+    401,
+    { error, error_description: description },
+    {
+      "www-authenticate": challengeHeader(
+        issuer,
+        error === "invalid_token" ? { error } : undefined,
+      ),
+    },
+  );
+
+const invalidSession = (): Response =>
+  problem(400, {
+    error: "invalid_session",
+    error_description: "That session is not one this connection holds.",
+  });
+
+const tooMany = (
+  body: unknown,
+  message: string,
+  resetSeconds: number,
+): Response => {
+  const wait = retryAfter(resetSeconds);
+  return problem(
+    429,
+    {
+      jsonrpc: "2.0",
+      error: {
+        code: JSON_RPC_SERVER_ERROR,
+        message: message.replace("{wait}", wait),
+        data: { retryAfterSeconds: Number(wait) },
+      },
+      id: requestIdOf(body),
+    },
+    { "retry-after": wait },
+  );
+};
+
+/** The body as JSON, or a 400. A stream reads once, so it is kept as text too. */
+async function readBody(
+  request: NextRequest,
+): Promise<
+  | { readonly ok: true; readonly body: unknown; readonly raw: string }
+  | { readonly ok: false; readonly response: Response }
+> {
+  if (request.method !== "POST") {
+    return { ok: true, body: null, raw: "" };
+  }
+  const raw = await request.text();
+  try {
+    return { ok: true, body: raw === "" ? null : JSON.parse(raw), raw };
+  } catch {
+    return {
+      ok: false,
+      response: problem(400, {
+        error: "invalid_request",
+        error_description: "That body could not be read as JSON.",
+      }),
+    };
+  }
+}
+
+/**
+ * An `initialize` body with the version this server settles on written in,
+ * and what the client says it is. The protocol library answers with any
+ * version it knows, which is a longer list than this server's.
+ */
+function settleInitialize(body: unknown, rawBody: string) {
+  if (methodOf(body) !== "initialize") {
+    return {
+      initialized: null,
+      clientInfo: parseClientInfo(undefined),
+      rawBody,
+    };
+  }
+  const init = body as { params?: Record<string, unknown> };
+  const initialized = initializeVersion(init.params?.protocolVersion);
+  return {
+    initialized,
+    clientInfo: parseClientInfo(init.params),
+    rawBody: JSON.stringify({
+      ...init,
+      params: { ...(init.params ?? {}), protocolVersion: initialized },
+    }),
+  };
+}
+
+/** Hands the request to the server, with a body that may have been rewritten. */
+function forward(
+  server: McpAgentServer,
+  request: NextRequest,
+  rawBody: string,
+): Promise<Response> {
+  const forwarded = new Headers(request.headers);
+  forwarded.delete("content-length");
+  return server.handle(
+    new Request(request.url, {
+      method: request.method,
+      headers: forwarded,
+      ...(request.method === "POST" ? { body: rawBody } : {}),
+    }),
+  );
+}
+
+const withSession = (answered: Response, sessionId: string): Response => {
+  const headers = new Headers(answered.headers);
+  headers.set(SESSION_HEADER, sessionId);
+  return new Response(answered.body, { status: answered.status, headers });
+};
+
+/** What `initialize` said about the client, kept until a sign-in binds it. */
+interface SignedOutClient {
+  readonly clientName: string | null;
+  readonly clientVersion: string | null;
+  readonly protocolVersion: string;
+}
+
+/**
+ * Where a signed-out session's client details wait in the cache port. Keyed
+ * by a digest, because the identifier is a bearer secret and a cache table is
+ * not a place to keep one in the clear.
+ */
+const signedOutClientKey = (sessionId: string): string =>
+  `mcp:signin:client:${createHash("sha256").update(sessionId).digest("hex")}`;
+
+/**
+ * A caller with no token at `?signin=email`, whose session (if any) nobody
+ * has signed in through yet (section 7.2).
+ */
+async function answerSignedOut(
+  request: NextRequest,
+  context: {
+    readonly issuer: string;
+    readonly secret: string;
+    readonly settings: AgentSignInSettings;
+    readonly presented: string | null;
+  },
+): Promise<Response> {
+  const { issuer, secret, settings, presented } = context;
+  const version = negotiateVersion(request.headers.get("mcp-protocol-version"));
+  if (!version) {
+    return problem(400, {
+      error: "unsupported_protocol_version",
+      error_description: `This server speaks ${SUPPORTED_PROTOCOL_VERSIONS.join(", ")}.`,
+    });
+  }
+  const chosen = parseToolsets(
+    new URL(request.url).searchParams.get("toolsets"),
+  );
+  if (chosen.kind === "unknown") {
+    return problem(400, {
+      error: "unknown_toolset",
+      error_description: chosen.message,
+    });
+  }
+  const read = await readBody(request);
+  if (!read.ok) {
+    return read.response;
+  }
+  const { body } = read;
+
+  if (request.method === "DELETE" && presented) {
+    // Nothing was recorded for a session nobody signed in through, so ending
+    // it is only forgetting what initialize said.
+    await getCache().delete(signedOutClientKey(presented));
+    return new Response(null, { status: 204 });
+  }
+  if (!tokenlessAllowed(body)) {
+    return unauthorized(
+      issuer,
+      "Sign in first with account.startSignIn, or connect with an access token.",
+    );
+  }
+
+  // Counted per caller address, because there is nobody else to count it
+  // against yet.
+  const address = callerAddress(request.headers);
+  const cache = getCache();
+  const limit = settings.anonymousCallsPerMinute;
+  const limited = await cache.rateLimit(`mcp:signin:${address}`, limit, 60);
+  if (!limited.allowed) {
+    return tooMany(
+      body,
+      `That is more than ${limit} requests a minute before sign-in. Try again in {wait} seconds.`,
+      limited.resetSeconds,
+    );
+  }
+
+  const chosenTools = offeredTools(
+    MCP_TOOLS,
+    SIGNED_OUT_SCOPES,
+    chosen.toolsets,
+  );
+  // The sign-in tools first, then the tools a read and write connection will
+  // have, so a client that lists once still has them after sign-in.
+  const offered = [...SIGN_IN_TOOLS, ...chosenTools];
+  const client = presented
+    ? await cache.get<SignedOutClient>(signedOutClientKey(presented))
+    : undefined;
+  const server = new McpAgentServer({
+    name: await getInstanceName(),
+    version: SERVER_VERSION,
+    instructions: signInInstructions(offered),
+    tools: offered.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      annotations: tool.annotations,
+    })),
+    resources: [],
+    prompts: [],
+    dispatch: (name, input) =>
+      dispatchSignInTool(
+        { ...agentSignInDeps(), auth: getAuth() },
+        {
+          name,
+          input,
+          holder: presented,
+          callerAddress: address,
+          clientName: client?.clientName ?? null,
+          session: {
+            protocolVersion: client?.protocolVersion ?? version,
+            ...(client?.clientVersion
+              ? { clientVersion: client.clientVersion }
+              : {}),
+          },
+        },
+      ),
+    readResource: async () => ({
+      text: "Sign in first with account.startSignIn.",
+      isError: true,
+    }),
+  });
+
+  const settled = settleInitialize(body, read.raw);
+  const answered = await forward(server, request, settled.rawBody);
+  if (methodOf(body) !== "initialize" || answered.status >= 400) {
+    return answered;
+  }
+  // No row until somebody signs in: the signature is what proves this
+  // identifier was issued here, and the cache keeps what the client said
+  // about itself for the request and the session the sign-in makes.
+  const sessionId = newSessionId(secret);
+  await cache.set(
+    signedOutClientKey(sessionId),
+    {
+      clientName: settled.clientInfo.clientName,
+      clientVersion: settled.clientInfo.clientVersion,
+      protocolVersion: settled.initialized ?? version,
+    } satisfies SignedOutClient,
+    settings.sessionIdleHours * 3600,
+  );
+  return withSession(answered, sessionId);
+}
+
 async function answer(request: NextRequest): Promise<Response> {
   const issuer = instanceIssuer();
 
@@ -154,34 +445,59 @@ async function answer(request: NextRequest): Promise<Response> {
 
   // 2. The token, resolved from scratch on every request.
   const raw = bearerFrom(request.headers.get("authorization"));
-  if (!raw) {
-    return problem(
-      401,
-      {
-        error: "unauthorized",
-        error_description: "This endpoint needs an access token.",
-      },
-      { "www-authenticate": challengeHeader(issuer) },
-    );
-  }
-
+  const presented = request.headers.get(SESSION_HEADER);
+  const signIn = new URL(request.url).searchParams.get("signin") === "email";
+  const secret = loadEnv().BETTER_AUTH_SECRET;
   const pool = getPool();
-  const resolved = await resolveAgentPrincipal(pool, {
-    raw,
-    resource: resourceIdentifier(issuer),
-    now: new Date(),
-  });
-  if (resolved.kind !== "ok") {
-    return problem(
-      401,
-      {
-        error: "invalid_token",
-        error_description: refusalFor(resolved.reason),
-      },
-      {
-        "www-authenticate": challengeHeader(issuer, { error: "invalid_token" }),
-      },
-    );
+  let resolved: GrantPrincipal | AgentTokenPrincipal;
+  // True when the session, not a header, named the token (D13).
+  let viaSession = false;
+  if (!raw) {
+    if (!signIn) {
+      return unauthorized(
+        issuer,
+        `This endpoint needs an access token. ${SIGN_IN_HINT}`,
+      );
+    }
+    // A session id the server did not issue is refused before anything is
+    // looked up with it.
+    if (presented && !sessionIdIssued(secret, presented)) {
+      return invalidSession();
+    }
+    const settings = await readAgentSignInSettings(pool);
+    const bound = presented
+      ? await resolveSessionPrincipal(pool, {
+          sessionId: presented,
+          idleHours: settings.sessionIdleHours,
+          now: new Date(),
+        })
+      : ({ kind: "unbound" } as const);
+    if (bound.kind === "unbound") {
+      return answerSignedOut(request, { issuer, secret, settings, presented });
+    }
+    if (bound.kind === "rejected") {
+      return unauthorized(
+        issuer,
+        "That session is signed out. Call initialize again and sign in, or connect with an access token.",
+        "invalid_token",
+      );
+    }
+    resolved = bound;
+    viaSession = true;
+  } else {
+    const fromHeader = await resolveAgentPrincipal(pool, {
+      raw,
+      resource: resourceIdentifier(issuer),
+      now: new Date(),
+    });
+    if (fromHeader.kind !== "ok") {
+      return unauthorized(
+        issuer,
+        refusalFor(fromHeader.reason),
+        "invalid_token",
+      );
+    }
+    resolved = fromHeader;
   }
 
   // 3. The protocol version. Refusing with the list this server speaks is what
@@ -208,19 +524,11 @@ async function answer(request: NextRequest): Promise<Response> {
 
   // The body is read here and handed on as a fresh request: deciding whether
   // this is an `initialize` needs to see it, and a stream reads once.
-  let body: unknown = null;
-  let rawBody = "";
-  if (request.method === "POST") {
-    rawBody = await request.text();
-    try {
-      body = rawBody === "" ? null : JSON.parse(rawBody);
-    } catch {
-      return problem(400, {
-        error: "invalid_request",
-        error_description: "That body could not be read as JSON.",
-      });
-    }
+  const read = await readBody(request);
+  if (!read.ok) {
+    return read.response;
   }
+  const { body } = read;
 
   // 4. The rate limit, per grant or per agent token, with the REST surface's
   // own allowance. After the body, so the refusal can answer the request's own
@@ -231,40 +539,30 @@ async function answer(request: NextRequest): Promise<Response> {
     API_RATE_WINDOW_SECONDS,
   );
   if (!limited.allowed) {
-    const wait = retryAfter(limited.resetSeconds);
-    return problem(
-      429,
-      {
-        jsonrpc: "2.0",
-        error: {
-          code: JSON_RPC_SERVER_ERROR,
-          message: `That is more than ${API_RATE_LIMIT} requests a minute on this connection. Try again in ${wait} seconds.`,
-          data: { retryAfterSeconds: Number(wait) },
-        },
-        id: requestIdOf(body),
-      },
-      { "retry-after": wait },
+    return tooMany(
+      body,
+      `That is more than ${API_RATE_LIMIT} requests a minute on this connection. Try again in {wait} seconds.`,
+      limited.resetSeconds,
     );
   }
 
   // 5. The session, which is ours rather than the transport's.
-  const presented = request.headers.get(SESSION_HEADER);
   if (presented) {
-    // A session belonging to another grant, or one already closed, is not a
-    // session at all, and an agent token holds none. A bad request rather
-    // than a 401, because the token was fine and the session was not.
-    const found =
-      resolved.via === "grant" ? await sessionFor(pool, presented) : null;
-    if (
-      resolved.via !== "grant" ||
-      !found ||
-      found.closedAt !== null ||
-      found.grantId !== resolved.grantId
-    ) {
-      return problem(400, {
-        error: "invalid_session",
-        error_description: "That session is not one this connection holds.",
-      });
+    // A session belonging to another grant or token, or one already closed,
+    // is not a session at all. A bad request rather than a 401, because the
+    // token was fine and the session was not. A session that named the token
+    // itself was checked when it was resolved.
+    if (!viaSession) {
+      const found = await sessionFor(pool, presented);
+      const holds =
+        !!found &&
+        found.closedAt === null &&
+        (resolved.via === "grant"
+          ? found.grantId === resolved.grantId
+          : found.apiTokenId === resolved.tokenId);
+      if (!holds) {
+        return invalidSession();
+      }
     }
     if (request.method === "DELETE") {
       await closeSessionFor(pool, {
@@ -333,50 +631,27 @@ async function answer(request: NextRequest): Promise<Response> {
   // The version an `initialize` settles on is this server's to choose, not
   // the protocol library's, so it is written into the request before the
   // library answers it (see `initializeVersion`).
-  let initialized: string | null = null;
-  let clientInfo = parseClientInfo(undefined);
-  if (methodOf(body) === "initialize") {
-    const init = body as { params?: Record<string, unknown> };
-    initialized = initializeVersion(init.params?.protocolVersion);
-    clientInfo = parseClientInfo(init.params);
-    rawBody = JSON.stringify({
-      ...init,
-      params: { ...(init.params ?? {}), protocolVersion: initialized },
-    });
-  }
-
-  // The body may have been rewritten above, so its length is the new one.
-  const forwarded = new Headers(request.headers);
-  forwarded.delete("content-length");
-  const answered = await server.handle(
-    new Request(request.url, {
-      method: request.method,
-      headers: forwarded,
-      ...(request.method === "POST" ? { body: rawBody } : {}),
-    }),
-  );
+  const settled = settleInitialize(body, read.raw);
+  const answered = await forward(server, request, settled.rawBody);
 
   // An `initialize` that worked opens a session, and its identifier goes back
-  // in the header a client sends on everything after it. A grant's only: an
-  // agent token's connection runs without one.
-  if (
-    resolved.via === "grant" &&
-    methodOf(body) === "initialize" &&
-    answered.status < 400
-  ) {
-    const sessionId = newSessionId();
+  // in the header a client sends on everything after it. A grant's and an
+  // agent token's alike, so the client's name is recorded for both (D14). A
+  // session that already named the token keeps the one it has.
+  if (!viaSession && methodOf(body) === "initialize" && answered.status < 400) {
+    const sessionId = newSessionId(secret);
     await recordSessionFor(pool, {
       workspaceId: resolved.workspaceId,
-      grantId: resolved.grantId,
+      ...(resolved.via === "grant"
+        ? { grantId: resolved.grantId }
+        : { apiTokenId: resolved.tokenId }),
       sessionId,
-      protocolVersion: initialized ?? version,
-      clientName: clientInfo.clientName,
-      clientVersion: clientInfo.clientVersion,
+      protocolVersion: settled.initialized ?? version,
+      clientName: settled.clientInfo.clientName,
+      clientVersion: settled.clientInfo.clientVersion,
       now: new Date(),
     });
-    const headers = new Headers(answered.headers);
-    headers.set(SESSION_HEADER, sessionId);
-    return new Response(answered.body, { status: answered.status, headers });
+    return withSession(answered, sessionId);
   }
 
   return answered;

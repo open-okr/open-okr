@@ -309,6 +309,7 @@ export {
   type McpResource,
   type McpTool,
   RESEARCH_TOOLS,
+  SIGN_IN_TOOLS,
   toolNamed,
 } from "./api/mcp/catalogue.ts";
 export {
@@ -329,6 +330,8 @@ export {
   agentRateKey,
   type GrantPrincipal,
   resolveAgentPrincipal,
+  resolveSessionPrincipal,
+  type SessionPrincipal,
 } from "./api/mcp/principal.ts";
 export {
   canonicalAddress,
@@ -353,11 +356,19 @@ export {
   originAllowed,
   recordSession,
   recordSessionFor,
+  type SessionBinding,
   type SessionRecord,
   SUPPORTED_PROTOCOL_VERSIONS,
   sessionFor,
+  sessionIdIssued,
   stampSessionUse,
 } from "./api/mcp/sessions.ts";
+export {
+  dispatchSignInTool,
+  type SignInToolOutcome,
+  signInInstructions,
+  tokenlessAllowed,
+} from "./api/mcp/sign-in.ts";
 export {
   ALWAYS_OFFERED,
   DEFAULT_TOOLSETS,
@@ -565,6 +576,7 @@ export {
   type AgentSignInSession,
   type AgentSignInSettings,
   type AgentSignInStatus,
+  type AgentSignInView,
   agentSignInStatus,
   cancelAgentSignIn,
   completeAgentSignIn,
@@ -573,10 +585,10 @@ export {
   readAgentSignInSettings,
   type StartedAgentSignIn,
   startAgentSignIn,
+  viewAgentSignInRequest,
 } from "./auth/agent-sign-in.ts";
 export { purgeFinishedAgentSignInRequests } from "./auth/agent-sign-in-purge.ts";
 export {
-  type AgentSignInView,
   type Auth,
   type AuthOptions,
   createAuth,
@@ -585,7 +597,6 @@ export {
   callerAddress,
   unresolvedCallersSeen,
 } from "./auth/caller-address.ts";
-  viewAgentSignInRequest,
 export { recordCallerAddressReading } from "./auth/caller-address-audit.ts";
 export {
   CONFIRM_INVITED_ADDRESS_TOPIC,

@@ -13,7 +13,7 @@
  * stream if the transport ever comes to trust it.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   activeOnly,
   mcpSessions,
@@ -95,12 +95,19 @@ export function originAllowed(origin: string | null, issuer: string): boolean {
   }
 }
 
+/**
+ * What a session is bound to: the OAuth grant, or the agent token
+ * (agent-sign-up.md D13, D14). Exactly one, which the table checks too.
+ */
+export type SessionBinding =
+  | { readonly grantId: string; readonly apiTokenId?: undefined }
+  | { readonly apiTokenId: string; readonly grantId?: undefined };
+
 /** Records a session the transport just started. */
 export async function recordSession(
   tx: WorkspaceTx,
-  input: {
+  input: SessionBinding & {
     readonly workspaceId: string;
-    readonly grantId: string;
     readonly sessionId: string;
     readonly protocolVersion: string;
     readonly clientName?: string | null;
@@ -113,7 +120,8 @@ export async function recordSession(
     .insert(mcpSessions)
     .values({
       workspaceId: input.workspaceId,
-      grantId: input.grantId,
+      grantId: input.grantId ?? null,
+      apiTokenId: input.apiTokenId ?? null,
       sessionHash: hashSecret(input.sessionId),
       protocolVersion: input.protocolVersion,
       clientName: input.clientName ?? null,
@@ -150,12 +158,11 @@ export async function closeSession(
     );
 }
 
-/** Records a session against a grant, opening its own transaction. */
+/** Records a session against a grant or a token, in its own transaction. */
 export async function recordSessionFor(
   pool: Pool,
-  input: {
+  input: SessionBinding & {
     readonly workspaceId: string;
-    readonly grantId: string;
     readonly sessionId: string;
     readonly protocolVersion: string;
     readonly clientName?: string | null;
@@ -186,7 +193,10 @@ export interface SessionRecord {
   readonly workspaceId: string;
   /** Null for a session bound to an agent token (migration 0178, D13). */
   readonly grantId: string | null;
+  /** The agent token the session is bound to, or null for a grant's. */
+  readonly apiTokenId: string | null;
   readonly protocolVersion: string;
+  readonly lastSeenAt: Date;
   readonly closedAt: Date | null;
 }
 
@@ -207,7 +217,9 @@ export async function sessionFor(
       .select({
         workspaceId: mcpSessions.workspaceId,
         grantId: mcpSessions.grantId,
+        apiTokenId: mcpSessions.apiTokenId,
         protocolVersion: mcpSessions.protocolVersion,
+        lastSeenAt: mcpSessions.lastSeenAt,
         closedAt: mcpSessions.closedAt,
       })
       .from(mcpSessions)
@@ -254,12 +266,42 @@ export async function stampSessionUse(
   }
 }
 
+/** The key session identifiers are signed with, derived from the auth secret. */
+function sessionKey(secret: string): Buffer {
+  return createHmac("sha256", secret).update("openokr:mcp-session").digest();
+}
+
+function sessionMac(secret: string, nonce: string): string {
+  return createHmac("sha256", sessionKey(secret))
+    .update(nonce)
+    .digest("base64url");
+}
+
 /**
- * A new session identifier, which the route hands back in the header.
+ * A new session identifier, which the route hands back in the header:
+ * `<32 random bytes>.<HMAC>`, keyed from `BETTER_AUTH_SECRET`
+ * (agent-sign-up.md section 7.2).
  *
  * Generated here rather than by the transport, because the transport is
  * stateless and the session is this product's record rather than its memory.
+ * **Signed** because a session at `?signin=email` has no row until somebody
+ * signs in: the signature is the only way to tell an identifier this server
+ * issued from one a caller made up.
  */
-export function newSessionId(): string {
-  return randomUUID();
+export function newSessionId(secret: string): string {
+  const nonce = randomBytes(32).toString("base64url");
+  return `${nonce}.${sessionMac(secret, nonce)}`;
+}
+
+/** Whether this server issued an identifier, by its signature alone. */
+export function sessionIdIssued(secret: string, sessionId: string): boolean {
+  const parts = sessionId.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1] || sessionId.length > 200) {
+    return false;
+  }
+  const expected = Buffer.from(sessionMac(secret, parts[0]));
+  const presented = Buffer.from(parts[1]);
+  return (
+    expected.length === presented.length && timingSafeEqual(expected, presented)
+  );
 }

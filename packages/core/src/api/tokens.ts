@@ -209,6 +209,45 @@ export async function resolveApiToken(
     return found as ApiToken | undefined;
   });
 
+  return checkTokenRow(db, row, input.audience, input.now);
+}
+
+/**
+ * Resolves a token by its id inside a workspace already known, from scratch,
+ * with every rule a presented token meets.
+ *
+ * For an MCP session bound to a token (agent-sign-up.md D13): the session
+ * holds the token's id, never its secret, and each request through it is
+ * judged as if the token itself had been presented.
+ */
+export async function resolveApiTokenById(
+  pool: Pool,
+  input: {
+    readonly workspaceId: string;
+    readonly tokenId: string;
+    readonly audience: TokenAudience;
+    readonly now: Date;
+  },
+): Promise<TokenResolution> {
+  const db = drizzle(pool);
+  const row = await withWorkspace(db, input.workspaceId, async (tx) => {
+    const [found] = await tx
+      .select()
+      .from(apiTokens)
+      .where(activeOnly(apiTokens, eq(apiTokens.id, input.tokenId)))
+      .limit(1);
+    return found as ApiToken | undefined;
+  });
+  return checkTokenRow(db, row, input.audience, input.now);
+}
+
+async function checkTokenRow(
+  db: ReturnType<typeof drizzle>,
+  row: ApiToken | undefined,
+  audience: TokenAudience,
+  now: Date,
+): Promise<TokenResolution> {
+  const input = { audience, now };
   if (!row) {
     return { kind: "rejected", reason: "invalid" };
   }
