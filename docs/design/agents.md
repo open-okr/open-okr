@@ -468,6 +468,8 @@ model needs no exception for it, because the agent never writes.
 | `nudges.proposal_id` | migration 0040 | Without it, a nudge and its proposal are two rows a reader correlates by hope |
 | The recovery proposal | `packages/core/src/nudges/sweep.ts` | Raised on `kpi.recovery_proposed`, deterministic, from §6.5's template |
 
+**The Champion drafts a check-in once for each due date.** Before it calls the model it looks for a `goals.publishDraftedCheckIn` proposal for the objective made since its current `next_check_in_at`, in any state: a pending one is reused and a dismissed one means no new draft until the next due date.
+
 **The recovery proposal's payload carries ids, not drafted text.**
 `kpis.launchRecovery` already calls §6.5's drafter, so the objective and its key
 results are produced when a human applies it, from the KPI tree as it stands
