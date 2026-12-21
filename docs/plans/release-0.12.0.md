@@ -2,7 +2,7 @@
 
 Written on 18 December 2026, from a review of `main` at `f860f30a` (release 0.11.0) and a second reading of a hosted instance. Release owner: Akmal.
 
-Status: **nothing built.** Akmal answered N1 to N11 on 18 December 2026, each as recommended (section 6.1). On the same day he folded the [0.11.1 plan](release-0.11.1.md) into this release, so there is no 0.11.1. Its six open decisions, D1 to D6, are still open (section 6.2). Rows Q2, Q5, Q6, Q11, W1, W4, T1, T2, H1 and H2 need no decision and can start now. Every S row waits for the design in S1 and an explicit "design approved": agreeing to the decisions is not that approval, because the design is not written yet.
+Status on 21 December 2026: Q2, Q5, Q6, Q11, W1, W4, T1 to T4, H1 and H2 built (PR #269). W5 built, waiting for a look in the browser. Designs S1 (with T5), W2, Q9 and H3 approved by Agung on 21 December 2026 with every open question as recommended; Q9 waits for D5. Before that, the status was: **nothing built.** Akmal answered N1 to N11 on 18 December 2026, each as recommended (section 6.1). On the same day he folded the [0.11.1 plan](release-0.11.1.md) into this release, so there is no 0.11.1. Its six open decisions, D1 to D6, are still open (section 6.2). Rows Q2, Q5, Q6, Q11, W1, W4, T1, T2, H1 and H2 need no decision and can start now. Every S row waits for the design in S1 and an explicit "design approved": agreeing to the decisions is not that approval, because the design is not written yet.
 
 This release does two things.
 

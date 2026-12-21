@@ -124,6 +124,8 @@ Status: proposed 21 December 2026. Waits for "design approved". It changes what 
 
 ### 6.7 Open question
 
+**Design approved by Agung on 21 December 2026**, with every open question answered as recommended. W2-Q1: a), the column.
+
 | # | Question | Options | Recommended |
 |---|---|---|---|
 | W2-Q1 | The migration. The plan row did not expect one | a) Add the column as above. b) No column: mint both whenever the client name ends in a marker | **a)**. b) lets a client string decide what is minted |

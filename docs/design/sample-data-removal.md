@@ -1,6 +1,6 @@
 # Removing the sample company
 
-Status: proposed 21 December 2026 (release 0.12.0, row H3, decision N9 answered "a) design first"). It deletes stored data and adds a table, so it waits for an explicit "design approved" before any code.
+Status: **Design approved by Agung on 21 December 2026**, with every open question answered as recommended. (§7: Q1 b, Q2 a, Q3 a, Q4 a, Q5 a). Proposed 21 December 2026 (release 0.12.0, row H3, decision N9 answered "a) design first"). It deletes stored data and adds a table, so it waits for an explicit "design approved" before any code.
 
 Authority: REQUIREMENTS and UIUX-PLAN S-34 (the setup wizard offers the sample company), `northwind-year-seed.md` for what the builder writes, `operation-pipeline.md` for how every write runs, `workspace-erasure.md` for the nearest existing deletion.
 

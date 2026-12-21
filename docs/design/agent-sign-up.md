@@ -1,6 +1,6 @@
 # Signing up and signing in from an AI agent
 
-Status: **draft, waiting for "design approved".** Plan 0.12.0 row S1, written on 21 December 2026 against `agung` at `918d8e1a`. It covers rows S2 to S9 and T5 of [the plan](../plans/release-0.12.0.md). Akmal answered N1 to N8 on 18 December 2026, each as recommended (plan §6.1). Those answers are the direction; this document is the mechanism. Agreeing to N1 to N8 is not approval of this document.
+Status: **Design approved by Agung on 21 December 2026**, with every open question answered as recommended. (§19: Q1 a, Q2 a, Q3 a, Q4 a, Q5 a, Q6 a, Q7 20, Q8 a). Plan 0.12.0 row S1, written on 21 December 2026 against `agung` at `918d8e1a`. It covers rows S2 to S9 and T5 of [the plan](../plans/release-0.12.0.md). Akmal answered N1 to N8 on 18 December 2026, each as recommended (plan §6.1). Those answers are the direction; this document is the mechanism. Agreeing to N1 to N8 is not approval of this document.
 
 Design first, because it is a change to authentication, access and tenant isolation, and S2 is a migration (CLAUDE.md). Nothing here changes METHOD.md.
 

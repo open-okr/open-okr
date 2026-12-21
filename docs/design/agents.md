@@ -748,6 +748,8 @@ The tests are `packages/core/test/coach-mention.test.ts` and
 
 ## 15. Holding mail and chat for a member who has stopped (0.12.0 Q9)
 
+**Design approved by Agung on 21 December 2026**, with every open question answered as recommended. (Q9-Q1 a, Q9-Q2 a). **The code waits for Akmal's answer to D5** and his approval of the METHOD.md §11 sentence proposed below.
+
 Status: proposed 21 December 2026. Waits for decision D5 and an explicit "design approved". It adds a METHOD.md §11 threshold and a migration, so it is designed first. The METHOD.md text below is a proposal for the owner; METHOD.md is not edited by this change until the owner approves it.
 
 ### 15.1 What is wrong today
