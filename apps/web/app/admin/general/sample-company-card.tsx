@@ -57,6 +57,38 @@ const POINTER_KINDS = [
   "facilitators",
 ] as const;
 
+// Literal keys, so the catalogue coverage test can see each one is used.
+const KIND_KEYS: Readonly<Record<(typeof REMOVED_KINDS)[number], string>> = {
+  members: "admin.sample.kind.members",
+  spaces: "admin.sample.kind.spaces",
+  cycles: "admin.sample.kind.cycles",
+  goals: "admin.sample.kind.goals",
+  keyResults: "admin.sample.kind.keyResults",
+  checkIns: "admin.sample.kind.checkIns",
+  comments: "admin.sample.kind.comments",
+  kpiCategories: "admin.sample.kind.kpiCategories",
+  kpiTrees: "admin.sample.kind.kpiTrees",
+  kpis: "admin.sample.kind.kpis",
+  kpiReadings: "admin.sample.kind.kpiReadings",
+  sessions: "admin.sample.kind.sessions",
+  workflowItems: "admin.sample.kind.workflowItems",
+};
+const POINTER_KEYS: Readonly<Record<(typeof POINTER_KINDS)[number], string>> = {
+  parentLinks: "admin.sample.pointer.parentLinks",
+  owners: "admin.sample.pointer.owners",
+  reviewers: "admin.sample.pointer.reviewers",
+  managers: "admin.sample.pointer.managers",
+  facilitators: "admin.sample.pointer.facilitators",
+};
+const KEPT_KEYS: Readonly<
+  Record<SamplePreview["keptContainers"][number]["type"], string>
+> = {
+  space: "admin.sample.kept.space",
+  cycle: "admin.sample.kept.cycle",
+  kpi_category: "admin.sample.kept.kpi_category",
+  kpi_tree: "admin.sample.kept.kpi_tree",
+};
+
 type Outcome =
   { readonly kind: "idle" } | SamplePreviewState | SampleRemoveState;
 
@@ -257,7 +289,7 @@ function PreviewBody({ preview }: { readonly preview: SamplePreview }) {
         <ul className="list-disc ps-5 text-ink-2">
           {goes.map((kind) => (
             <li key={kind}>
-              {t(`admin.sample.kind.${kind}`, {
+              {t(KIND_KEYS[kind], {
                 count: preview.removed[kind],
               })}
             </li>
@@ -272,7 +304,7 @@ function PreviewBody({ preview }: { readonly preview: SamplePreview }) {
           <ul className="list-disc ps-5 text-ink-2">
             {real.map((kind) => (
               <li key={kind}>
-                {t(`admin.sample.kind.${kind}`, {
+                {t(KIND_KEYS[kind], {
                   count: preview.realRowsRemoved[kind],
                 })}
               </li>
@@ -288,7 +320,7 @@ function PreviewBody({ preview }: { readonly preview: SamplePreview }) {
           <ul className="list-disc ps-5 text-ink-2">
             {preview.keptContainers.map((kept) => (
               <li key={kept.id}>
-                {t(`admin.sample.kept.${kept.type}`, { name: kept.name })}
+                {t(KEPT_KEYS[kept.type], { name: kept.name })}
               </li>
             ))}
           </ul>
@@ -302,7 +334,7 @@ function PreviewBody({ preview }: { readonly preview: SamplePreview }) {
           <ul className="list-disc ps-5 text-ink-2">
             {pointers.map((kind) => (
               <li key={kind}>
-                {t(`admin.sample.pointer.${kind}`, {
+                {t(POINTER_KEYS[kind], {
                   count: preview.pointersCleared[kind],
                 })}
               </li>

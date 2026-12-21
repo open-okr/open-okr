@@ -40,6 +40,8 @@ const REACHED_FROM_OUTSIDE: Readonly<Record<string, string>> = {
   "/account/device":
     "the URL `okr login` prints, and the code a person types there",
   "/oauth/authorize": "an external agent's authorisation redirect",
+  "/agent-approval":
+    "the link in the mail an agent's sign-in request sends (plan 0.12.0 S4)",
   "/setup": "the first run, before any member or navigation exists",
   "/setup/account": "the first-run wizard's own next step",
   "/dev/components": "development only; the page is notFound() in production",

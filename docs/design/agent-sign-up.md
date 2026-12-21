@@ -293,7 +293,7 @@ Outside the registry, like `search` and `fetch`. Listed in `contract/mcp.json`; 
 
 The GET reads and changes nothing. The POST decides, spends the link (except a wrong number before the third), and signs nobody in. A cancelled or expired request answers with its state, never an error code.
 
-**As built (S4).** The page is `apps/web/app/agent-approval`; the POST is the server action `decideApproval`.
+**As built (S4).** The page is `apps/web/app/(auth)/agent-approval`, in the signed-out group so it shares its loading state; the POST is the server action `decideApproval`.
 
 | Point | As built |
 |---|---|

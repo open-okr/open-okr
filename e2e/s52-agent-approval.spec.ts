@@ -1,8 +1,10 @@
+// By path, like the other specs that reach into core: the root workspace does
+// not depend on @openokr/core, so the package name does not resolve here.
 import {
   type AgentSignInDeps,
-  parseKeyRing,
   startAgentSignIn,
-} from "@openokr/core";
+} from "../packages/core/src/auth/agent-sign-in.ts";
+import { parseKeyRing } from "../packages/core/src/secrets/key-ring.ts";
 import { connectionOptions, testDbEnv } from "@openokr/test-support/db";
 import type { BrowserContext, Page } from "@playwright/test";
 import pg from "pg";

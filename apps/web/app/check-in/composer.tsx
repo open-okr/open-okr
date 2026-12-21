@@ -131,17 +131,19 @@ export async function Composer({
           </div>
 
           {keyResults.length === 0 ? (
-            <p className="text-sm text-ink-3">
-              {t("checkIn.composer.thisGoalHasNo")}{" "}
+            <div className="flex flex-col items-start gap-1 text-sm">
+              <p className="text-ink-3">
+                {t("checkIn.composer.thisGoalHasNo")}
+              </p>
               {goalId ? (
                 <Link
                   href={`/goals/${goalId}`}
-                  className="font-medium text-brand underline"
+                  className="font-medium text-brand-text hover:underline"
                 >
                   {t("checkIn.composer.addAKeyResult")}
                 </Link>
               ) : null}
-            </p>
+            </div>
           ) : (
             <ul className="flex flex-col divide-y divide-line">
               {keyResults.map((keyResult) => (

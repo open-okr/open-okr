@@ -38,7 +38,9 @@ vi.mock("@openokr/core", async (importOriginal) => ({
   readAgentSignInSettings: async () => ({ anonymousCallsPerMinute: 30 }),
 }));
 
-const { decideApproval } = await import("../app/agent-approval/actions.ts");
+const { decideApproval } = await import(
+  "../app/(auth)/agent-approval/actions.ts"
+);
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();

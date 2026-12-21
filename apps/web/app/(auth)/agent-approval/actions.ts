@@ -7,7 +7,7 @@ import {
   readAgentSignInSettings,
 } from "@openokr/core";
 import { headers } from "next/headers";
-import { agentSignInDeps } from "../../lib/agent-sign-in-deps";
+import { agentSignInDeps } from "../../../lib/agent-sign-in-deps";
 import type { ApprovalResult } from "./approval-state.ts";
 
 /**
