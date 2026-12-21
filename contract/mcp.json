@@ -134,6 +134,86 @@
       "example": {}
     },
     {
+      "name": "billing.summary",
+      "description": "The plan, its status, and every plan's price as the payment provider states it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "scope": "read",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "example": {}
+    },
+    {
+      "name": "billing.startCheckout",
+      "description": "An address to pay at, to start a subscription on this plan.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "month",
+              "year"
+            ]
+          }
+        },
+        "required": [
+          "planKey",
+          "interval"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "planKey": "…",
+        "interval": "month"
+      }
+    },
+    {
+      "name": "billing.openPortal",
+      "description": "An address to manage cards and invoices, and to cancel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {}
+    },
+    {
+      "name": "billing.buyCredits",
+      "description": "An address to pay at, for the provider's pack of AI credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {}
+    },
+    {
       "name": "workspace.setState",
       "description": "Set the workspace to active, read-only or frozen.",
       "inputSchema": {

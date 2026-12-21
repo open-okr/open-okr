@@ -64,6 +64,12 @@ const NOT_FOR_AGENTS = [
   "sessions.narrateDigest",
   "imports.proposeMapping",
   "copilot.availability",
+  // Billing that moves money or the plan itself (plan 0.12.0 T4). The four
+  // that only return a hosted payment address are offered, below.
+  "billing.changePlan",
+  "billing.settleEnded",
+  "workspace.changePlan",
+  "workspace.setLifecycle",
 ];
 
 const chosen = (raw: string | null): ReadonlySet<ToolsetName> => {
@@ -114,6 +120,21 @@ describe("placement", () => {
     }
     expect(TOOLSETS.admin.has("workspace.rename")).toBe(false);
     expect(TOOLSETS.facilitation.has("rhythm.update")).toBe(false);
+  });
+
+  it("offers the plan read and the three payment links, in setup", () => {
+    // plan 0.12.0 T4: the tools only return a hosted payment address, so
+    // nothing is spent by a call.
+    const names = new Set(MCP_TOOLS.map((tool) => tool.name));
+    for (const name of [
+      "billing.summary",
+      "billing.startCheckout",
+      "billing.openPortal",
+      "billing.buyCredits",
+    ]) {
+      expect(names.has(name), name).toBe(true);
+      expect(TOOLSETS.setup.has(name), name).toBe(true);
+    }
   });
 
   it("offers core and setup when no toolset is named", () => {
@@ -201,8 +222,8 @@ describe("what a connection is offered", () => {
     const offered = offeredTools(MCP_TOOLS, FULL, chosen(null)).map(
       (tool) => tool.name,
     );
-    // 63 core tools since plan 0.7.0 O4, and the 9 of `setup` (plan 0.12.0 T2).
-    expect(offered).toHaveLength(72);
+    // 63 core tools since plan 0.7.0 O4, and the 13 of `setup` (plan 0.12.0 T2, T4).
+    expect(offered).toHaveLength(76);
     expect(offered).toEqual(
       expect.arrayContaining(["workspace.setupChecklist", "workspace.rename"]),
     );

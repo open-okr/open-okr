@@ -104,6 +104,10 @@ export const TOOLSETS: Readonly<Record<ToolsetName, ReadonlySet<string>>> = {
     "practice.applyProfile",
     "invitations.createPersonalLink",
     "people.updateOwnProfile",
+    "billing.summary",
+    "billing.startCheckout",
+    "billing.openPortal",
+    "billing.buyCredits",
   ]),
   work: new Set([
     "initiatives.keyResults",

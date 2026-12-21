@@ -66,7 +66,7 @@ by them.
 | Scheduler and housekeeping | `notifications.drainBatches`, `blobs.reapOrphans`, `channels.sweepMessageLog` |
 | The copilot's own bookkeeping | `copilot.recordAnswer`, `copilot.completeRun`, `copilot.recordProposal` |
 | Registration and the key check | `workspace.provision`, `ai.recordCredentialCheck` |
-| Billing and the workspace's own lifecycle | `billing.summary`, `billing.startCheckout`, `billing.openPortal`, `billing.buyCredits`, `billing.changePlan`, `billing.settleEnded`, `workspace.changePlan`, `workspace.setLifecycle` |
+| Billing that moves money or the plan, and the workspace's own lifecycle | `billing.changePlan`, `billing.settleEnded`, `workspace.changePlan`, `workspace.setLifecycle`. `billing.summary` and the three payment-link actions came back in plan 0.12.0 T4 (§2.3a) |
 | Refused to every token by design (§8.2 "a token cannot administer tokens") | `tokens.create`, `tokens.revoke`, `tokens.approveDevice`, `tokens.pendingDevice` |
 | AI assists, which answer null to every agent because the agent path carries no drafter (agent-surface.md §5.1). Added 30 October 2026, MCP audit finding 16 | `goals.draftObjective`, `goals.rewriteKeyResult`, `goals.decomposeKeyResult`, `goals.suggestMeasure`, `goals.suggestParent`, `goals.draftRetrospective`, `goals.parseFilter`, `kpis.suggest`, `kpis.narrateTrend`, `comments.summarise`, `blockers.summarise`, `sessions.clusterRetro`, `sessions.draftMinutes`, `sessions.narrateDiagnostic`, `sessions.narrateDigest`, `imports.proposeMapping`, `copilot.availability` |
 
@@ -81,13 +81,13 @@ A toolset is a named slice of the catalogue, cut by the job a person does.
 | Toolset | Holds | Tools |
 |---|---|---|
 | `core` | What a member does every week: search and fetch, goals and key results, publishing and approving a drafted objective, check-ins and acknowledgement, the review inbox, notifications, comments, KPIs read and record, tasks, initiatives, documents, the blocker board, my sessions, the planning workflow read that a prompt cites, and checking an unsaved draft, the member's own check-in streak, and a quick confidence update (plan 0.7.0 O4) | 63 |
-| `setup` | The first-day steps of a new workspace: the setup checklist, a starting template, rename and time zone, the check-in rhythm, a practice profile, an invitation link, the member's own profile, finishing onboarding (plan 0.12.0 T2). Offered by default beside `core`, because a connection made by sign-up cannot have chosen `?toolsets=` in advance | 9 |
+| `setup` | The first-day steps of a new workspace: the setup checklist, a starting template, rename and time zone, the check-in rhythm, a practice profile, an invitation link, the member's own profile, finishing onboarding (plan 0.12.0 T2), and the plan read with the three payment links (T4). Offered by default beside `core`, because a connection made by sign-up cannot have chosen `?toolsets=` in advance | 13 |
 | `work` | The rest of everyday work: targets and history, dependencies on key results, KPI trees and recovery, checklists, attachments, reactions, the copilot | 81 |
 | `facilitation` | Running the rhythm: preparing, running remotely and following up sessions, the planning workflow, cycles, alignment, dependencies, decisions, closing | 96 |
 | `room` | The live room's own moves: private votes and their reveal, the mic, pulse, kudos, retro notes, anonymous process-health answers | 16 |
 | `admin` | Workspace, people, spaces, roles, invitations, settings, audit, agents, practice, nudges, exports | 79 |
 | `integrations` | AI providers, chat channels, single sign-on, spreadsheet imports | 53 |
-| `all` | Every agent-surface tool | 397 |
+| `all` | Every agent-surface tool | 401 |
 
 Chosen in the address the client is configured with, so it works with every
 client and needs no new column:
@@ -118,6 +118,7 @@ The token screen's configuration snippet gains one line explaining
 | Seventh toolset `setup`, in the default with `core` | An agent that signs up gets the steps of a new workspace without editing the server address |
 | Moved from `admin`: `workspace.rename`, `workspace.finishOnboarding`, `people.updateOwnProfile`, `invitations.createPersonalLink`, `settings.updateWorkspaceGeneral`, `practice.applyProfile`. Moved from `facilitation`: `rhythm.update` | These are the welcome wizard's own writes |
 | New: `workspace.setupChecklist` (T1) and `workspace.applyStartingTemplate` (T3) | The checklist says what is left and which tool does it. The template was a direct call in the wizard |
+| New (T4): `billing.summary`, `billing.startCheckout`, `billing.openPortal`, `billing.buyCredits` | An agent that signs up can say what the plan is and hand over the address to pay at. Each only returns an address on the payment provider's page, so a call spends nothing. Placed in `setup` so the default connection has them. `billing.changePlan`, `billing.settleEnded`, `workspace.changePlan` and `workspace.setLifecycle` stay off the surface. Self-hosted, with no billing provider, they refuse as the screens do |
 | Permission is unchanged | Every tool is checked by `can()` as before, so a member who may not rename the workspace is refused |
 
 ### 2.4 Revision of 30 October 2026
