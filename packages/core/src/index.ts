@@ -317,6 +317,10 @@ export {
   matchTemplate,
 } from "./api/mcp/dispatch.ts";
 export {
+  agentInstructions,
+  INSTRUCTION_TOOLS,
+} from "./api/mcp/instructions.ts";
+export {
   type AgentPrincipal,
   type AgentRejection,
   type AgentTokenPrincipal,

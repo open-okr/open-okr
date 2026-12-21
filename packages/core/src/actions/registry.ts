@@ -525,6 +525,7 @@ import {
   updateWorkspaceGeneralSettings,
   updateWorkspaceLimits,
 } from "./settings.ts";
+import { setupChecklist } from "./setup-checklist.ts";
 import {
   addSpaceMember,
   archiveSpace,
@@ -603,6 +604,7 @@ export const ACTION_MAP = {
   "workspace.rename": renameWorkspace,
   "workspace.finishOnboarding": finishOnboarding,
   "workspace.applyStartingTemplate": applyStartingTemplate,
+  "workspace.setupChecklist": setupChecklist,
   "workspace.reopenOnboarding": reopenOnboarding,
   "workspace.changePlan": changeWorkspacePlan,
   "billing.summary": readBilling,

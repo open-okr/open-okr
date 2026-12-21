@@ -45,6 +45,7 @@ import {
   type AgentRejection,
   API_RATE_LIMIT,
   API_RATE_WINDOW_SECONDS,
+  agentInstructions,
   agentRateKey,
   bearerFrom,
   challengeHeader,
@@ -297,20 +298,21 @@ async function answer(request: NextRequest): Promise<Response> {
     instanceUrl: issuer,
   };
   const ring = getKeyRing();
+  const offered = offeredTools(MCP_TOOLS, resolved.scopes, chosen.toolsets);
 
   const server = new McpAgentServer({
     // What an AI client lists this server as: the instance, not the software
     // (completeness review M-33).
     name: await getInstanceName(),
     version: SERVER_VERSION,
-    tools: offeredTools(MCP_TOOLS, resolved.scopes, chosen.toolsets).map(
-      (tool) => ({
-        name: tool.name,
-        description: tool.description,
-        inputSchema: tool.inputSchema,
-        annotations: tool.annotations,
-      }),
-    ),
+    // The first step for the agent, naming only tools it is offered (T1).
+    instructions: agentInstructions(offered),
+    tools: offered.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      annotations: tool.annotations,
+    })),
     resources: MCP_RESOURCES.map((resource) => ({
       uriTemplate: resource.uriTemplate,
       name: resource.name,
