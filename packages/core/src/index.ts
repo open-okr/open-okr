@@ -553,6 +553,29 @@ export {
   setOwnPassword,
 } from "./auth/account-self-service.ts";
 export {
+  AGENT_SIGN_IN_OFF_MESSAGE,
+  AGENT_SIGN_IN_POLL_SECONDS,
+  type AgentSignedIn,
+  type AgentSignInCompletionDeps,
+  type AgentSignInDecided,
+  type AgentSignInDecision,
+  type AgentSignInDeps,
+  type AgentSignInPoll,
+  AgentSignInRefused,
+  type AgentSignInSession,
+  type AgentSignInSettings,
+  type AgentSignInStatus,
+  agentSignInStatus,
+  cancelAgentSignIn,
+  completeAgentSignIn,
+  decideAgentSignIn,
+  pollAgentSignIn,
+  readAgentSignInSettings,
+  type StartedAgentSignIn,
+  startAgentSignIn,
+} from "./auth/agent-sign-in.ts";
+export { purgeFinishedAgentSignInRequests } from "./auth/agent-sign-in-purge.ts";
+export {
   type Auth,
   type AuthOptions,
   createAuth,

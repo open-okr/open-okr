@@ -134,7 +134,11 @@ with check (
 
 A caller reaches only the row whose secret it already holds. Limits are not counted from this table (they would need a wider read): they are counters in the cache port, the one the sign-in rate limit already shares across replicas.
 
-**Removed, not soft deleted.** A scheduled purge deletes rows spent, refused, cancelled or expired more than an hour ago. Hard delete because the row holds an encrypted address and nothing reads it afterwards; the audit chain keeps the history. The same purge removes spent or expired `device_authorisations` rows, which nothing removes today. `pnpm keys:rotate` skips the table: a row lives under two hours, and one it cannot decrypt is treated as expired.
+**Removed, not soft deleted.** A scheduled purge deletes rows spent, refused, cancelled or expired more than an hour ago. Hard delete because the row holds an encrypted address and nothing reads it afterwards; the audit chain keeps the history.
+
+**As built (S2, decided by the owner on 21 December 2026).** The policy above shows a purge nothing, because a purge holds no secret. Migration 0178 adds a second policy, `agent_request_purge`, `for delete` only, under its own key `app.agent_request_purge`, and only for a row whose `consumed_at`, `refused_at`, `cancelled_at` or `expires_at` is more than an hour past. `purgeFinishedAgentSignInRequests` (`packages/core/src/auth/agent-sign-in-purge.ts`) sets the key and runs a bare `delete` with no WHERE and no RETURNING, so no SELECT policy applies and the key reads nothing. The scheduler runs it as the instance job `auth.purgeAgentSignInRequests`, hourly at a quarter past. `app.instance_admin` was not reused because it also opens instance settings and the tenant rows.
+
+**Spent `device_authorisations` rows are not purged by this change.** Nothing removes them today; plan row W6 records it as a follow-up. `pnpm keys:rotate` skips the table: a row lives under two hours, and one it cannot decrypt is treated as expired.
 
 ### 3.3 Changes to two existing tables
 
@@ -299,6 +303,27 @@ Fixed in code, with the reason beside them: the number is two digits from 10 to 
 
 A limit refusal answers the agent "Too many sign-in requests. Try again in {minutes} minutes.", the same for every address.
 
+**As built (S3a, `packages/core/src/auth/agent-sign-in.ts`).** S3 was split by the owner on 21 December 2026: S3a is start, status, cancel and decide with the settings, the limits, the mail and the instance audit rows; S3b is completion. Where S3a reads the design one way rather than another:
+
+| Point | As built |
+|---|---|
+| "Open" requests per address and per session | Counted as requests started within one link's lifetime (`linkMinutes`), through the cache port's fixed window. A cache counter cannot see a row close, and counting a cancelled request until its link would have died is the stricter reading |
+| "Cannot send mail" (§15) | `resolveCanSendMail`, the transport rule, not `resolveRequireEmailVerification`. The second also answers false when an administrator turned confirmation off on an instance that delivers mail, which would close this path for no reason |
+| An unclaimed instance without a setup code | Answers as a closed one (a `closed` mail, `pending` then `expired`). An address alone never claims an instance; the setup code on this path is S8 |
+| A request id from another session | Answers `expired`, as an unknown one does |
+| An approved request | `status` answers `approved`; S3b completes it into `signed_in` on that poll. Approval moves `expires_at` to `collectMinutes` from the approval |
+
+**As built (S3b, the same file).** `pollAgentSignIn` is the status the agent tool calls: it answers as `agentSignInStatus` does and, on the first poll after approval, runs `completeAgentSignIn`.
+
+| Point | As built |
+|---|---|
+| Order at completion | Decided again (§4), then the new-workspace ceiling, then the claim (`consumed_at` set where null), then the account, the workspace, and the token, session row and workspace audit row in one transaction. Better Auth creates the account in its own transaction, so the claim cannot share one with it; claiming first is what makes two racing polls mint once |
+| The account | `internalAdapter.createUser` under the provisioning authority `agent_sign_in`, verified, with a credential account holding a random password nobody is given. The after hook makes the workspace with `provisionWorkspaceForUser`, named from `workspaceName`. It is not held for a trusted domain, because an agent has no `/join` page to offer one on |
+| `newWorkspacesPerHour` | An instance-wide counter in the cache port, counted only for a completion that makes a workspace. Refused: `refusal` `workspace_limit` (a seventh value, added to migration 0178), the agent sees `refused`, and the person gets a `workspace_limit` mail with no link |
+| An account that appeared after a "create" approval | Refused with `policy`; approving that account is its own request |
+| The workspace audit row | `agent_sign_in.completed` written straight into `audit_events` in the minting transaction, actor the new member, `channel: mcp` in the payload (the table has no channel column) |
+| A failure after the claim | The request is spent; whatever Better Auth made stays and is found again by the next request for the address |
+
 ## 10. The audit record
 
 | Event | Chain | Payload |
@@ -375,7 +400,7 @@ On a cloud every one of these stays the operator's and off the agent surface. Th
 | `invitationToken`, personal, for this address | Works (§11) |
 | Anything else | "This instance cannot send mail, so it cannot confirm an address from an agent. Connect through your browser: {instance}/api/mcp (OAuth) or `okr login`." The same for every address |
 
-"Cannot send mail" is `resolveRequireEmailVerification` answering false, the rule email confirmation already uses.
+"Cannot send mail" is `resolveCanSendMail` answering false: the mail transport delivers or it does not (as built in S3a; see §9).
 
 ## 16. Specification changed in this change
 

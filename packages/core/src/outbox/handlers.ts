@@ -25,10 +25,13 @@ import {
   channelMessages,
   includeDeleted,
   inviteLinks,
+  TOKEN_SCOPES,
+  type TokenScope,
   users,
   withWorkspace,
   workspaceMembers,
 } from "@openokr/db";
+import { isShippedLocale } from "@openokr/formats";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
@@ -111,6 +114,12 @@ import {
   passwordChangedMail,
   verifyEmailMail,
 } from "../mail/account.ts";
+import {
+  AGENT_SIGN_IN_MAIL_CASES,
+  AGENT_SIGN_IN_MAIL_TOPIC,
+  type AgentSignInMailCase,
+  agentSignInMail,
+} from "../mail/agent-sign-in.ts";
 import {
   closureMail,
   erasureReminderMail,
@@ -701,6 +710,80 @@ const sendPasswordChanged: OutboxHandler = async (delivery, deps) => {
     // In the person's own timezone, named (UAT 0.8.0 Q-7).
     timeZone: await timezoneForAccount(deps.pool, userId).catch(() => "UTC"),
     baseUrl: deps.baseUrl,
+  });
+  await deps.sendMail({ to, ...built });
+};
+
+/**
+ * Sends the mail an agent sign-in request queued (docs/design/agent-sign-up.md
+ * §6, plan 0.12.0 S3).
+ *
+ * **Skips rather than fails** a mail nobody can act on: no transport, or a
+ * link that has expired. A `closed` or `cannot` mail carries no link and is
+ * sent whatever the time, because it is what tells the mailbox owner somebody
+ * asked. The address and the link leave the row at delivery
+ * (`OUTBOX_REDACT_ON_DELIVERY`).
+ */
+const sendAgentSignIn: OutboxHandler = async (delivery, deps) => {
+  const to = asString(delivery.payload.to);
+  const mailCase = asString(delivery.payload.mailCase);
+  const clientName = asString(delivery.payload.clientName);
+  const at = new Date(asString(delivery.payload.at) ?? "");
+  const expiresAt = Date.parse(asString(delivery.payload.expiresAt) ?? "");
+  const url = asString(delivery.payload.url);
+  const linkMinutes = Number(delivery.payload.linkMinutes);
+  const scopes = Array.isArray(delivery.payload.scopes)
+    ? delivery.payload.scopes.filter(
+        (scope): scope is TokenScope =>
+          typeof scope === "string" &&
+          (TOKEN_SCOPES as readonly string[]).includes(scope),
+      )
+    : [];
+  const withLink = mailCase === "create" || mailCase === "connect";
+  if (
+    !to ||
+    !clientName ||
+    !AGENT_SIGN_IN_MAIL_CASES.includes(mailCase as AgentSignInMailCase) ||
+    Number.isNaN(at.getTime()) ||
+    Number.isNaN(expiresAt) ||
+    !Number.isFinite(linkMinutes) ||
+    (withLink && !url)
+  ) {
+    throw new PermanentDispatchError(
+      "An agent sign-in mail needs an address, a case, a client, when it was asked, when it expires and, for an approval, its link, and this row is missing one.",
+    );
+  }
+  if (!deps.sendMail || !deps.baseUrl) {
+    deps.onSkipped?.(delivery, "no mail transport is configured");
+    return;
+  }
+  if (withLink && expiresAt <= Date.now()) {
+    deps.onSkipped?.(delivery, "the link has expired");
+    return;
+  }
+  const instanceLanguage = await resolveInstanceDefaultLanguage(
+    deps.pool,
+  ).catch(() => "en");
+  const asked = asString(delivery.payload.language);
+  const built = agentSignInMail({
+    instanceName: instanceNameOr(deps.instanceName),
+    locale: mailLocale(
+      asked && isShippedLocale(asked) ? asked : instanceLanguage,
+    ),
+    baseUrl: deps.baseUrl,
+    to,
+    mailCase: mailCase as AgentSignInMailCase,
+    clientName,
+    at,
+    scopes,
+    ...(url ? { url } : {}),
+    ...(asString(delivery.payload.workspaceName)
+      ? { workspaceName: asString(delivery.payload.workspaceName) as string }
+      : {}),
+    ...(delivery.payload.closedRule === "company"
+      ? { closedRule: "company" as const }
+      : { closedRule: "invited" as const }),
+    linkMinutes,
   });
   await deps.sendMail({ to, ...built });
 };
@@ -1781,6 +1864,7 @@ export const OUTBOX_HANDLERS: Readonly<Record<string, OutboxHandler>> = {
   [CONFIRM_INVITED_ADDRESS_TOPIC]: confirmInvitedAddress,
   // A password was changed, set or reset (account-self-service.md D9).
   [PASSWORD_CHANGED_TOPIC]: sendPasswordChanged,
+  [AGENT_SIGN_IN_MAIL_TOPIC]: sendAgentSignIn,
   // A change of sign-in email (account-self-service.md §4.2, plan 0.8.0
   // Y4): the link to the new address, the notice to the current one, and
   // the mail to an address that already has an account.
@@ -1891,6 +1975,10 @@ export const OUTBOX_REDACT_ON_DELIVERY: Readonly<
   [VERIFY_EMAIL_TOPIC]: ["to", "url"],
   // The address a password notice went to (account-self-service.md §4.2).
   [PASSWORD_CHANGED_TOPIC]: ["to"],
+  // The address and the approval link of an agent sign-in (agent-sign-up.md
+  // §5): the link approves nothing without the number, but it is a secret
+  // until it is spent, and the address is personal data kept for nothing.
+  [AGENT_SIGN_IN_MAIL_TOPIC]: ["to", "url"],
   // Both addresses and the link of a change of sign-in email, and the
   // addresses its two notices went to (§4.2). `from` goes too, which the
   // design's table did not list: an address is no use once delivered.

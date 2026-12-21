@@ -20,7 +20,25 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
-export interface ProvisioningAuthority {
+export type ProvisioningAuthority =
+  WorkspaceProvisioningAuthority | AgentSignInAuthority;
+
+/**
+ * An approved agent sign-in request (docs/design/agent-sign-up.md D7, plan
+ * 0.12.0 S3b). The person proved the mailbox by opening the one-use link and
+ * typing the number their agent showed, which is the proof a confirmation
+ * link gives, and the request service checked the registration policy again
+ * just before creating the account. No workspace is named: the after hook
+ * makes one, as it does for a sign-up on the web, under the name the person
+ * gave.
+ */
+interface AgentSignInAuthority {
+  readonly kind: "agent_sign_in";
+  /** The new workspace's name, when the person gave one. */
+  readonly workspaceName?: string;
+}
+
+interface WorkspaceProvisioningAuthority {
   /**
    * What authorised this, and the name says who may add.
    *

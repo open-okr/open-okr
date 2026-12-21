@@ -160,6 +160,23 @@ export function scopeFor(safety: SafetyClass): TokenScope {
 }
 
 /**
+ * Whether a token stopped working for being unused (agent-sign-up.md D12,
+ * migration 0178). Null `unused_expiry_days`, every token minted before 0.12.0
+ * and every one minted by hand, never does. The clock starts at the last use,
+ * or at minting for a token never used.
+ */
+function unusedTooLong(
+  row: Pick<ApiToken, "unusedExpiryDays" | "lastUsedAt" | "createdAt">,
+  now: Date,
+): boolean {
+  if (row.unusedExpiryDays === null) {
+    return false;
+  }
+  const since = (row.lastUsedAt ?? row.createdAt).getTime();
+  return now.getTime() - since > row.unusedExpiryDays * 86_400_000;
+}
+
+/**
  * Turns a presented token into a principal, or a refusal.
  *
  * Runs in the pre-tenant transaction described in migration 0058: the only row
@@ -199,6 +216,9 @@ export async function resolveApiToken(
     return { kind: "rejected", reason: "revoked" };
   }
   if (row.expiresAt && row.expiresAt.getTime() <= input.now.getTime()) {
+    return { kind: "rejected", reason: "expired" };
+  }
+  if (unusedTooLong(row, input.now)) {
     return { kind: "rejected", reason: "expired" };
   }
   if (row.audience !== input.audience) {

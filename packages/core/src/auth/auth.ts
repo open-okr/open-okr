@@ -1580,6 +1580,22 @@ export function createAuth(options: AuthOptions) {
               return;
             }
 
+            // **An agent sign-in makes the person's own workspace** (agent-
+            // sign-up.md D5, D7, plan 0.12.0 S3b), through the same call the
+            // web's sign-up reaches below, named as the person asked. Not
+            // held for a trusted domain: an agent has no `/join` page to
+            // offer one on, and the person asked for a workspace.
+            if (authority?.kind === "agent_sign_in") {
+              await provisionWorkspaceForUser(
+                options.pool,
+                { id: user.id, name: user.name },
+                authority.workspaceName
+                  ? { name: authority.workspaceName }
+                  : {},
+              );
+              return;
+            }
+
             const workspaceId =
               authority?.workspaceId ??
               workspaceByProvider.get(
