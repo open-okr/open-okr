@@ -18,7 +18,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { goTo, signIn } from "./instance-account.ts";
+import { goTo, INSTANCE_ACCOUNT } from "./instance-account.ts";
 
 const REDIRECT = "http://127.0.0.1:7788/callback";
 const verifier = randomBytes(48).toString("base64url");
@@ -42,6 +42,20 @@ test.afterAll(async () => {
   await api?.dispose();
   await context?.close();
 });
+
+/**
+ * Signs in on the sign-in page the person was sent to, as a signed-out visitor
+ * who followed a link is. Where they land is the spec's to assert: sign-in
+ * returns to the `next` the proxy put on the address (plan 0.12.0 W1).
+ */
+async function signInWhereSent(visitor: Page): Promise<void> {
+  await visitor.getByLabel("Email").fill(INSTANCE_ACCOUNT.email);
+  await visitor.getByLabel("Password").fill(INSTANCE_ACCOUNT.password);
+  await visitor
+    .getByRole("button", { name: "Sign in", exact: true })
+    .first()
+    .click();
+}
 
 /** One JSON-RPC call over the transport, as an agent runtime makes it. */
 async function rpc(
@@ -108,7 +122,6 @@ test("a token this instance never issued is refused, and says nothing else", asy
 });
 
 test("connect an agent and hold its access token", async () => {
-  await signIn(page);
   const params = new URLSearchParams({
     client_id: "openokr-cli",
     redirect_uri: REDIRECT,
@@ -120,7 +133,11 @@ test("connect an agent and hold its access token", async () => {
     scope: "read",
     state: "mcp-spec",
   });
+  // Signed out on purpose: the agent's link is what sends the person to sign
+  // in, and sign-in must bring them back to the consent screen.
   await goTo(page, `/oauth/authorize?${params.toString()}`);
+  await expect(page).toHaveURL(/\/sign-in\?next=/, { timeout: 10_000 });
+  await signInWhereSent(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Connect an agent" }),
   ).toBeVisible({ timeout: 10_000 });
@@ -149,6 +166,36 @@ test("connect an agent and hold its access token", async () => {
   expect(tokens.status()).toBe(200);
   accessToken = ((await tokens.json()) as Record<string, string>)
     .access_token as string;
+});
+
+test("a signed-out visit to the device page returns to it after sign-in", async ({
+  browser,
+}) => {
+  const visitor = await (await browser.newContext()).newPage();
+  try {
+    await goTo(visitor, "/account/device?code=ZZZZ-ZZZZ");
+    await expect(visitor).toHaveURL(/\/sign-in\?next=/, { timeout: 10_000 });
+    await signInWhereSent(visitor);
+    await expect(
+      visitor.getByRole("heading", { level: 1, name: "Authorise a terminal" }),
+    ).toBeVisible({ timeout: 15_000 });
+    expect(visitor.url()).toContain("/account/device?code=ZZZZ-ZZZZ");
+  } finally {
+    await visitor.context().close();
+  }
+});
+
+test("a sign-in link whose next points off this instance goes home", async ({
+  browser,
+}) => {
+  const visitor = await (await browser.newContext()).newPage();
+  try {
+    await goTo(visitor, "/sign-in?next=//evil.example/x");
+    await signInWhereSent(visitor);
+    await expect(visitor).toHaveURL(`${base}/`, { timeout: 15_000 });
+  } finally {
+    await visitor.context().close();
+  }
 });
 
 test("a version this server cannot speak is refused, not guessed at", async () => {

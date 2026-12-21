@@ -6,6 +6,7 @@ import { pathAfterSignIn } from "../deletion-actions";
  * sign-in page, then goes where any other sign-in goes.
  */
 export async function GET(request: Request) {
-  const path = await pathAfterSignIn();
+  const next = new URL(request.url).searchParams.get("next");
+  const path = await pathAfterSignIn(next);
   return NextResponse.redirect(new URL(path, request.url));
 }

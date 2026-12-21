@@ -12,6 +12,7 @@ import Link from "next/link";
 import { getPool } from "../../../lib/auth";
 import { getInstanceName } from "../../../lib/instance-name";
 import { pageTitle } from "../../../lib/page-title.ts";
+import { safeNextPath } from "../../../lib/safe-next";
 import { getTranslations } from "../../../lib/translations";
 import { AuthCard } from "../auth-card";
 import { VisitorLanguageMenu } from "../visitor-language-menu";
@@ -33,7 +34,15 @@ export const generateMetadata = pageTitle("pageTitle.signUp");
 // be prerendered into a build artifact that says whichever was true that day.
 export const dynamic = "force-dynamic";
 
-export default async function SignUpPage() {
+export default async function SignUpPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<{ readonly next?: string | string[] }>;
+}) {
+  // Where the person was going before sign-in sent them here (W1). Only a
+  // path on this instance survives (lib/safe-next.ts).
+  const { next: rawNext } = await searchParams;
+  const next = safeNextPath(Array.isArray(rawNext) ? rawNext[0] : rawNext);
   const { t } = await getTranslations();
 
   // **The invitation counts here too, and it did not until P6-G06b.** This
@@ -84,6 +93,7 @@ export default async function SignUpPage() {
       legal={await resolveLegalLinks(getPool())}
       linkHours={EMAIL_VERIFICATION_LINK_SECONDS / 3600}
       instanceName={await getInstanceName()}
+      next={next}
     />
   );
 }

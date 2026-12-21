@@ -21,6 +21,7 @@ export function SignUpForm({
   legal,
   linkHours = 1,
   instanceName,
+  next = null,
 }: {
   readonly companyOnly?: boolean;
   /**
@@ -33,6 +34,12 @@ export function SignUpForm({
   readonly linkHours?: number;
   /** For the welcome card's title, as the confirmed page says it. */
   readonly instanceName: string;
+  /**
+   * Where the person was going before they were sent to sign in, already
+   * checked by `safeNextPath`. Get started goes there instead of home, ahead
+   * of the welcome wizard, which waits for their next visit to home.
+   */
+  readonly next?: string | null;
 }) {
   const { t } = useTranslations();
 
@@ -126,7 +133,7 @@ export function SignUpForm({
             variant="primary"
             className="w-full"
             data-testid="get-started"
-            onClick={() => router.push("/")}
+            onClick={() => router.push(next ?? "/")}
           >
             {t("auth.signUp.created.getStarted")}
           </Button>
@@ -178,7 +185,9 @@ export function SignUpForm({
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            href="/sign-in"
+            href={
+              next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in"
+            }
             className="font-medium text-brand-text hover:underline"
           >
             {t("auth.signUp.signUpForm.alreadyHaveAnAccount")}
