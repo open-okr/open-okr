@@ -245,7 +245,6 @@ export {
 } from "./schema/commitments.ts";
 export {
   type CycleBaselineHealth,
-  type CycleCalibration,
   type CycleCapacityNote,
   type CycleFocusKeyResult,
   type CycleGateStateRow,
@@ -255,7 +254,6 @@ export {
   type CyclePriorScore,
   type CycleRevalidation,
   cycleBaselineHealth,
-  cycleCalibrations,
   cycleCapacityNotes,
   cycleFocusKeyResults,
   cycleGateState,

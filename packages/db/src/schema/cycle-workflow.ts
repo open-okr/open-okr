@@ -11,7 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { newId } from "../id.ts";
 import { cycles } from "./cycles.ts";
-import { workspaceMembers, workspaces } from "./workspaces.ts";
+import { workspaces } from "./workspaces.ts";
 
 /**
  * The guided cycle workflow's evidence (TECHNICAL-PLAN §4.3, METHOD.md §2,
@@ -234,26 +234,6 @@ export const cycleGateState = pgTable("cycle_gate_state", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
-export const cycleCalibrations = pgTable("cycle_calibrations", {
-  id: uuid("id").primaryKey().$defaultFn(newId),
-  workspaceId: uuid("workspace_id")
-    .notNull()
-    .references(() => workspaces.id, { onDelete: "cascade" }),
-  cycleId: uuid("cycle_id")
-    .notNull()
-    .references(() => cycles.id, { onDelete: "cascade" }),
-  used: boolean("used").notNull().default(true),
-  reason: text("reason").notNull(),
-  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
-  authorMemberId: uuid("author_member_id").references(
-    () => workspaceMembers.id,
-  ),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-});
-
 export type CyclePackItem = typeof cyclePackItems.$inferSelect;
 export type CyclePriorScore = typeof cyclePriorScores.$inferSelect;
 export type CycleBaselineHealth = typeof cycleBaselineHealth.$inferSelect;
@@ -263,4 +243,3 @@ export type CycleRevalidation = typeof cycleRevalidations.$inferSelect;
 export type CycleFocusKeyResult = typeof cycleFocusKeyResults.$inferSelect;
 export type CycleCapacityNote = typeof cycleCapacityNotes.$inferSelect;
 export type CycleGateStateRow = typeof cycleGateState.$inferSelect;
-export type CycleCalibration = typeof cycleCalibrations.$inferSelect;

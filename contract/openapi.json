@@ -31917,36 +31917,6 @@
                           ]
                         },
                         "capacityCutsDocument": {},
-                        "calibration": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "reason": {
-                                  "type": "string"
-                                },
-                                "at": {
-                                  "type": "string"
-                                },
-                                "authorName": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "reason",
-                                "at",
-                                "authorName"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
                         "closure": {
                           "anyOf": [
                             {
@@ -32073,7 +32043,6 @@
                         "capacityCuts",
                         "baselineHealthDocuments",
                         "capacityCutsDocument",
-                        "calibration",
                         "closure"
                       ],
                       "additionalProperties": false

@@ -1,0 +1,14 @@
+-- Drops `cycle_calibrations`, the once-a-cycle calibration record METHOD.md
+-- §7.6 retired (docs/design/adaptable-practice.md §3.1; plan 0.12.0 H2).
+--
+-- Nothing has written the table since 0.2.0 and migration 0118 dropped its
+-- one-per-cycle index. 0.11.0 stopped reading it in `workflow.read` and in
+-- the archive. The count on the hosted instance was 0 on 18 December 2026,
+-- as the design asks.
+--
+-- Forward-only (PLAN.md §5.1). 0.11.0 reads the table in one place, the
+-- person export, which runs inside one transaction and fails as a whole with
+-- "relation does not exist" on a 0.11 pod that answers after this migration
+-- ran. Nothing is written by that path, so the failure loses no data and a
+-- retry on a 0.12 pod succeeds. The table's tenant policy goes with it.
+drop table if exists cycle_calibrations;

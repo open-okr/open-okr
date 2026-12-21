@@ -790,34 +790,14 @@ describe("the workflow actions", () => {
     );
   });
 
-  it("CAL-1: no longer reads a calibration recorded before it retired; calibration is null and the row stays", async () => {
-    // 0.11.0 R1 (adaptable-practice.md §3.1): `workflow.read` stops reading
-    // the retired table and keeps the key, always null, until 0.12.0. Written
-    // straight into the table because no action can write one any more.
+  it("CAL-1: workflow.read no longer carries a calibration key (0.12.0 H2)", async () => {
     const wb = await workerDb();
-    await wb.admin.query(
-      `insert into cycle_calibrations (id, workspace_id, cycle_id, reason, author_member_id)
-       values (gen_random_uuid(), $1, $2, $3,
-               (select id from workspace_members where workspace_id = $1 limit 1))`,
-      [
-        workspaceId,
-        cycleId,
-        "The regulator moved the launch window to November",
-      ],
-    );
-
     const read = await callAction(
       { pool: wb.appPool, ...context() },
       "workflow.read",
       { cycleId },
     );
-    expect(read).toHaveProperty("calibration", null);
-
-    const { rows } = await wb.admin.query<{ n: string }>(
-      "select count(*)::text as n from cycle_calibrations where cycle_id = $1",
-      [cycleId],
-    );
-    expect(rows[0]?.n).toBe("1");
+    expect(read).not.toHaveProperty("calibration");
   });
 
   it("promotes an issue into a priority in one write", async () => {

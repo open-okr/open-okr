@@ -171,11 +171,6 @@ export const EXPORT_MANIFEST: readonly ExportTable[] = [
   { table: "check_in_votes", column: "member_id", label: "Confidence votes" },
   { table: "check_ins", column: "author_member_id", label: "Check-ins" },
   { table: "comments", column: "author_member_id", label: "Comments" },
-  {
-    table: "cycle_calibrations",
-    column: "author_member_id",
-    label: "Calibration notes",
-  },
   { table: "decisions", column: "author_member_id", label: "Decisions" },
   {
     table: "device_authorisations",
