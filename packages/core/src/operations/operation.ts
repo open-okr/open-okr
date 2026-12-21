@@ -55,7 +55,10 @@ import {
   resolveMemberRoleLevel,
   resolveSubjectContext,
 } from "../access/reads.ts";
-import { validateActivityPayload } from "../activities/catalogue.ts";
+import {
+  isHiddenFromFeed,
+  validateActivityPayload,
+} from "../activities/catalogue.ts";
 import { resolveActivityContext } from "../activities/context.ts";
 import { fanOutActivity } from "../activities/fanout.ts";
 import { feedAddedEvent } from "../activities/live.ts";
@@ -846,7 +849,14 @@ export async function runOperation<TResult, TLoaded = undefined>(
            * nothing a single refresh at the end would not. An import's rows are
            * on the feed either way, from the first navigation after it.
            */
-          if (!spec.suppressNotifications) {
+          //
+          // **Not for an activity the feed will never show** (plan 0.12.0 Q5).
+          // A scheduled sweep would otherwise ping every open feed in the
+          // workspace to re-read and find nothing new.
+          if (
+            !spec.suppressNotifications &&
+            !isHiddenFromFeed(outcome.activity.kind, actor.kind)
+          ) {
             await enqueueOutbox(
               tx,
               feedAddedEvent({

@@ -29,12 +29,17 @@ import {
   inArray,
   isNull,
   lt,
+  not,
   notInArray,
   or,
+  type SQL,
 } from "drizzle-orm";
 import { ACCESS_LEVELS, type AccessLevel } from "../access/levels.ts";
 import { accessFilterMember, accessScopeFilter } from "../access/reads.ts";
-import { PRIVATE_ACTIVITY_KINDS } from "./catalogue.ts";
+import {
+  PRIVATE_ACTIVITY_KINDS,
+  SYSTEM_PRIVATE_ACTIVITY_KINDS,
+} from "./catalogue.ts";
 
 type AnyTx<TSchema extends Record<string, unknown> = Record<string, never>> =
   WorkspaceTx<TSchema>;
@@ -147,6 +152,14 @@ export async function queryFeed<
     // (P4-T14a-a). Excluded here rather than at each caller, so a feed added
     // later cannot forget it.
     notInArray(activities.kind, [...PRIVATE_ACTIVITY_KINDS]),
+    // Scheduled housekeeping the system wrote (plan 0.12.0 Q5). The same kind
+    // written for a hand-started run stays.
+    not(
+      and(
+        inArray(activities.kind, [...SYSTEM_PRIVATE_ACTIVITY_KINDS]),
+        eq(activities.actorKind, "system"),
+      ) as SQL,
+    ),
     // Workspace-public by construction when no context was resolvable;
     // otherwise gated at the reader's own level, exactly like a single read.
     or(
