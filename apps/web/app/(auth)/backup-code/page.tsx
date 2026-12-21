@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "../../../lib/auth-client";
 import { AuthCard } from "../auth-card";
-import { pathAfterSignIn } from "../sign-in/deletion-actions";
 
 /**
  * The way back in when the authenticator is gone (screen S-35). Without
@@ -35,8 +34,9 @@ export default function BackupCodePage() {
       return;
     }
     // A full load, not router.push: the root layout holds <html lang dir> and
-    // the catalogue, and a soft navigation keeps the signed-out one.
-    window.location.assign(await pathAfterSignIn());
+    // the catalogue, and a soft navigation keeps the signed-out one. The
+    // continue route decides where to land, on the server.
+    window.location.assign("/sign-in/continue");
   };
 
   return (

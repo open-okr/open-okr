@@ -16,7 +16,6 @@ import { safeNextPath } from "../../../lib/safe-next";
 import { AuthCard, FormError } from "../auth-card";
 import { ResendLink, useLinkHours } from "../resend-link";
 import { VisitorLanguageMenu } from "../visitor-language-menu";
-import { pathAfterSignIn } from "./deletion-actions";
 
 /**
  * What Better Auth answers a sign-in with while the account is being erased
@@ -178,6 +177,14 @@ export default function SignInPage() {
     secret?.focus();
   };
 
+  // Every sign-in, password, code, passkey, SSO or social, lands on the
+  // continue route, which applies the chosen language, notices a deletion
+  // just cancelled and checks `next` on the server. The value only ever sits
+  // after `?` here, so the browser never navigates to it directly.
+  const continuePath = next
+    ? `/sign-in/continue?next=${encodeURIComponent(next)}`
+    : "/sign-in/continue";
+
   const signIn = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     clearError();
@@ -235,8 +242,9 @@ export default function SignInPage() {
       return;
     }
     // A full load, not router.push: the root layout holds <html lang dir> and
-    // the catalogue, and a soft navigation keeps the signed-out one.
-    window.location.assign(await pathAfterSignIn(next));
+    // the catalogue, and a soft navigation keeps the signed-out one. The
+    // continue route decides where to land, on the server.
+    window.location.assign(continuePath);
   };
 
   // Called by the code field once its sixth digit is in, and by Verify.
@@ -259,8 +267,9 @@ export default function SignInPage() {
       return;
     }
     // A full load, not router.push: the root layout holds <html lang dir> and
-    // the catalogue, and a soft navigation keeps the signed-out one.
-    window.location.assign(await pathAfterSignIn(next));
+    // the catalogue, and a soft navigation keeps the signed-out one. The
+    // continue route decides where to land, on the server.
+    window.location.assign(continuePath);
   };
 
   const signInWithPasskey = async () => {
@@ -278,14 +287,10 @@ export default function SignInPage() {
       return;
     }
     // A full load, not router.push: the root layout holds <html lang dir> and
-    // the catalogue, and a soft navigation keeps the signed-out one.
-    window.location.assign(await pathAfterSignIn(next));
+    // the catalogue, and a soft navigation keeps the signed-out one. The
+    // continue route decides where to land, on the server.
+    window.location.assign(continuePath);
   };
-
-  // Where an SSO or social sign-in comes back to, carrying `next` along.
-  const continuePath = next
-    ? `/sign-in/continue?next=${encodeURIComponent(next)}`
-    : "/sign-in/continue";
 
   if (challenge) {
     return (
