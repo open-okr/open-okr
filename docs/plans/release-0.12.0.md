@@ -560,7 +560,6 @@ There are two places to cut early.
 
 | Found in | What | Why it waits |
 |---|---|---|
-| S7 | A sign-in that starts on the consent screen ignores an open invitation, so an invited person gets a workspace of their own instead of joining | Needs the S6 join inside the S7 path; S6 and S7 each meet their own criteria |
 | S7 | The consent-screen sign-in is audited with channel `oauth`, not `mcp` | A naming choice for Akmal |
 | T5 | An OAuth grant whose destructive action is nested (`proposals.apply`) gets a tool error rather than a 403 asking for step-up | The direct path answers correctly; the nested one needs its own look |
 | T5 | No end-to-end spec for the step-up sentence on the approval page or the "may delete until" chip on Admin > Connections | Unit tests cover both |

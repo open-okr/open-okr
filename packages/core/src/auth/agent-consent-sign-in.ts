@@ -29,7 +29,6 @@ import {
   activeOnly,
   agentSignInRequests,
   auditEvents,
-  enqueueOutbox,
   TOKEN_SCOPES,
   type TokenScope,
   withAgentRequest,
@@ -37,7 +36,7 @@ import {
   withWorkspace,
   workspaceMembers,
 } from "@openokr/db";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { z } from "zod";
 import {
@@ -47,8 +46,6 @@ import {
 } from "../api/oauth/consent.ts";
 import { resourceIdentifier } from "../api/oauth/discovery.ts";
 import { hashSecret } from "../api/oauth/secrets.ts";
-import { appendInstanceAuditInTx } from "../audit/instance-chain.ts";
-import { AGENT_SIGN_IN_MAIL_TOPIC } from "../mail/agent-sign-in.ts";
 import { provisionWorkspaceForUser } from "../workspaces/provisioning.ts";
 import {
   type AgentSignInCompletionDeps,
@@ -57,10 +54,14 @@ import {
   classifyAgentSignIn,
   createAgentAccount,
   finishedState,
+  joinInvitingWorkspace,
+  joinWithoutSeat,
   NEW_WORKSPACES_KEY,
   openDetails,
   readAgentSignInSettings,
+  refuseAtCompletion,
   startAgentSignIn,
+  type WorkspaceFull,
 } from "./agent-sign-in.ts";
 import { verifiedEnforcedProviderForSignUp } from "./sso-enforcement.ts";
 
@@ -231,7 +232,8 @@ export async function pollConsentSignIn(
 
 /**
  * Completes an approved consent screen request, once (D5): decided again,
- * claimed, the account and workspace found or made as on the agent path,
+ * claimed, the account and workspace found, made or joined as on the agent
+ * path,
  * then the grant and the code in one transaction with the audit row.
  */
 async function completeConsentSignIn(
@@ -288,62 +290,29 @@ async function completeConsentSignIn(
     return { state: "expired" };
   }
 
+  const at = { pool: deps.pool, row, holderHash, details, settings, now };
   const refuse = async (
     refusal: AgentSignInRefusal,
+    full?: WorkspaceFull,
   ): Promise<ConsentSignInPoll> => {
-    await withContext(
-      drizzle(deps.pool),
-      { agentRequestHash: holderHash, instanceAdmin: true },
-      async (tx) => {
-        if (row.workspaceId !== null) {
-          // The check clause needs the row's workspace once it has one.
-          await tx.execute(
-            sql`select set_config('app.workspace_id', ${row.workspaceId}, true)`,
-          );
-        }
-        // openokr:allow-mutation: a refusal grants nothing; the instance
-        // chain records it in the same transaction.
-        await tx
-          .update(agentSignInRequests)
-          .set({ refusedAt: now, refusal, updatedAt: now })
-          .where(
-            activeOnly(
-              agentSignInRequests,
-              eq(agentSignInRequests.id, row.id),
-              isNull(agentSignInRequests.consumedAt),
-            ),
-          );
-        await appendInstanceAuditInTx(tx, {
-          action: "agent_sign_in.refused",
-          payload: { requestId: row.id, refusal },
-        });
-        if (refusal === "workspace_limit") {
-          await enqueueOutbox(tx, {
-            topic: AGENT_SIGN_IN_MAIL_TOPIC,
-            payload: {
-              to: details.email,
-              mailCase: "workspace_limit",
-              clientName: row.clientName,
-              at: now.toISOString(),
-              expiresAt: row.expiresAt.toISOString(),
-              scopes: row.requestedScopes,
-              linkMinutes: settings.linkMinutes,
-              ...(details.language ? { language: details.language } : {}),
-            },
-            idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${row.id}:workspace_limit`,
-          });
-        }
-      },
-    );
+    await refuseAtCompletion(at, refusal, full);
     return { state: "refused" };
   };
 
   // Decided again (§4), as the agent path does at completion.
-  const current = await classifyAgentSignIn(deps.pool, details.email);
+  const current = await classifyAgentSignIn(
+    deps.pool,
+    details.email,
+    row.inviteLinkId ?? undefined,
+  );
   if (current.refusal !== null) {
     return refuse(current.refusal);
   }
   const connecting = row.approvedUserId !== null;
+  // An open personal invitation makes it a join (S6, §11), decided again
+  // here as the agent path decides it: the inviting workspace, no picker.
+  const joining =
+    !connecting && current.mailCase === "join" ? current.invitation : undefined;
   if (connecting) {
     if (
       current.mailCase !== "connect" ||
@@ -352,6 +321,12 @@ async function completeConsentSignIn(
       !current.activeWorkspaceIds.includes(row.workspaceId)
     ) {
       return refuse("suspended");
+    }
+  } else if (joining) {
+    // The seat limit, before anything is made, as on the agent path.
+    const full = await joinWithoutSeat(deps.pool, joining, details.email);
+    if (full) {
+      return refuse("workspace_full", full);
     }
   } else {
     if (current.mailCase !== "create") {
@@ -400,7 +375,19 @@ async function completeConsentSignIn(
   let workspaceId: string;
   let newAccount = false;
   let newWorkspace = false;
-  if (connecting) {
+  let joinedInvitation = false;
+  if (joining) {
+    const joined = await joinInvitingWorkspace(deps.auth, deps.pool, joining, {
+      email: details.email,
+      name: details.name ?? (details.email.split("@")[0] as string),
+      ...(current.userId ? { existingUserId: current.userId } : {}),
+    });
+    if (!joined) {
+      return { state: "refused" };
+    }
+    ({ userId, workspaceId, newAccount } = joined);
+    joinedInvitation = true;
+  } else if (connecting) {
     userId = row.approvedUserId as string;
     workspaceId = row.workspaceId as string;
   } else {
@@ -485,7 +472,7 @@ async function completeConsentSignIn(
           grantId: issued.grantId,
           newAccount,
           newWorkspace,
-          joinedInvitation: false,
+          joinedInvitation,
           channel: "oauth",
         },
         at: now,

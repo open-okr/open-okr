@@ -340,7 +340,7 @@ export interface AgentSignInDeps {
 }
 
 /** Details the mail and the account need, sealed on the row. */
-interface RequestDetails {
+export interface RequestDetails {
   readonly email: string;
   readonly name?: string;
   readonly workspaceName?: string;
@@ -434,7 +434,7 @@ interface Classified {
 }
 
 /** An open personal invitation to one address (§11, plan 0.12.0 S6). */
-interface OpenInvitation {
+export interface OpenInvitation {
   readonly linkId: string;
   readonly workspaceId: string;
   readonly workspaceName: string;
@@ -2100,6 +2100,184 @@ export async function pollAgentSignIn(
 /** The instance-wide counter `newWorkspacesPerHour` is kept under. */
 export const NEW_WORKSPACES_KEY = "agentSignIn:newWorkspaces";
 
+/** The request at completion, as both completions hold it (S3b, S7). */
+export interface CompletionContext {
+  readonly pool: Pool;
+  readonly row: AgentSignInRequest;
+  readonly holderHash: string;
+  readonly details: RequestDetails;
+  readonly settings: AgentSignInSettings;
+  readonly now: Date;
+}
+
+/** The inviting workspace that has no seat, for the two mails (§11). */
+export interface WorkspaceFull {
+  readonly workspaceName: string;
+  readonly inviter?: string;
+}
+
+/**
+ * Refuses a request at completion, in the holder's own transaction, with
+ * the instance chain's record and the mails the refusal sends: the hourly
+ * ceiling's, and for a full workspace the invited person's and the
+ * inviter's. Shared by the agent path and the consent screen (S7).
+ */
+export async function refuseAtCompletion(
+  at: CompletionContext,
+  refusal: AgentSignInRefusal,
+  full?: WorkspaceFull,
+): Promise<void> {
+  await withContext(
+    drizzle(at.pool),
+    { agentRequestHash: at.holderHash, instanceAdmin: true },
+    async (tx) => {
+      if (at.row.workspaceId !== null) {
+        // The check clause needs the row's workspace once it has one.
+        await tx.execute(
+          sql`select set_config('app.workspace_id', ${at.row.workspaceId}, true)`,
+        );
+      }
+      // openokr:allow-mutation: a refusal grants nothing; the instance
+      // chain records it in the same transaction.
+      await tx
+        .update(agentSignInRequests)
+        .set({ refusedAt: at.now, refusal, updatedAt: at.now })
+        .where(
+          activeOnly(
+            agentSignInRequests,
+            eq(agentSignInRequests.id, at.row.id),
+            isNull(agentSignInRequests.consumedAt),
+          ),
+        );
+      await appendInstanceAuditInTx(tx, {
+        action: "agent_sign_in.refused",
+        payload: { requestId: at.row.id, refusal },
+      });
+      if (refusal === "workspace_limit") {
+        await enqueueOutbox(tx, {
+          topic: AGENT_SIGN_IN_MAIL_TOPIC,
+          payload: {
+            to: at.details.email,
+            mailCase: "workspace_limit",
+            clientName: at.row.clientName,
+            at: at.now.toISOString(),
+            expiresAt: at.row.expiresAt.toISOString(),
+            scopes: at.row.requestedScopes,
+            linkMinutes: at.settings.linkMinutes,
+            ...(at.details.language ? { language: at.details.language } : {}),
+          },
+          idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${at.row.id}:workspace_limit`,
+        });
+      }
+      if (refusal === "workspace_full" && full) {
+        // The invited person and the inviter are both told (§11). No link
+        // in either: there is nothing to approve until a seat is free.
+        const base = {
+          clientName: at.row.clientName,
+          at: at.now.toISOString(),
+          expiresAt: at.row.expiresAt.toISOString(),
+          scopes: at.row.requestedScopes,
+          linkMinutes: at.settings.linkMinutes,
+          workspaceName: full.workspaceName,
+        };
+        await enqueueOutbox(tx, {
+          topic: AGENT_SIGN_IN_MAIL_TOPIC,
+          payload: {
+            ...base,
+            to: at.details.email,
+            mailCase: "workspace_full",
+            ...(at.details.language ? { language: at.details.language } : {}),
+          },
+          idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${at.row.id}:workspace_full`,
+        });
+        if (full.inviter) {
+          await enqueueOutbox(tx, {
+            topic: AGENT_SIGN_IN_MAIL_TOPIC,
+            payload: {
+              ...base,
+              to: full.inviter,
+              mailCase: "workspace_full_inviter",
+              invitee: at.details.email,
+            },
+            idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${at.row.id}:workspace_full_inviter`,
+          });
+        }
+      }
+    },
+  );
+}
+
+/**
+ * The seat check a join makes before anything is made (§11): the inviting
+ * workspace and the inviter's address when it is full, otherwise undefined.
+ */
+export async function joinWithoutSeat(
+  pool: Pool,
+  joining: OpenInvitation,
+  email: string,
+): Promise<WorkspaceFull | undefined> {
+  if (!(await invitingWorkspaceIsFull(pool, joining, email))) {
+    return undefined;
+  }
+  const inviter = await inviterAddress(pool, joining);
+  return {
+    workspaceName: joining.workspaceName,
+    ...(inviter ? { inviter } : {}),
+  };
+}
+
+/**
+ * Joins the inviting workspace (S6, §11). A new person's account is made
+ * under the provisioning authority, whose after hook accepts the invitation
+ * and makes no workspace of its own; an existing account, or a hook that
+ * could not accept, is accepted here through the same acceptance.
+ * Undefined when the acceptance refused.
+ */
+export async function joinInvitingWorkspace(
+  auth: Auth,
+  pool: Pool,
+  joining: OpenInvitation,
+  account: {
+    readonly email: string;
+    readonly name: string;
+    readonly existingUserId?: string;
+  },
+): Promise<
+  | {
+      readonly userId: string;
+      readonly workspaceId: string;
+      readonly memberId: string;
+      readonly newAccount: boolean;
+    }
+  | undefined
+> {
+  let userId = account.existingUserId;
+  let newAccount = false;
+  if (userId === undefined) {
+    userId = await createAgentAccount(auth, {
+      email: account.email,
+      name: account.name,
+      join: { workspaceId: joining.workspaceId, linkId: joining.linkId },
+    });
+    newAccount = true;
+  }
+  const workspaceId = joining.workspaceId;
+  let memberId = await activeMemberId(pool, workspaceId, userId);
+  if (memberId === undefined) {
+    try {
+      memberId = (
+        await acceptInvitationByLinkId(
+          { pool },
+          { workspaceId, linkId: joining.linkId, userId },
+        )
+      ).memberId;
+    } catch {
+      return undefined;
+    }
+  }
+  return { userId, workspaceId, memberId, newAccount };
+}
+
 /**
  * Completes an approved request, once (D5): creates or finds the account,
  * makes or finds the workspace, mints the agent token and binds the MCP
@@ -2165,92 +2343,9 @@ export async function completeAgentSignIn(
     return { state: "expired" };
   }
 
-  /**
-   * Refuses the request at completion, in the holder's own transaction. A
-   * full workspace names it, and the inviter's address when there is one.
-   */
-  const refuse = async (
-    refusal: AgentSignInRefusal,
-    full?: { readonly workspaceName: string; readonly inviter?: string },
-  ) => {
-    await withContext(
-      drizzle(deps.pool),
-      { agentRequestHash: holderHash, instanceAdmin: true },
-      async (tx) => {
-        if (row.workspaceId !== null) {
-          // The check clause needs the row's workspace once it has one.
-          await tx.execute(
-            sql`select set_config('app.workspace_id', ${row.workspaceId}, true)`,
-          );
-        }
-        // openokr:allow-mutation: a refusal grants nothing; the instance
-        // chain records it in the same transaction.
-        await tx
-          .update(agentSignInRequests)
-          .set({ refusedAt: now, refusal, updatedAt: now })
-          .where(
-            activeOnly(
-              agentSignInRequests,
-              eq(agentSignInRequests.id, row.id),
-              isNull(agentSignInRequests.consumedAt),
-            ),
-          );
-        await appendInstanceAuditInTx(tx, {
-          action: "agent_sign_in.refused",
-          payload: { requestId: row.id, refusal },
-        });
-        if (refusal === "workspace_limit") {
-          await enqueueOutbox(tx, {
-            topic: AGENT_SIGN_IN_MAIL_TOPIC,
-            payload: {
-              to: details.email,
-              mailCase: "workspace_limit",
-              clientName: row.clientName,
-              at: now.toISOString(),
-              expiresAt: row.expiresAt.toISOString(),
-              scopes: row.requestedScopes,
-              linkMinutes: settings.linkMinutes,
-              ...(details.language ? { language: details.language } : {}),
-            },
-            idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${row.id}:workspace_limit`,
-          });
-        }
-        if (refusal === "workspace_full" && full) {
-          // The invited person and the inviter are both told (§11). No link
-          // in either: there is nothing to approve until a seat is free.
-          const base = {
-            clientName: row.clientName,
-            at: now.toISOString(),
-            expiresAt: row.expiresAt.toISOString(),
-            scopes: row.requestedScopes,
-            linkMinutes: settings.linkMinutes,
-            workspaceName: full.workspaceName,
-          };
-          await enqueueOutbox(tx, {
-            topic: AGENT_SIGN_IN_MAIL_TOPIC,
-            payload: {
-              ...base,
-              to: details.email,
-              mailCase: "workspace_full",
-              ...(details.language ? { language: details.language } : {}),
-            },
-            idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${row.id}:workspace_full`,
-          });
-          if (full.inviter) {
-            await enqueueOutbox(tx, {
-              topic: AGENT_SIGN_IN_MAIL_TOPIC,
-              payload: {
-                ...base,
-                to: full.inviter,
-                mailCase: "workspace_full_inviter",
-                invitee: details.email,
-              },
-              idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${row.id}:workspace_full_inviter`,
-            });
-          }
-        }
-      },
-    );
+  const at = { pool: deps.pool, row, holderHash, details, settings, now };
+  const refuse = async (refusal: AgentSignInRefusal, full?: WorkspaceFull) => {
+    await refuseAtCompletion(at, refusal, full);
     return { state: "refused" } as const;
   };
 
@@ -2292,12 +2387,9 @@ export async function completeAgentSignIn(
     }
   } else if (joining) {
     // The seat limit applies as on the web, and before anything is made.
-    if (await invitingWorkspaceIsFull(deps.pool, joining, details.email)) {
-      const inviter = await inviterAddress(deps.pool, joining);
-      return refuse("workspace_full", {
-        workspaceName: joining.workspaceName,
-        ...(inviter ? { inviter } : {}),
-      });
+    const full = await joinWithoutSeat(deps.pool, joining, details.email);
+    if (full) {
+      return refuse("workspace_full", full);
     }
   } else {
     if (current.mailCase !== "create") {
@@ -2353,36 +2445,15 @@ export async function completeAgentSignIn(
   let newWorkspace = false;
   let joinedInvitation = false;
   if (joining) {
-    const name = details.name ?? (details.email.split("@")[0] as string);
-    if (current.userId) {
-      userId = current.userId;
-    } else {
-      // The after hook accepts the invitation, given it by the provisioning
-      // authority instead of a cookie, and makes no workspace of its own.
-      userId = await createAgentAccount(deps.auth, {
-        email: details.email,
-        name,
-        join: { workspaceId: joining.workspaceId, linkId: joining.linkId },
-      });
-      newAccount = true;
+    const joined = await joinInvitingWorkspace(deps.auth, deps.pool, joining, {
+      email: details.email,
+      name: details.name ?? (details.email.split("@")[0] as string),
+      ...(current.userId ? { existingUserId: current.userId } : {}),
+    });
+    if (!joined) {
+      return { state: "refused" };
     }
-    workspaceId = joining.workspaceId;
-    let joined = await activeMemberId(deps.pool, workspaceId, userId);
-    if (joined === undefined) {
-      // An existing account, or a hook that could not accept: the same
-      // acceptance, run here.
-      try {
-        joined = (
-          await acceptInvitationByLinkId(
-            { pool: deps.pool },
-            { workspaceId, linkId: joining.linkId, userId },
-          )
-        ).memberId;
-      } catch {
-        return { state: "refused" };
-      }
-    }
-    memberId = joined;
+    ({ userId, workspaceId, memberId, newAccount } = joined);
     joinedInvitation = true;
   } else if (connecting) {
     userId = row.approvedUserId as string;

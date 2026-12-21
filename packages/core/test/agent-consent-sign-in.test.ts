@@ -1,5 +1,6 @@
 import { workerDb } from "@openokr/test-support/db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { callAction } from "../src/actions/registry.ts";
 import {
   type ConsentOAuthParams,
   pollConsentSignIn,
@@ -62,6 +63,7 @@ let clock = T0;
 let limiter: LimiterCache;
 let pool: Awaited<ReturnType<typeof workerDb>>["appPool"];
 let auth: ReturnType<typeof createAuth>;
+let workspaceId: string;
 
 const deps = (): AgentSignInCompletionDeps => ({
   pool,
@@ -143,7 +145,9 @@ beforeEach(async () => {
     "insert into users (id, name, email) values ($1, 'Amara', $2)",
     [OWNER, OWNER_EMAIL],
   );
-  await provisionWorkspaceForUser(pool, { id: OWNER, name: "Amara" });
+  workspaceId = (
+    await provisionWorkspaceForUser(pool, { id: OWNER, name: "Amara" })
+  ).workspaceId;
   await writeSettings(pool, ring, [
     { key: "registration.policy", value: "open" },
   ]);
@@ -276,5 +280,141 @@ describe("completion", () => {
         issuer: BASE_URL,
       }),
     ).toEqual({ state: "expired" });
+  });
+});
+
+/**
+ * An open personal invitation for the address makes it a join (§4 row 2,
+ * §11, §13 "As built"): the person joins the inviting workspace, as on the
+ * agent path, and the code's grant names that workspace.
+ */
+describe("an invited address", () => {
+  const invite = (email: string) =>
+    callAction(
+      { pool, workspaceId, actor: { kind: "human" as const, userId: OWNER } },
+      "invitations.createPersonalLink",
+      { email },
+    );
+
+  const grantWorkspaces = async (email: string) =>
+    (
+      await (
+        await admin()
+      ).query<{ workspace_id: string }>(
+        `select g.workspace_id from oauth_grants g
+           join workspace_members m on m.id = g.member_id
+           join users u on u.id = m.user_id
+          where lower(u.email) = $1`,
+        [email],
+      )
+    ).rows.map((row) => row.workspace_id);
+
+  const membershipsOf = async (email: string) =>
+    (
+      await (
+        await admin()
+      ).query<{ workspace_id: string; status: string }>(
+        `select m.workspace_id, m.status from workspace_members m
+           join users u on u.id = m.user_id
+          where lower(u.email) = $1 and m.deleted_at is null`,
+        [email],
+      )
+    ).rows;
+
+  const invitationUsed = async (email: string) =>
+    (
+      await (
+        await admin()
+      ).query<{ used: boolean }>(
+        "select member_id is not null as used from invite_links where lower(email) = $1",
+        [email],
+      )
+    ).rows.map((row) => row.used);
+
+  it("joins a new person to the inviting workspace, makes no workspace of their own, and the grant names the inviting one", async () => {
+    await invite(NEW_EMAIL);
+    const requestId = await approved(NEW_EMAIL);
+
+    expect((await poll(requestId)).state).toBe("issued");
+    expect(await membershipsOf(NEW_EMAIL)).toEqual([
+      { workspace_id: workspaceId, status: "active" },
+    ]);
+    expect(await count("select count(*) as n from workspaces")).toBe(1);
+    expect(await invitationUsed(NEW_EMAIL)).toEqual([true]);
+    expect(await grantWorkspaces(NEW_EMAIL)).toEqual([workspaceId]);
+    expect(await count("select count(*) as n from sessions")).toBe(0);
+    expect(await count("select count(*) as n from api_tokens")).toBe(0);
+  });
+
+  it("joins an existing account that has no active membership", async () => {
+    await (await admin()).query(
+      "insert into users (id, name, email, email_verified) values ('user-without-workspace', 'Kofi', $1, true)",
+      [NEW_EMAIL],
+    );
+    await invite(NEW_EMAIL);
+    const requestId = await approved(NEW_EMAIL);
+
+    expect((await poll(requestId)).state).toBe("issued");
+    expect(await membershipsOf(NEW_EMAIL)).toEqual([
+      { workspace_id: workspaceId, status: "active" },
+    ]);
+    expect(await count("select count(*) as n from workspaces")).toBe(1);
+    expect(await invitationUsed(NEW_EMAIL)).toEqual([true]);
+    expect(await grantWorkspaces(NEW_EMAIL)).toEqual([workspaceId]);
+  });
+
+  it("refuses when the inviting workspace is full, issues no code, and tells the invited person and the inviter", async () => {
+    await invite(NEW_EMAIL);
+    const requestId = await approved(NEW_EMAIL);
+    await (await admin()).query(
+      "insert into tenants (workspace_id, state, region, seats) values ($1, 'active', 'local', 1)",
+      [workspaceId],
+    );
+
+    expect(await poll(requestId)).toEqual({ state: "refused" });
+    expect(await count("select count(*) as n from oauth_codes")).toBe(0);
+    expect(
+      await count("select count(*) as n from users where email = $1", [
+        NEW_EMAIL,
+      ]),
+    ).toBe(0);
+    const { rows } = await (await admin()).query<{
+      payload: { to: string; mailCase: string };
+    }>("select payload from outbox where topic = $1", [
+      AGENT_SIGN_IN_MAIL_TOPIC,
+    ]);
+    const cases = rows.map((row) => [row.payload.mailCase, row.payload.to]);
+    expect(cases).toContainEqual(["workspace_full", NEW_EMAIL]);
+    expect(cases).toContainEqual(["workspace_full_inviter", OWNER_EMAIL]);
+    expect(
+      (
+        await (
+          await admin()
+        ).query<{ refusal: string }>(
+          "select refusal from agent_sign_in_requests where id = $1",
+          [requestId],
+        )
+      ).rows[0]?.refusal,
+    ).toBe("workspace_full");
+  });
+
+  it("connects an account that already has a workspace, as before, and leaves the invitation open", async () => {
+    const OTHER = "user-with-own-workspace";
+    await (await admin()).query(
+      "insert into users (id, name, email, email_verified) values ($1, 'Kofi', $2, true)",
+      [OTHER, NEW_EMAIL],
+    );
+    const own = (
+      await provisionWorkspaceForUser(pool, { id: OTHER, name: "Kofi" })
+    ).workspaceId;
+    await invite(NEW_EMAIL);
+    const requestId = await approved(NEW_EMAIL);
+
+    expect((await poll(requestId)).state).toBe("issued");
+    expect(await grantWorkspaces(NEW_EMAIL)).toEqual([own]);
+    expect(await membershipsOf(NEW_EMAIL)).toEqual([
+      { workspace_id: own, status: "active" },
+    ]);
+    expect(await invitationUsed(NEW_EMAIL)).toEqual([false]);
   });
 });

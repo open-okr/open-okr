@@ -457,7 +457,7 @@ On a cloud every one of these stays the operator's and off the agent surface. Th
 | Changed parameters | The poll answers `refused` and writes nothing | The tab holding the real parameters can still finish the request |
 | Enforced SSO | Domain rule only (`verifiedEnforcedProviderForSignUp`), at start | The form starts that provider's sign-in with a return to the consent screen. Account-level SSO and a second factor still reach S-52's D18 sentence through the mail |
 | Audit | `agent_sign_in.completed`, workspace chain, channel `oauth`, target the OAuth grant | §10 lists channel `mcp` for the agent path; this path issues a grant, not a token |
-| Not yet | An open invitation for the address (S6) | Completion handles the create and connect cases only; S6's join case needs adding here when it lands |
+| An open invitation for the address (S6) | `pollConsentSignIn`, through the agent path's own `joinWithoutSeat`, `joinInvitingWorkspace` and `refuseAtCompletion` | Decided as on the agent path: no account, or an account with no active membership, joins the inviting workspace and gets none of its own. The page shows "You will join {workspace}" with no picker, and the code's grant names the inviting workspace. A full workspace answers `refused`, issues no code, and sends `workspace_full` and `workspace_full_inviter`. The audit row carries `joinedInvitation: true`. An account with a workspace still connects |
 | W1's gap | `sign-up-form.tsx`, `email-confirmed/page.tsx` | The confirmed page's button goes to `next` when `safeNextPath` accepts it, otherwise to sign-in |
 
 ## 14. Scope step-up (T5)
@@ -575,6 +575,8 @@ DATABASE.md, the portability policy entry and the migration are S2's.
 - Given a signed-out visitor at `/oauth/authorize` with a registered client, when they continue with their email, type the number on S-52 and approve, then the waiting tab ends at the client's redirect with a code, no password was typed, and no browser session exists.
 - Given the waiting tab's authorize parameters changed, then no code is issued.
 - Given an instance without mail, then the email option is not shown and password sign-in works as today.
+- Given an open personal invitation for the address and no account, or an account with no active membership, when the visitor continues with their email and approves, then they join the inviting workspace, own no workspace of their own, the invitation is used, and the code's grant names the inviting workspace.
+- Given the same and the inviting workspace is full, then the waiting tab is refused, no code is issued, and the invited person and the inviter are both mailed.
 - Given a sign-up from the consent screen that waits for a confirmation mail, when the mail's link is opened, then the confirmed page's button returns to the consent screen.
 
 ### S8, the first administrator
