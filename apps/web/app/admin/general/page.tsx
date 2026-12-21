@@ -35,6 +35,7 @@ import { InstanceHealthNotice } from "./instance-health-notice";
 import { InstanceNameCard } from "./instance-name-card";
 import { LimitsCard, type WorkspaceLimits } from "./limits-card";
 import { RegistrationCard } from "./registration-card";
+import { SampleCompanyCard } from "./sample-company-card";
 import { SetupCard } from "./setup-card";
 import { UpdateCheckCard } from "./update-check-card";
 import { WorkspaceStateCard } from "./workspace-state-card";
@@ -122,6 +123,22 @@ export default async function GeneralSettingsPage() {
   const canManage =
     (await resolveAccessLevelFor(workspace.workspaceId, workspace.memberId)) >=
     ACCESS_LEVELS.full;
+  // Drawn only while a sample is there to remove (design S13), and only for
+  // somebody the removal would answer. A failed read hides the card rather
+  // than the page: it is an offer, and the dialog reads afresh anyway.
+  const sampleOpen = canManage
+    ? await callAction(
+        {
+          pool: getPool(),
+          workspaceId: workspace.workspaceId,
+          actor: { kind: "human", userId: session.user.id },
+        },
+        "workspace.sampleRemovalPreview",
+        {},
+      )
+        .then((plan) => plan.loadIds.length > 0)
+        .catch(() => false)
+    : false;
   const closeCard = !owns ? null : hold?.kind === "closed" ? (
     <CloseWorkspaceCard
       mode="closed"
@@ -235,6 +252,7 @@ export default async function GeneralSettingsPage() {
        * for `onboardingDone` is true, so only a stored `false` is pending.
        */}
       <SetupCard done={read.settings.onboardingDone !== false} />
+      {sampleOpen ? <SampleCompanyCard /> : null}
       {/*
        * The freeze switch (P6-G25). `workspace.setState` shipped at P2-T09 and
        * no screen ever called it, so P6-T07's rehearsal runbook asked an
