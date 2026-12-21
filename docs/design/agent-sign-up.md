@@ -387,7 +387,7 @@ On a cloud every one of these stays the operator's and off the agent surface. Th
 | `registration-policy.md` | A section: the policy governs the agent path too |
 | `email-verification.md` | A section: an approved request proves the address |
 | `mcp-toolsets.md` | The "Registration" row names the three sign-in tools |
-| TECHNICAL-PLAN §4.1, §4.12, §4.14, §7.2 | The record, the two column changes, the settings, no legacy source |
+| TECHNICAL-PLAN §4.1, §4.12, §4.14, §7.2 | **Written with S2 and S3, not with this design.** Two gates read these sections against the code (`mapping-coverage.test.ts` for §7.2, `settings-map.test.ts` for §4.14), so a row for a table or a setting that does not exist yet fails the build. S2 adds the record, the two column changes and the §7.2 "no legacy source" row with its migration. S3 adds the settings to §4.14 with the registry entries |
 | UIUX-PLAN §6 | S-52, and S-40's email option |
 
 DATABASE.md, the portability policy entry and the migration are S2's.
