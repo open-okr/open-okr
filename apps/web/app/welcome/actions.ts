@@ -21,7 +21,6 @@
  */
 
 import {
-  applyTemplate,
   buildDemoWorkspace,
   callAction,
   OperationError,
@@ -176,10 +175,7 @@ export async function applyStartingTemplate(input: {
 }): Promise<StepResult> {
   const { userId, ...ctx } = await context();
   try {
-    await applyTemplate({
-      pool: ctx.pool,
-      workspaceId: ctx.workspaceId,
-      adminUserId: userId,
+    await callAction(ctx, "workspace.applyStartingTemplate", {
       template: input.template,
     });
   } catch (error) {

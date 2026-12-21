@@ -284,3 +284,41 @@ describe("the next working day", () => {
     expect(startingTemplateFor("none")).toBeUndefined();
   });
 });
+
+describe("the template as a registry action", () => {
+  it("applies a template through the registry, as the wizard does", async () => {
+    const result = (await callAction(
+      await asMember(),
+      "workspace.applyStartingTemplate",
+      { template: "starter" },
+    )) as {
+      applied: string;
+      objectivesCreated: number;
+      alreadySeeded: boolean;
+    };
+    expect(result.applied).toBe("starter");
+    expect(result.alreadySeeded).toBe(false);
+    expect(result.objectivesCreated).toBeGreaterThan(0);
+  });
+
+  it("says so, and writes nothing, when the workspace already holds goals", async () => {
+    await callAction(await asMember(), "workspace.applyStartingTemplate", {
+      template: "starter",
+    });
+    const second = (await callAction(
+      await asMember(),
+      "workspace.applyStartingTemplate",
+      { template: "starter" },
+    )) as { alreadySeeded: boolean; objectivesCreated: number };
+    expect(second.alreadySeeded).toBe(true);
+    expect(second.objectivesCreated).toBe(0);
+  });
+
+  it("refuses a template name the catalogue does not hold", async () => {
+    await expect(
+      callAction(await asMember(), "workspace.applyStartingTemplate", {
+        template: "nonsense",
+      } as never),
+    ).rejects.toThrow();
+  });
+});

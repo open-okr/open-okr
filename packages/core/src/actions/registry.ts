@@ -570,6 +570,7 @@ import {
   unassignTask,
   updateTask,
 } from "./tasks.ts";
+import { applyStartingTemplate } from "./templates.ts";
 import { finishOwnTour, readOwnTour } from "./tour.ts";
 import {
   createWebhook,
@@ -601,6 +602,7 @@ export const ACTION_MAP = {
   "workspace.deletedItems": listDeletedItems,
   "workspace.rename": renameWorkspace,
   "workspace.finishOnboarding": finishOnboarding,
+  "workspace.applyStartingTemplate": applyStartingTemplate,
   "workspace.reopenOnboarding": reopenOnboarding,
   "workspace.changePlan": changeWorkspacePlan,
   "billing.summary": readBilling,
