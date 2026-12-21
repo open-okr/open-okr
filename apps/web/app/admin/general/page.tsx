@@ -6,6 +6,7 @@ import {
   erasureDateFor,
   isCloudEnabled,
   isInstanceAdministrator,
+  readAgentSignInSwitch,
   readInstanceName,
   readRegistrationPolicy,
   readUpdateCheck,
@@ -28,6 +29,7 @@ import { schedulerNotice } from "../../../lib/scheduler-status";
 import { tenantFloor } from "../../../lib/tenant-floor";
 import { getTranslations } from "../../../lib/translations";
 import { requireWorkspace } from "../../../lib/workspace";
+import { AgentSignInCard } from "./agent-sign-in-card";
 import { CloseWorkspaceCard } from "./close-workspace-card";
 import { ConsoleMailNotice } from "./console-mail-notice";
 import { saveEmailConfirmation } from "./email-confirmation-actions";
@@ -96,6 +98,11 @@ export default async function GeneralSettingsPage() {
   const updateCheck = !instanceCardsShown
     ? null
     : await readUpdateCheck(getPool()).catch(() => null);
+  // Plan 0.12.0 S8 (agent-sign-up.md §9). Beside Registration, for the
+  // instance administrator only, and left out rather than failing the page.
+  const agentSignIn = !instanceCardsShown
+    ? null
+    : await readAgentSignInSwitch(getPool()).catch(() => null);
   // Plan 0.8.0 S4. On a cloud the operator decides (Q12), so absent there.
   const emailConfirmation = !instanceCardsShown
     ? null
@@ -174,6 +181,7 @@ export default async function GeneralSettingsPage() {
     instanceName ||
     instanceLanguage ||
     registration ||
+    agentSignIn ||
     emailConfirmation ||
     updateCheck;
   const groupHeading =
@@ -241,6 +249,12 @@ export default async function GeneralSettingsPage() {
             <RegistrationCard
               policy={registration.value}
               source={registration.source}
+            />
+          ) : null}
+          {agentSignIn ? (
+            <AgentSignInCard
+              enabled={agentSignIn.enabled}
+              source={agentSignIn.source}
             />
           ) : null}
           {emailConfirmation ? (

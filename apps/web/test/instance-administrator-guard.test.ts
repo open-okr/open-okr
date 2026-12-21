@@ -11,8 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const resolveInstanceAdministrator = vi.fn();
-const writeSettings = vi.fn();
-const setEmailVerificationMode = vi.fn();
+const callAction = vi.fn();
 
 class NotFound extends Error {}
 
@@ -20,9 +19,7 @@ vi.mock("@openokr/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@openokr/core")>()),
   resolveInstanceAdministrator: (...args: unknown[]) =>
     resolveInstanceAdministrator(...args),
-  writeSettings: (...args: unknown[]) => writeSettings(...args),
-  setEmailVerificationMode: (...args: unknown[]) =>
-    setEmailVerificationMode(...args),
+  callAction: (...args: unknown[]) => callAction(...args),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/navigation", () => ({
@@ -58,8 +55,7 @@ const form = (fields: Record<string, string>): FormData => {
 
 beforeEach(() => {
   resolveInstanceAdministrator.mockReset();
-  writeSettings.mockReset();
-  setEmailVerificationMode.mockReset();
+  callAction.mockReset().mockResolvedValue({});
 });
 
 describe("an instance setting action", () => {
@@ -71,8 +67,7 @@ describe("an instance setting action", () => {
     await expect(
       saveEmailConfirmation(form({ emailVerification: "off" })),
     ).rejects.toBeInstanceOf(NotFound);
-    expect(writeSettings).not.toHaveBeenCalled();
-    expect(setEmailVerificationMode).not.toHaveBeenCalled();
+    expect(callAction).not.toHaveBeenCalled();
   });
 
   it("asks the rule about the signed-in person", async () => {
@@ -86,16 +81,22 @@ describe("an instance setting action", () => {
     );
   });
 
-  it("writes for an instance administrator, naming the first workspace", async () => {
+  it("calls the registry action in the first workspace, as the administrator", async () => {
     resolveInstanceAdministrator.mockResolvedValue({
       workspaceId: "first-workspace",
       memberId: "member-1",
       userId: "user-1",
     });
     await saveSelfHostedLanguage(form({ language: "en" }));
-    expect(writeSettings).toHaveBeenCalledTimes(1);
-    expect(writeSettings.mock.calls[0]?.[3]).toMatchObject({
-      payload: { userId: "user-1", workspaceId: "first-workspace" },
+    await saveEmailConfirmation(form({ emailVerification: "off" }));
+    expect(callAction).toHaveBeenCalledTimes(2);
+    expect(callAction.mock.calls[0]?.[0]).toMatchObject({
+      workspaceId: "first-workspace",
+      actor: { kind: "human", userId: "user-1" },
     });
+    expect(callAction.mock.calls[0]?.[1]).toBe("instance.setLanguage");
+    expect(callAction.mock.calls[0]?.[2]).toEqual({ language: "en" });
+    expect(callAction.mock.calls[1]?.[1]).toBe("instance.setEmailVerification");
+    expect(callAction.mock.calls[1]?.[2]).toEqual({ mode: "off" });
   });
 });

@@ -297,6 +297,13 @@ export interface ActionDefinition<TInput = unknown, TOutput = unknown> {
    * (docs/design/mcp-toolsets.md §2.2). It stays on REST and the command line.
    */
   readonly agentSurface?: false;
+  /**
+   * An instance setting, written by `writeSettings` and recorded on the
+   * instance audit chain rather than through the Operation pipeline (plan
+   * 0.12.0 S8, `actions/instance.ts`). The one reviewed exception; the
+   * registry test admits it only for the names `INSTANCE_WRITE_ACTIONS` lists.
+   */
+  readonly instanceWrite?: true;
   handler(context: ActionCallContext, input: TInput): Promise<TOutput>;
 }
 

@@ -18,5 +18,12 @@ export function agentSignInDeps(): AgentSignInDeps {
     authSecret: env.BETTER_AUTH_SECRET,
     baseUrl: env.BETTER_AUTH_URL,
     limiter: getCache(),
+    // The claim by setup code reads the deployment's own code as the sign-up
+    // hook does (plan 0.12.0 S8, setup-code.md D7).
+    setupCode: {
+      ...(env.OPENOKR_SETUP_CODE
+        ? { environmentCode: env.OPENOKR_SETUP_CODE }
+        : {}),
+    },
   };
 }

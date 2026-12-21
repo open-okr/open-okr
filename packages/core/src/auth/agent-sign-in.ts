@@ -78,12 +78,18 @@ import {
   environmentValue,
   getInstanceSetting,
 } from "../secrets/instance-registry.ts";
-import { readSetting, resolveSetting } from "../secrets/instance-settings.ts";
+import {
+  readSetting,
+  resolveSetting,
+  type SettingSource,
+} from "../secrets/instance-settings.ts";
 import {
   decryptSecret,
   encryptSecret,
   type KeyRing,
 } from "../secrets/key-ring.ts";
+import { checkSetupCode } from "../setup/setup-code.ts";
+import { readSetupState } from "../setup/state.ts";
 import { seatsHeldInTx } from "../tenancy/plans.ts";
 import { readTenant } from "../tenancy/store.ts";
 import { withoutTrailingSlashes } from "../urls.ts";
@@ -218,6 +224,32 @@ export async function agentSignInEnabled(pool: Pool): Promise<boolean> {
   return String(value).trim().toLowerCase() !== "off";
 }
 
+/**
+ * The switch and where it came from, for the card on Admin > General (§9):
+ * a value saved there, then `OPENOKR_AGENT_SIGN_IN`, then on. A saved value
+ * beats the variable, as the registration policy's does.
+ */
+export async function readAgentSignInSwitch(pool: Pool): Promise<{
+  readonly enabled: boolean;
+  readonly source: SettingSource;
+}> {
+  const definition = getInstanceSetting("auth.agentSignIn");
+  if (!definition) {
+    throw new Error(
+      "auth.agentSignIn is not declared in the instance registry",
+    );
+  }
+  const resolved = resolveSetting(
+    await readSetting(pool, "auth.agentSignIn"),
+    environmentValue(definition, process.env),
+    definition.fallback,
+  );
+  return {
+    enabled: String(resolved.value).trim().toLowerCase() !== "off",
+    source: resolved.source,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Refusals the agent is told about
 
@@ -225,7 +257,15 @@ export async function agentSignInEnabled(pool: Pool): Promise<boolean> {
  * Why a start was refused before anything was written. Each sentence is the
  * same for every address (§5, §9, §15), so none says anything about one.
  */
-export type AgentSignInRefusalReason = "off" | "no_mail" | "limit" | "held";
+export type AgentSignInRefusalReason =
+  | "off"
+  | "no_mail"
+  | "limit"
+  | "held"
+  /** A setup code on an unclaimed instance that is not the instance's (S8). */
+  | "setup_code_wrong"
+  /** A setup code on an instance somebody already claimed (S8). */
+  | "already_set_up";
 
 export class AgentSignInRefused extends Error {
   readonly reason: AgentSignInRefusalReason;
@@ -245,6 +285,21 @@ export class AgentSignInRefused extends Error {
     }
   }
 }
+
+/**
+ * The answer to a wrong setup code (§12). The code leads, as the hook's own
+ * `SETUP_CODE_WRONG` does, so an agent can tell it from every other refusal.
+ */
+export const AGENT_SIGN_IN_SETUP_CODE_WRONG_MESSAGE =
+  "SETUP_CODE_WRONG: That setup code is not right. Check it and try again.";
+
+/**
+ * What a setup code on a claimed instance is told (§12). Nothing is written:
+ * the agent is told to start again without the code, which is the ordinary
+ * path by mail.
+ */
+export const AGENT_SIGN_IN_ALREADY_SET_UP =
+  "This instance is already set up. Start again without the setup code.";
 
 export const AGENT_SIGN_IN_OFF_MESSAGE =
   "This instance does not take sign-ins from AI agents.";
@@ -276,6 +331,12 @@ export interface AgentSignInDeps {
    * (`resolveCanSendMail`); a test or a caller that already knows passes it.
    */
   readonly canSendMail?: () => Promise<boolean>;
+  /**
+   * The deployment's own `OPENOKR_SETUP_CODE`, when it set one (S8,
+   * setup-code.md D7). Absent means the code the server made at boot, read
+   * from its stored hash, as the sign-up hook reads it.
+   */
+  readonly setupCode?: { readonly environmentCode?: string };
 }
 
 /** Details the mail and the account need, sealed on the row. */
@@ -284,6 +345,12 @@ interface RequestDetails {
   readonly name?: string;
   readonly workspaceName?: string;
   readonly language?: string;
+  /**
+   * The setup code that claims an unclaimed instance (S8, §12). Sealed with
+   * the rest, carried to the hook by the provisioning authority at the first
+   * poll, and gone with the row. Present only on a claim.
+   */
+  readonly setupCode?: string;
 }
 
 /** A link secret or a session id, digested the way `mcp_sessions` does. */
@@ -732,6 +799,8 @@ const startInput = z.object({
   scopes: z.array(z.enum(TOKEN_SCOPES)).max(3).optional(),
   /** A personal invitation's token for this address (§11, N6). */
   invitationToken: z.string().max(200).optional(),
+  /** The setup code, which claims an unclaimed instance (S8, §12). */
+  setupCode: z.string().max(64).optional(),
   clientName: z.string().max(500),
   /** The MCP session id that started this, raw. Stored as a digest. */
   holder: z.string().min(16).max(512),
@@ -802,6 +871,23 @@ export async function startAgentSignIn(
     throw new AgentSignInRefused("off", AGENT_SIGN_IN_OFF_MESSAGE);
   }
   const email = normaliseEmail(input.email);
+
+  // **The setup code claims an unclaimed instance** (S8, §12). It proves
+  // control of the deployment, so no mail and no page: the request is written
+  // approved and the first poll makes the first account. On a claimed
+  // instance the code claims nothing and the answer says so, with nothing
+  // written; whether an instance is unclaimed is already public at `/setup`.
+  if (input.setupCode !== undefined) {
+    const setup = await readSetupState(deps.pool);
+    if (setup.configured || setup.hasUser) {
+      throw new AgentSignInRefused(
+        "already_set_up",
+        AGENT_SIGN_IN_ALREADY_SET_UP,
+      );
+    }
+    return startSetupCodeClaim(deps, input, settings, email, now);
+  }
+
   // A personal invitation's own token for this address needs no mail (§15,
   // N6), so an instance without mail is refused only after it is read.
   const presentedLinkId = input.invitationToken
@@ -962,6 +1048,121 @@ export async function startAgentSignIn(
           origin: input.origin ?? "mcp",
           purpose: "sign_in",
         },
+      });
+      return id;
+    },
+  );
+
+  return {
+    requestId,
+    number,
+    expiresAt: expiresAt.toISOString(),
+    pollSeconds: AGENT_SIGN_IN_POLL_SECONDS,
+  };
+}
+
+/**
+ * The claim by setup code (S8, §12), on an instance that is unclaimed.
+ *
+ * The limits are counted **before** the code is checked, so a wrong code
+ * spends one of the caller's starts and guessing is bounded by
+ * `perCallerPerHour`. A wrong code writes nothing. The right one writes the
+ * request already approved, with no mail and no outbox row, and the code
+ * sealed in its details for the hook to check again at the first poll.
+ */
+async function startSetupCodeClaim(
+  deps: AgentSignInDeps,
+  input: z.output<typeof startInput>,
+  settings: AgentSignInSettings,
+  email: string,
+  now: Date,
+): Promise<StartedAgentSignIn> {
+  const emailHmac = agentSignInEmailHmac(deps.authSecret, email);
+  const holderHash = hashAgentSignInSecret(input.holder);
+  await checkLimits(deps, settings, {
+    caller: mac(deps.authSecret, `caller:${input.callerAddress}`),
+    holder: holderHash,
+    email: emailHmac,
+  });
+  const verdict = await checkSetupCode(
+    deps.pool,
+    deps.authSecret,
+    input.setupCode,
+    deps.setupCode?.environmentCode,
+  );
+  if (verdict !== "ok") {
+    throw new AgentSignInRefused(
+      "setup_code_wrong",
+      AGENT_SIGN_IN_SETUP_CODE_WRONG_MESSAGE,
+    );
+  }
+
+  const scopes = [...new Set(input.scopes ?? DEFAULT_SCOPES)].sort(
+    (a, b) => TOKEN_SCOPES.indexOf(a) - TOKEN_SCOPES.indexOf(b),
+  );
+  const finalScopes = scopes.length > 0 ? scopes : [...DEFAULT_SCOPES];
+  const clientName =
+    trimTo(input.clientName, CLIENT_NAME_MAX) ?? "an unnamed client";
+  const name = trimTo(input.name, NAME_MAX);
+  const newWorkspaceName = trimTo(input.workspaceName, NAME_MAX);
+  const language = trimTo(input.language, 20);
+  const sealed = sealDetails(deps.ring, {
+    email,
+    ...(name ? { name } : {}),
+    ...(newWorkspaceName ? { workspaceName: newWorkspaceName } : {}),
+    ...(language ? { language } : {}),
+    setupCode: input.setupCode as string,
+  });
+  // Nobody reads the link or the number: there is no mail and no page. Both
+  // are made so the row has the shape every request has.
+  const linkHash = hashAgentSignInSecret(randomBytes(32).toString("base64url"));
+  const number = randomInt(10, 100);
+  const expiresAt = new Date(now.getTime() + settings.collectMinutes * 60_000);
+
+  const requestId = await withContext(
+    drizzle(deps.pool),
+    { agentRequestHash: linkHash, instanceAdmin: true },
+    async (tx) => {
+      // openokr:allow-mutation: there is no Operation to run this through,
+      // for the reason `startAgentSignIn` gives: no workspace and no actor
+      // exist yet. The instance chain rows below record it in the same
+      // transaction.
+      const [row] = await tx
+        .insert(agentSignInRequests)
+        .values({
+          purpose: "sign_in",
+          origin: "mcp",
+          linkHash,
+          holderHash,
+          emailHmac,
+          detailsCiphertext: sealed.ciphertext,
+          detailsDataKey: sealed.dataKey,
+          detailsKeyId: sealed.keyId,
+          number,
+          clientName,
+          requestedScopes: finalScopes,
+          refusal: null,
+          approvedAt: now,
+          expiresAt,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: agentSignInRequests.id });
+      const id = (row as { id: string }).id;
+      await appendInstanceAuditInTx(tx, {
+        action: "agent_sign_in.started",
+        payload: {
+          requestId: id,
+          emailHmac,
+          clientName,
+          origin: "mcp",
+          purpose: "sign_in",
+          setupCode: true,
+        },
+      });
+      await appendInstanceAuditInTx(tx, {
+        action: "agent_sign_in.approved",
+        payload: { requestId: id, by: "setup_code" },
       });
       return id;
     },
@@ -2053,11 +2254,25 @@ export async function completeAgentSignIn(
     return { state: "refused" } as const;
   };
 
-  const current = await classifyAgentSignIn(
-    deps.pool,
-    details.email,
-    row.inviteLinkId ?? undefined,
-  );
+  // **The claim by setup code** (S8, §12): the first account, made through
+  // the unclaimed branch of the hook, which checks the code again from the
+  // authority. Not classified by address: an unclaimed instance answers every
+  // address as closed. An instance somebody claimed since the start refuses.
+  const claimCode = details.setupCode;
+  if (claimCode !== undefined) {
+    const setup = await readSetupState(deps.pool);
+    if (setup.configured || setup.hasUser) {
+      return refuse("policy");
+    }
+  }
+  const current: Classified =
+    claimCode !== undefined
+      ? { mailCase: "create", refusal: null, activeWorkspaceIds: [] }
+      : await classifyAgentSignIn(
+          deps.pool,
+          details.email,
+          row.inviteLinkId ?? undefined,
+        );
   if (current.refusal !== null) {
     return refuse(current.refusal);
   }
@@ -2201,13 +2416,23 @@ export async function completeAgentSignIn(
       // An account with no workspace left (Q6 a): it gets one of its own.
       userId = current.userId;
     } else {
-      userId = await createAgentAccount(deps.auth, {
-        email: details.email,
-        name,
-        ...(details.workspaceName
-          ? { workspaceName: details.workspaceName }
-          : {}),
-      });
+      try {
+        userId = await createAgentAccount(deps.auth, {
+          email: details.email,
+          name,
+          ...(details.workspaceName
+            ? { workspaceName: details.workspaceName }
+            : {}),
+          ...(claimCode !== undefined ? { setupCode: claimCode } : {}),
+        });
+      } catch (error) {
+        // A claim the hook refused: the code changed since the start, or
+        // another claim won. The request is spent and nothing was made.
+        if (claimCode !== undefined) {
+          return { state: "refused" };
+        }
+        throw error;
+      }
       newAccount = true;
     }
     // Finds the workspace the after hook made, or makes it when the hook
@@ -2323,6 +2548,8 @@ export async function createAgentAccount(
     readonly workspaceName?: string;
     /** The invitation the after hook accepts instead of making a workspace. */
     readonly join?: { readonly workspaceId: string; readonly linkId: string };
+    /** The setup code that claims an unclaimed instance (S8). */
+    readonly setupCode?: string;
   },
 ): Promise<string> {
   const context = await auth.$context;
@@ -2331,6 +2558,7 @@ export async function createAgentAccount(
       kind: "agent_sign_in",
       ...(input.workspaceName ? { workspaceName: input.workspaceName } : {}),
       ...(input.join ? { join: input.join } : {}),
+      ...(input.setupCode ? { setupCode: input.setupCode } : {}),
     },
     () =>
       context.internalAdapter.createUser<{ id: string }>(

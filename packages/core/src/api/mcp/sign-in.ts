@@ -93,6 +93,15 @@ const START_INPUT = z.object({
     .describe(
       "A personal invitation's token for this same address, when the person who invited them read it out to you. The person then joins without a mail. A shared workspace link is ignored.",
     ),
+  setupCode: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .optional()
+    .describe(
+      "Only on a new instance nobody has set up yet: the setup code the person who deployed it gave you. It makes their account the first one, without a mail. A wrong code answers SETUP_CODE_WRONG.",
+    ),
 });
 
 const REQUEST_INPUT = z.object({

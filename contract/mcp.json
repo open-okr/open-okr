@@ -243,6 +243,162 @@
       }
     },
     {
+      "name": "instance.finishSetup",
+      "description": "Finish setting up a new instance, as the setup wizard's last step does, optionally naming it. Only the instance's first administrator, and only once.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "instanceName": {
+            "description": "What the instance is called. Leave it out to keep the name the deployment gave it.",
+            "type": "string",
+            "maxLength": 120
+          }
+        }
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {}
+    },
+    {
+      "name": "instance.setRegistrationPolicy",
+      "description": "Choose who may create an account on this instance: only people who are invited, people with a company email address, or anyone.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "invite_only",
+              "company_domains",
+              "open"
+            ],
+            "description": "invite_only: only invited people. company_domains: people with a company email address. open: anyone."
+          }
+        },
+        "required": [
+          "policy"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "policy": "invite_only"
+      }
+    },
+    {
+      "name": "instance.setEmailVerification",
+      "description": "Choose whether a new account must confirm its email address before it signs in: auto asks for it when the instance can send mail, off never does.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "off"
+            ],
+            "description": "auto: confirm when the instance can send mail. off: never ask."
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "mode": "auto"
+      }
+    },
+    {
+      "name": "instance.rename",
+      "description": "Rename the instance, the name every screen, mail and agent connection shows. An empty name goes back to the one the deployment gave it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "The new name. Empty to use the deployment's name again."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "name": "…"
+      }
+    },
+    {
+      "name": "instance.setLanguage",
+      "description": "Choose the language a new workspace and a person with no language of their own start in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "A language code this release ships, such as en or id."
+          }
+        },
+        "required": [
+          "language"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "language": "…"
+      }
+    },
+    {
+      "name": "instance.setAgentSignIn",
+      "description": "Turn signing up and signing in from an AI agent on or off for this instance. The registration policy still decides who may have an account.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "true lets people sign in from their agent; false stops it."
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "enabled": false
+      }
+    },
+    {
       "name": "people.updateOwnProfile",
       "description": "Update the signed-in member's own name, timezone, avatar, bio, primary channel or quiet hours.",
       "inputSchema": {
@@ -15367,6 +15523,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "setupCode": {
+            "description": "Only on a new instance nobody has set up yet: the setup code the person who deployed it gave you. It makes their account the first one, without a mail. A wrong code answers SETUP_CODE_WRONG.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
           }
         }
       },

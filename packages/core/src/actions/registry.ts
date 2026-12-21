@@ -342,6 +342,14 @@ import {
   updateInitiative,
 } from "./initiatives.ts";
 import {
+  finishInstanceSetup,
+  renameInstanceAction,
+  setInstanceAgentSignIn,
+  setInstanceEmailVerification,
+  setInstanceLanguage,
+  setInstanceRegistrationPolicy,
+} from "./instance.ts";
+import {
   acceptLink,
   createPersonalLink,
   createWorkspaceLink,
@@ -619,6 +627,12 @@ export const ACTION_MAP = {
   "workspace.setLifecycle": setWorkspaceLifecycle,
   "workspace.setState": setWorkspaceState,
   "workspace.provision": provisionWorkspace,
+  "instance.finishSetup": finishInstanceSetup,
+  "instance.setRegistrationPolicy": setInstanceRegistrationPolicy,
+  "instance.setEmailVerification": setInstanceEmailVerification,
+  "instance.rename": renameInstanceAction,
+  "instance.setLanguage": setInstanceLanguage,
+  "instance.setAgentSignIn": setInstanceAgentSignIn,
   "people.updateOwnProfile": updateOwnProfile,
   "people.readOwnTour": readOwnTour,
   "people.finishOwnTour": finishOwnTour,

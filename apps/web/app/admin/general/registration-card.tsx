@@ -1,14 +1,12 @@
 import {
+  callAction,
   REGISTRATION_POLICIES,
   type RegistrationPolicy,
   type SettingSource,
-  setRegistrationPolicy,
 } from "@openokr/core";
 import { CardHeader } from "@openokr/ui";
 import { revalidatePath } from "next/cache";
-import { requireInstanceAdministrator } from "../../../lib/instance-administrator";
-import { getPool } from "../../../lib/pool";
-import { getKeyRing } from "../../../lib/secrets";
+import { instanceActionContext } from "../../../lib/instance-administrator";
 import { SettingsFormCard } from "../../../lib/settings-form-card";
 import { getTranslations } from "../../../lib/translations";
 
@@ -30,18 +28,14 @@ async function save(formData: FormData): Promise<void> {
   // (agent-sign-up.md §19 Q4); anybody else gets not-found.
   // On a cloud the policy is the operator's, shared by every customer (D5),
   // and the guard refuses it there.
-  const access = await requireInstanceAdministrator();
-  const pool = getPool();
+  const context = await instanceActionContext();
   const chosen = String(formData.get("registrationPolicy") ?? "");
   const policy = REGISTRATION_POLICIES.find((one) => one === chosen);
   if (policy === undefined) {
     return;
   }
-  await setRegistrationPolicy(pool, getKeyRing(), {
-    policy,
-    userId: access.userId,
-    workspaceId: access.workspaceId,
-  });
+  // The registry action, as REST, the command line and an agent call it.
+  await callAction(context, "instance.setRegistrationPolicy", { policy });
   // The sign-up page reads the policy per request; this card is the only
   // other place that shows it.
   revalidatePath("/admin/general");

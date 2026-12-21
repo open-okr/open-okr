@@ -42,6 +42,13 @@ interface AgentSignInAuthority {
    * makes no workspace of the person's own.
    */
   readonly join?: { readonly workspaceId: string; readonly linkId: string };
+  /**
+   * The setup code that claims an unclaimed instance (plan 0.12.0 S8,
+   * agent-sign-up.md §12). The hook checks it where it checks the wizard's
+   * header, so the first account still cannot be made without it. On a
+   * claimed instance an authority carrying it is refused outright.
+   */
+  readonly setupCode?: string;
 }
 
 interface WorkspaceProvisioningAuthority {

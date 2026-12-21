@@ -36,11 +36,12 @@ import { runOperation } from "../../operations/operation.ts";
 import { richTextFromPlainText } from "../../rich-text/from-text.ts";
 import type { KeyRing } from "../../secrets/key-ring.ts";
 import { defaultMetrics, METRIC } from "../../telemetry/recorder.ts";
+import { isCloudEnabled } from "../../tenancy/settings.ts";
 import { errorFor } from "../errors.ts";
 import { isRichTextField, SERVER_SET_FIELDS, toolNamed } from "./catalogue.ts";
 import { isResearchTool, runResearchTool } from "./research.ts";
 import type { ToolsetName } from "./toolset-data.ts";
-import { toolsetRefusal } from "./toolsets.ts";
+import { isInstanceTool, toolsetRefusal } from "./toolsets.ts";
 
 export interface DispatchPrincipal {
   readonly workspaceId: string;
@@ -354,7 +355,12 @@ async function runTool(
   startedAt: number,
 ): Promise<ToolRun> {
   const tool = toolNamed(name);
-  if (!tool) {
+  // An instance setting's tool does not exist on a cloud, where the operator
+  // decides (plan 0.12.0 S8): answered exactly as an unknown tool is.
+  if (
+    !tool ||
+    (isInstanceTool(name) && (await isCloudEnabled(pool).catch(() => true)))
+  ) {
     return {
       result: refusal(`There is no tool called "${name}".`),
       outcome: "unknown_tool",

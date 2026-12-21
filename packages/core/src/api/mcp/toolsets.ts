@@ -114,3 +114,22 @@ export function toolsetRefusal(
   const toolset = toolsetOf(name);
   return `${name} is in the ${toolset} toolset, which this connection did not choose. Add ?toolsets=${[...chosen, toolset].join(",")} to the server address.`;
 }
+
+/**
+ * An instance setting's tool (`actions/instance.ts`, plan 0.12.0 S8). These
+ * are the operator's on a cloud, so there they are neither listed nor
+ * callable (agent-sign-up.md §12).
+ */
+export function isInstanceTool(name: string): boolean {
+  return name.startsWith("instance.");
+}
+
+/** The tools this instance has, from the ones a connection would be shown. */
+export function offeredOnThisInstance<T extends Pick<McpTool, "name">>(
+  tools: readonly T[],
+  cloud: boolean,
+): T[] {
+  return cloud
+    ? tools.filter((tool) => !isInstanceTool(tool.name))
+    : [...tools];
+}

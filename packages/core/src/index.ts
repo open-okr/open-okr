@@ -386,7 +386,9 @@ export {
   type ToolsetName,
 } from "./api/mcp/toolset-data.ts";
 export {
+  isInstanceTool,
   NEEDS_APPROVAL_PREFIX,
+  offeredOnThisInstance,
   offeredTools,
   offeredWithStepUp,
   parseToolsets,
@@ -602,6 +604,7 @@ export {
   decideAgentSignIn,
   pollAgentSignIn,
   readAgentSignInSettings,
+  readAgentSignInSwitch,
   type StartedAgentSignIn,
   startAgentSignIn,
   startAgentStepUp,

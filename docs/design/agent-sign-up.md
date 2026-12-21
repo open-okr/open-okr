@@ -414,6 +414,22 @@ On a cloud every one of these stays the operator's and off the agent surface. Th
 | Actions guarded | The instance name, the default language, the registration policy, email confirmation, and the update check, which the table above did not list but is just as instance-wide |
 | Admin > General | The instance group and its cards are drawn only for somebody the rule passes. Another workspace's owner sees the workspace half only |
 
+**As built (S8, decisions by the owner on 21 December 2026: the instance-write exception, cloud filtering, and the administrator for finishing setup).**
+
+| Point | As built |
+|---|---|
+| The claim, start | `setupCode` on `account.startSignIn`. On an unclaimed instance the caller's limits are counted first, then `checkSetupCode` with `OPENOKR_SETUP_CODE` or the stored hash. Wrong or absent answers `SETUP_CODE_WRONG: That setup code is not right. Check it and try again.`, writes nothing, and has spent one of the caller's `perCallerPerHour` starts. Right writes the request already approved, with no mail, no outbox row and no page, works without a mail transport (N6), and audits `agent_sign_in.started` with `setupCode: true` and `agent_sign_in.approved` with `by: "setup_code"` |
+| The code at rest | Sealed with the request's other details (envelope-encrypted), never in the clear, and gone with the row |
+| A claimed instance | `This instance is already set up. Start again without the setup code.`, refused with nothing written. "Ignored" in the paragraph above read as refused: an answer that started a mail request instead would not say it is already set up on an instance without mail |
+| The claim, first poll | Not classified by address. Refused when an account appeared since the start. The account is made by `createAgentAccount` with the code in the `agent_sign_in` provisioning authority; the hook's unclaimed branch checks it there instead of the header. The after hook makes the workspace, named as asked, so the first account is the instance administrator |
+| A claim that lost | The hook refuses an authority carrying a setup code on a claimed instance (`ALREADY_SET_UP`), so the authority exception cannot admit a second account past the policy. The poll answers `refused` |
+| The actions | `actions/instance.ts`: `instance.finishSetup`, `instance.setRegistrationPolicy`, `instance.setEmailVerification`, `instance.rename`, `instance.setLanguage`, `instance.setAgentSignIn`. Declared `full`. Enforced: `resolveInstanceAdministrator` for the human caller, and the call's workspace must be the first workspace, else not-found (`No such setting.`) |
+| The pipeline exception | The actions call the existing setters (`writeSettings` and the instance audit chain), not `runOperation`, because an instance setting is not workspace data. They carry `instanceWrite: true` and `runsThroughPipeline: false`; `registry.test.ts` admits exactly the six names in `INSTANCE_WRITE_ACTIONS` and no other write outside the pipeline |
+| `instance.finishSetup` | The wizard's last step: refused with `conflict` once configured; stores the name only when it differs from the resolved one. The wizard's server action now needs the instance administrator too, which the claiming sign-up already is, because its hook makes the first workspace before the wizard calls it. The deployment scripts never call it and claim exactly as before |
+| `instance.setAgentSignIn` | Called by the Agent sign-in card on Admin > General beside Registration (`agent-sign-in-card.tsx`), shown only to the instance administrator, written to the instance chain as `instance.agent_sign_in_set`. A value saved there beats `OPENOKR_AGENT_SIGN_IN`, as the registration policy's beats its variable, so the card stays editable and names the source in force (`readAgentSignInSwitch`). The operator's Instance screen (S-47) has no switch for it yet; on a cloud it follows the variable |
+| The screens | Registration, email confirmation, the name, the language and the wizard's finish call the registry actions through `instanceActionContext` (`apps/web/lib/instance-administrator.ts`). The update check keeps its own server action behind the same guard |
+| On a cloud | The six tools are in the `setup` toolset, dropped from `tools/list` by `offeredOnThisInstance`, and a call answers `There is no tool called ...` as an unknown tool does. REST and the command line meet the handler's not-found |
+
 ## 13. Consent screen email sign-in (S7), and W1's gap
 
 | Today | After |

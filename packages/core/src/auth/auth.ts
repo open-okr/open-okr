@@ -1364,6 +1364,11 @@ export function createAuth(options: AuthOptions) {
             // Whoever runs the wizard is the operator who deployed it, so
             // there is nobody to prove the address to.
             const setup = await readSetupState(options.pool);
+            const claimAuthority = currentProvisioningAuthority();
+            const claimCode =
+              claimAuthority?.kind === "agent_sign_in"
+                ? claimAuthority.setupCode
+                : undefined;
             if (!setup.configured && !setup.hasUser) {
               // **The claim needs the setup code** (docs/design/setup-code.md
               // D7, D8). Here, beside the rule it narrows, so no route that
@@ -1371,10 +1376,12 @@ export function createAuth(options: AuthOptions) {
               // claimed instance never reads the header. Not 403, for the
               // reason the registration refusal below gives.
               if (options.setupCode) {
+                // An agent's claim carries the code in its authority rather
+                // than a header (plan 0.12.0 S8); the check is the same.
                 const verdict = await checkSetupCode(
                   options.pool,
                   options.secret,
-                  hookContext?.headers?.get(SETUP_CODE_HEADER),
+                  claimCode ?? hookContext?.headers?.get(SETUP_CODE_HEADER),
                   options.setupCode.environmentCode,
                 );
                 if (verdict !== "ok") {
@@ -1389,6 +1396,17 @@ export function createAuth(options: AuthOptions) {
                 }
               }
               return { data: { ...user, emailVerified: true } };
+            }
+
+            // **A claim that lost** (plan 0.12.0 S8). An agent's setup code
+            // claims an unclaimed instance and nothing else: once anybody has
+            // an account, the authority exception below must not admit a
+            // second account past the policy.
+            if (claimCode !== undefined) {
+              throw new APIError("UNPROCESSABLE_ENTITY", {
+                message: "This instance is already set up.",
+                code: "ALREADY_SET_UP",
+              });
             }
 
             // **An invitation is the exception, and the only one** (P6-G06b).

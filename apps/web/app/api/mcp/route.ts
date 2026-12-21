@@ -72,11 +72,13 @@ import {
   type GrantPrincipal,
   holdsEveryScope,
   initializeVersion,
+  isCloudEnabled,
   MCP_PROMPTS,
   MCP_RESOURCES,
   MCP_TOOLS,
   negotiateVersion,
   newSessionId,
+  offeredOnThisInstance,
   offeredTools,
   offeredWithStepUp,
   originAllowed,
@@ -395,10 +397,10 @@ async function answerSignedOut(
     );
   }
 
-  const chosenTools = offeredTools(
-    MCP_TOOLS,
-    SIGNED_OUT_SCOPES,
-    chosen.toolsets,
+  // The instance settings' tools are not on a cloud at all (plan 0.12.0 S8).
+  const chosenTools = offeredOnThisInstance(
+    offeredTools(MCP_TOOLS, SIGNED_OUT_SCOPES, chosen.toolsets),
+    await isCloudEnabled(getPool()).catch(() => true),
   );
   // The sign-in tools first, then the tools a read and write connection will
   // have, so a client that lists once still has them after sign-in.
@@ -680,12 +682,20 @@ async function answer(request: NextRequest): Promise<Response> {
   const ring = getKeyRing();
   // A session that can step up also lists what it would need to ask for,
   // each saying so, and the sign-in tools to ask with (§14, Listing).
+  // The instance settings' tools are not on a cloud at all (plan 0.12.0 S8).
+  const cloud = await isCloudEnabled(getPool()).catch(() => true);
   const offered = canStepUp
     ? [
         ...SIGN_IN_TOOLS,
-        ...offeredWithStepUp(MCP_TOOLS, resolved.scopes, chosen.toolsets),
+        ...offeredOnThisInstance(
+          offeredWithStepUp(MCP_TOOLS, resolved.scopes, chosen.toolsets),
+          cloud,
+        ),
       ]
-    : offeredTools(MCP_TOOLS, resolved.scopes, chosen.toolsets);
+    : offeredOnThisInstance(
+        offeredTools(MCP_TOOLS, resolved.scopes, chosen.toolsets),
+        cloud,
+      );
   const tokenScopes = stepUp?.tokenScopes ?? resolved.scopes;
   const clientName = stepUp?.clientName ?? null;
   const address = callerAddress(request.headers);

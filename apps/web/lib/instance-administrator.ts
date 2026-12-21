@@ -4,6 +4,7 @@ import {
 } from "@openokr/core";
 import { notFound } from "next/navigation";
 import { getPool } from "./pool";
+import { getKeyRing } from "./secrets";
 import { requireSession } from "./session";
 
 /**
@@ -27,4 +28,20 @@ export async function requireInstanceAdministrator(): Promise<InstanceAdministra
     notFound();
   }
   return administrator;
+}
+
+/**
+ * The call context for one of the `instance.*` registry actions (plan 0.12.0
+ * S8): the instance administrator, in the first workspace, which is where
+ * the action requires the call to be made. The screens then call the same
+ * thing REST, the command line and an agent do. Not-found for anybody else.
+ */
+export async function instanceActionContext() {
+  const administrator = await requireInstanceAdministrator();
+  return {
+    pool: getPool(),
+    workspaceId: administrator.workspaceId,
+    actor: { kind: "human" as const, userId: administrator.userId },
+    ring: getKeyRing(),
+  };
 }

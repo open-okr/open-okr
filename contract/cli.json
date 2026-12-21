@@ -309,6 +309,117 @@
       "pages": false
     },
     {
+      "name": "instance finishSetup",
+      "action": "instance.finishSetup",
+      "method": "POST",
+      "path": "/instance/finishSetup",
+      "scope": "write",
+      "summary": "Finish setting up a new instance, as the setup wizard's last step does, optionally naming it. Only the instance's first administrator, and only once.",
+      "flags": [
+        {
+          "name": "instance-name",
+          "field": "instanceName",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance setRegistrationPolicy",
+      "action": "instance.setRegistrationPolicy",
+      "method": "POST",
+      "path": "/instance/setRegistrationPolicy",
+      "scope": "write",
+      "summary": "Choose who may create an account on this instance: only people who are invited, people with a company email address, or anyone.",
+      "flags": [
+        {
+          "name": "policy",
+          "field": "policy",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "invite_only",
+            "company_domains",
+            "open"
+          ]
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance setEmailVerification",
+      "action": "instance.setEmailVerification",
+      "method": "POST",
+      "path": "/instance/setEmailVerification",
+      "scope": "write",
+      "summary": "Choose whether a new account must confirm its email address before it signs in: auto asks for it when the instance can send mail, off never does.",
+      "flags": [
+        {
+          "name": "mode",
+          "field": "mode",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "auto",
+            "off"
+          ]
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance rename",
+      "action": "instance.rename",
+      "method": "POST",
+      "path": "/instance/rename",
+      "scope": "write",
+      "summary": "Rename the instance, the name every screen, mail and agent connection shows. An empty name goes back to the one the deployment gave it.",
+      "flags": [
+        {
+          "name": "name",
+          "field": "name",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance setLanguage",
+      "action": "instance.setLanguage",
+      "method": "POST",
+      "path": "/instance/setLanguage",
+      "scope": "write",
+      "summary": "Choose the language a new workspace and a person with no language of their own start in.",
+      "flags": [
+        {
+          "name": "language",
+          "field": "language",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance setAgentSignIn",
+      "action": "instance.setAgentSignIn",
+      "method": "POST",
+      "path": "/instance/setAgentSignIn",
+      "scope": "write",
+      "summary": "Turn signing up and signing in from an AI agent on or off for this instance. The registration policy still decides who may have an account.",
+      "flags": [
+        {
+          "name": "enabled",
+          "field": "enabled",
+          "type": "boolean",
+          "required": true
+        }
+      ],
+      "pages": false
+    },
+    {
       "name": "people updateOwnProfile",
       "action": "people.updateOwnProfile",
       "method": "POST",

@@ -1,9 +1,9 @@
 "use server";
 
-import { writeSettings } from "@openokr/core";
+import { callAction, writeSettings } from "@openokr/core";
 import { isShippedLocale } from "@openokr/formats";
 import { revalidatePath } from "next/cache";
-import { requireInstanceAdministrator } from "./instance-administrator";
+import { instanceActionContext } from "./instance-administrator";
 import { requireOperator } from "./operator";
 import { getPool } from "./pool";
 import { getKeyRing } from "./secrets";
@@ -31,9 +31,14 @@ async function save(
 
 export async function saveSelfHostedLanguage(form: FormData): Promise<void> {
   // A `full` member of the instance's first workspace, never on a cloud
-  // (agent-sign-up.md §19 Q4).
-  const { userId, workspaceId } = await requireInstanceAdministrator();
-  await save(form, { userId, workspaceId }, "admin");
+  // (agent-sign-up.md §19 Q4), through the registry action (plan 0.12.0 S8).
+  const context = await instanceActionContext();
+  const language = form.get("language");
+  if (!isShippedLocale(language)) {
+    return;
+  }
+  await callAction(context, "instance.setLanguage", { language });
+  revalidatePath("/", "layout");
 }
 
 export async function saveOperatorLanguage(form: FormData): Promise<void> {

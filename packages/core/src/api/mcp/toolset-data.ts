@@ -108,6 +108,14 @@ export const TOOLSETS: Readonly<Record<ToolsetName, ReadonlySet<string>>> = {
     "billing.startCheckout",
     "billing.openPortal",
     "billing.buyCredits",
+    // A fresh self-hosted instance is set up from an agent (plan 0.12.0 S8).
+    // Never listed on a cloud: `offeredOnThisInstance` drops them there.
+    "instance.finishSetup",
+    "instance.setRegistrationPolicy",
+    "instance.setEmailVerification",
+    "instance.rename",
+    "instance.setLanguage",
+    "instance.setAgentSignIn",
   ]),
   work: new Set([
     "initiatives.keyResults",
