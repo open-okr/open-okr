@@ -650,8 +650,22 @@ async function answer(request: NextRequest): Promise<Response> {
   // An OAuth grant calling a tool above its scopes is a 403 with
   // `insufficient_scope` (§14), which is what makes a hosted client run
   // authorize again for the wider scope. Recorded as the dispatch records
-  // its own refusal. A tool nested inside a write is still a tool result:
-  // the transport cannot see it before the call runs.
+  // its own refusal.
+  const insufficientScope = (tool: string, needed: string, nested?: string) =>
+    problem(
+      403,
+      {
+        error: "insufficient_scope",
+        // The nested action's name only, never what the proposal held.
+        error_description: `${tool}${nested && nested !== tool ? ` runs ${nested}, which` : ""} needs the ${needed} scope. Ask the person to approve it again with that scope.`,
+      },
+      {
+        "www-authenticate": challengeHeader(issuer, {
+          error: "insufficient_scope",
+          scope: scopesToAsk(resolved.scopes, needed).join(" "),
+        }),
+      },
+    );
   const called = toolCallOf(body);
   if (resolved.via === "grant" && called) {
     const needed = scopeShortfall(principal, called.name);
@@ -663,21 +677,21 @@ async function answer(request: NextRequest): Promise<Response> {
         needed,
         called.input,
       );
-      return problem(
-        403,
-        {
-          error: "insufficient_scope",
-          error_description: `${called.name} needs the ${needed} scope. Ask the person to approve it again with that scope.`,
-        },
-        {
-          "www-authenticate": challengeHeader(issuer, {
-            error: "insufficient_scope",
-            scope: scopesToAsk(resolved.scopes, needed).join(" "),
-          }),
-        },
-      );
+      return insufficientScope(called.name, needed);
     }
   }
+  // An action nested inside a write, such as the destructive one a proposal
+  // applies, only shows once the call runs. The ceiling refuses it before
+  // anything commits and the dispatch records the refusal, so a grant gets
+  // the same 403 afterwards in place of the tool result. Only for a single
+  // `tools/call`: in anything else the other answers would be lost.
+  const nested: {
+    shortfall?: {
+      readonly tool: string;
+      readonly needed: string;
+      readonly action: string;
+    };
+  } = {};
 
   const ring = getKeyRing();
   // A session that can step up also lists what it would need to ask for,
@@ -742,7 +756,12 @@ async function answer(request: NextRequest): Promise<Response> {
               clientName,
             },
           )
-        : dispatchTool(pool, principal, name, input, ring),
+        : dispatchTool(pool, principal, name, input, ring).then((result) => {
+            if (resolved.via === "grant" && called && result.scopeShortfall) {
+              nested.shortfall = { tool: name, ...result.scopeShortfall };
+            }
+            return result;
+          }),
     readResource: (uri) =>
       dispatchResource(pool, principal, uri, MCP_RESOURCES, ring),
   });
@@ -752,6 +771,10 @@ async function answer(request: NextRequest): Promise<Response> {
   // library answers it (see `initializeVersion`).
   const settled = settleInitialize(body, read.raw);
   const answered = await forward(server, request, settled.rawBody);
+  if (nested.shortfall) {
+    const { tool, needed, action } = nested.shortfall;
+    return insufficientScope(tool, needed, action);
+  }
 
   // An `initialize` that worked opens a session, and its identifier goes back
   // in the header a client sends on everything after it. A grant's and an

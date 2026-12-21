@@ -145,6 +145,18 @@ export async function recordScopeRefusal(
 export interface DispatchResult {
   readonly text: string;
   readonly isError: boolean;
+  /**
+   * Set when an action the tool ran inside itself was refused by the scope
+   * ceiling (token-scope-ceiling.md C4), such as `proposals.apply` reaching a
+   * destructive action. The refusal is already recorded and the call's
+   * Operation rolled back. The transport answers an OAuth grant with the
+   * same 403 it gives a tool above its scopes (agent-sign-up.md §14), which
+   * it cannot see before the call runs. Every other connection keeps `text`.
+   */
+  readonly scopeShortfall?: {
+    readonly needed: string;
+    readonly action: string;
+  };
 }
 
 const refusal = (text: string): DispatchResult => ({ text, isError: true });
@@ -481,11 +493,14 @@ async function runTool(
         durationMs: Math.round(performance.now() - startedAt),
       });
       return {
-        result: refusal(
-          principal.canStepUp
-            ? stepUpRefusal(name, error.needs, principal.scopes, error.action)
-            : error.message,
-        ),
+        result: {
+          ...refusal(
+            principal.canStepUp
+              ? stepUpRefusal(name, error.needs, principal.scopes, error.action)
+              : error.message,
+          ),
+          scopeShortfall: { needed: error.needs, action: error.action },
+        },
         outcome: "refused_scope",
         tool: known,
       };

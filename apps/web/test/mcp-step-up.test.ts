@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * | Connection | Above its scopes |
  * |---|---|
  * | A session bound to an agent token | Lists what it would need to ask for, and the sign-in tools to ask with |
- * | An OAuth grant | 403 with `error="insufficient_scope"`, `scope` and `resource_metadata` |
+ * | An OAuth grant | 403 with `error="insufficient_scope"`, `scope` and `resource_metadata`, for a tool above its scopes and for one a tool runs inside itself |
  * | An agent token with no session | Unchanged |
  *
  * Mocked at the database edge, as the sign-in route test is. The service
@@ -27,6 +27,7 @@ const resolveAgentPrincipal = vi.fn();
 const agentSignInEnabled = vi.fn();
 const recordScopeRefusal = vi.fn();
 const dispatchStepUpTool = vi.fn();
+const dispatchTool = vi.fn();
 const resolveSessionPrincipal = vi.fn();
 const readAgentSignInSettings = vi.fn();
 const dispatchSignInTool = vi.fn();
@@ -92,6 +93,7 @@ vi.mock("@openokr/core", async (importOriginal) => ({
   agentSignInEnabled,
   recordScopeRefusal,
   dispatchStepUpTool,
+  dispatchTool,
   dispatchSignInTool,
   recordSessionFor,
   sessionFor,
@@ -163,6 +165,41 @@ const tools = () =>
     ]),
   );
 
+/**
+ * The protocol running the tool the request calls through the dispatch the
+ * route built, and answering with what the dispatch returned.
+ */
+const runsTheCall = () =>
+  handle.mockImplementation(async (request: Request) => {
+    const { params } = (await request.json()) as {
+      params: { name: string; arguments: Record<string, unknown> };
+    };
+    const outcome = (await lastConfig?.dispatch(
+      params.name,
+      params.arguments,
+    )) as { text: string; isError: boolean };
+    return new Response(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 7,
+        result: {
+          content: [{ type: "text", text: outcome.text }],
+          isError: outcome.isError,
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  });
+
+/** What the dispatch returns when the ceiling refuses an applied proposal. */
+const NESTED_REFUSAL = {
+  text: "This runs goals.delete, which needs the destructive scope. This token has: read, write.",
+  isError: true,
+  scopeShortfall: { needed: "destructive", action: "goals.delete" },
+};
+
+const PROPOSAL = "00000000-0000-4000-8000-000000000001";
+
 beforeEach(() => {
   for (const mock of [
     rateLimit,
@@ -175,6 +212,7 @@ beforeEach(() => {
     agentSignInEnabled,
     recordScopeRefusal,
     dispatchStepUpTool,
+    dispatchTool,
     dispatchSignInTool,
     recordSessionFor,
     sessionFor,
@@ -270,6 +308,45 @@ describe("an agent token with no session", () => {
   });
 });
 
+describe("a write tool that runs a destructive action inside itself", () => {
+  it("is still a tool result naming account.startSignIn for a session bound to an agent token", async () => {
+    dispatchTool.mockResolvedValue({
+      ...NESTED_REFUSAL,
+      text: "proposals.apply runs goals.delete, which needs the destructive scope. Call account.startSignIn with scopes read, write, destructive, and ask the person to approve.",
+    });
+    runsTheCall();
+    const response = await mcp.POST(
+      rpc(call("proposals.apply", { id: PROPOSAL }), {
+        headers: { "mcp-session-id": core.newSessionId(SECRET) },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const text = (await response.json()).result.content[0].text as string;
+    expect(text).toContain("destructive");
+    expect(text).toContain("account.startSignIn");
+  });
+
+  it("is still a tool result for an agent token with no session", async () => {
+    resolveAgentPrincipal.mockResolvedValue({
+      ...SIGNED_IN,
+      session: undefined,
+    });
+    dispatchTool.mockResolvedValue(NESTED_REFUSAL);
+    runsTheCall();
+    const response = await mcp.POST(
+      rpc(call("proposals.apply", { id: PROPOSAL }), {
+        path: "/api/mcp?toolsets=core,work",
+        headers: { authorization: "Bearer okr_mcp_example" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).result).toEqual({
+      content: [{ type: "text", text: NESTED_REFUSAL.text }],
+      isError: true,
+    });
+  });
+});
+
 describe("an OAuth grant", () => {
   it("answers a tool above its scopes with 403 insufficient_scope, naming the scope and the metadata", async () => {
     resolveAgentPrincipal.mockResolvedValue(GRANT);
@@ -310,6 +387,40 @@ describe("an OAuth grant", () => {
     );
     expect(tools().has("account.startSignIn")).toBe(false);
     expect(tools().has("goals.delete")).toBe(false);
+  });
+
+  it("answers a destructive action a write tool runs inside itself with the same 403, and nothing of the proposal", async () => {
+    resolveAgentPrincipal.mockResolvedValue(GRANT);
+    dispatchTool.mockResolvedValue(NESTED_REFUSAL);
+    runsTheCall();
+    const response = await mcp.POST(
+      rpc(call("proposals.apply", { id: PROPOSAL }), {
+        path: "/api/mcp?toolsets=core,work",
+        headers: { authorization: "Bearer an-access-token" },
+      }),
+    );
+    expect(response.status).toBe(403);
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge).toContain('error="insufficient_scope"');
+    expect(challenge).toContain('scope="read write destructive"');
+    expect(challenge).toContain(
+      `resource_metadata="${ISSUER}/.well-known/oauth-protected-resource`,
+    );
+    const answer = await response.json();
+    expect(answer).toEqual({
+      error: "insufficient_scope",
+      error_description:
+        "proposals.apply runs goals.delete, which needs the destructive scope. Ask the person to approve it again with that scope.",
+    });
+    expect(dispatchTool).toHaveBeenCalledWith(
+      pool,
+      expect.objectContaining({ connection: { grantId: "grant-1" } }),
+      "proposals.apply",
+      { id: PROPOSAL },
+      undefined,
+    );
+    // The dispatch recorded the refusal itself; the route does not again.
+    expect(recordScopeRefusal).not.toHaveBeenCalled();
   });
 
   it("lets a tool it holds the scope for through to the protocol", async () => {
