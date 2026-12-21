@@ -562,5 +562,4 @@ There are two places to cut early.
 |---|---|---|
 | S7 | The consent-screen sign-in is audited with channel `oauth`, not `mcp` | A naming choice for Akmal |
 | S1-Q4 | If the first workspace is deleted, nobody may change instance settings from the screen | Fails closed on purpose; a recovery path is a product decision |
-| H3 | Loading the sample company a second time into one workspace fails halfway ("The sponsor must be an active person") and leaves its people | The wizard loads it once; the ledger lets removal clean up |
 

@@ -367,4 +367,56 @@ describe("removing the sample company", () => {
     expect(open.length).toBeGreaterThan(0);
     expect(open.every((row) => row.load_id !== first)).toBe(true);
   });
+
+  it("loads again after the founder's row moved in the table (the directory has no order)", async () => {
+    await load();
+    await remove();
+    // An update writes a new row version, so the founder is no longer the
+    // first row a bare select returns. The agents are.
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update workspace_members set title = 'Founder', updated_at = now() where id = $1",
+      [await founderMemberId()],
+    );
+    const rebuilt = await load();
+    expect(rebuilt.alreadySeeded).toBe(false);
+    const cycles = await wb.admin.query<{ sponsor_id: string | null }>(
+      `select sponsor_id from cycles
+        where workspace_id = $1 and deleted_at is null and sponsor_id is not null`,
+      [workspaceId],
+    );
+    expect(cycles.rows.length).toBeGreaterThan(0);
+    expect(cycles.rows.every((row) => row.sponsor_id === null)).toBe(false);
+    const sponsors = await wb.admin.query<{ kind: string }>(
+      `select m.kind from cycles c join workspace_members m on m.id = c.sponsor_id
+        where c.workspace_id = $1 and c.deleted_at is null`,
+      [workspaceId],
+    );
+    expect(sponsors.rows.every((row) => row.kind === "human")).toBe(true);
+  });
+
+  it("builds nothing and records nothing when loaded twice without a removal", async () => {
+    await load();
+    const before = await ledger();
+    const again = await load();
+    expect(again.alreadySeeded).toBe(true);
+    expect(await ledger()).toHaveLength(before.length);
+  });
+
+  it("creates nothing when the loading user has no active member", async () => {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update workspace_members set status = 'suspended' where workspace_id = $1 and user_id = $2",
+      [workspaceId, OWNER],
+    );
+    // Refused before anything is written: the access check no longer finds
+    // the workspace for a member who is not active.
+    await expect(load()).rejects.toThrow("No such workspace.");
+    expect(await ledger()).toHaveLength(0);
+    const { rows } = await wb.admin.query<{ n: string }>(
+      "select count(*) n from workspace_members where workspace_id = $1 and user_id is null and kind = 'human'",
+      [workspaceId],
+    );
+    expect(Number(rows[0]?.n)).toBe(0);
+  });
 });

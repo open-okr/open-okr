@@ -50,9 +50,11 @@ import {
   newId,
   type SampleSubjectType,
   sampleRecords,
+  withWorkspace,
   workspaceMembers,
 } from "@openokr/db";
 import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 import { callAction } from "../actions/registry.ts";
 import { runOperation } from "../operations/operation.ts";
@@ -263,9 +265,27 @@ async function createCast(
 ): Promise<Map<CastKey, string>> {
   const byKey = new Map<CastKey, string>();
 
-  // The founding member is the person running the demo. They keep their name.
-  const directory = await callAction(context, "people.directory", {});
-  const founder = directory[0];
+  // The founding member is the person running the demo. They are found by
+  // their user account, never by position: `people.directory` has no order,
+  // so its first row is whichever row the database stored first. After a
+  // removal that is often an agent, which cannot sponsor a cycle.
+  const [founder] = await withWorkspace(
+    drizzle(demo.pool),
+    demo.workspaceId,
+    (tx) =>
+      tx
+        .select({ id: workspaceMembers.id })
+        .from(workspaceMembers)
+        .where(
+          activeOnly(
+            workspaceMembers,
+            eq(workspaceMembers.workspaceId, demo.workspaceId),
+            eq(workspaceMembers.userId, demo.adminUserId),
+            eq(workspaceMembers.status, "active"),
+          ),
+        )
+        .limit(1),
+  );
   if (!founder) {
     throw new Error("The workspace has no members. Run the wizard first.");
   }
