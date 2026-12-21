@@ -71,6 +71,7 @@ import type { NextRequest } from "next/server";
 import { getCache } from "../../../lib/cache";
 import { getInstanceName } from "../../../lib/instance-name";
 import { instanceIssuer } from "../../../lib/issuer";
+import { parseClientInfo } from "../../../lib/mcp-client-info";
 import { getPool } from "../../../lib/pool";
 import { retryAfter } from "../../../lib/retry-after";
 import { getKeyRing } from "../../../lib/secrets";
@@ -331,9 +332,11 @@ async function answer(request: NextRequest): Promise<Response> {
   // the protocol library's, so it is written into the request before the
   // library answers it (see `initializeVersion`).
   let initialized: string | null = null;
+  let clientInfo = parseClientInfo(undefined);
   if (methodOf(body) === "initialize") {
     const init = body as { params?: Record<string, unknown> };
     initialized = initializeVersion(init.params?.protocolVersion);
+    clientInfo = parseClientInfo(init.params);
     rawBody = JSON.stringify({
       ...init,
       params: { ...(init.params ?? {}), protocolVersion: initialized },
@@ -365,6 +368,8 @@ async function answer(request: NextRequest): Promise<Response> {
       grantId: resolved.grantId,
       sessionId,
       protocolVersion: initialized ?? version,
+      clientName: clientInfo.clientName,
+      clientVersion: clientInfo.clientVersion,
       now: new Date(),
     });
     const headers = new Headers(answered.headers);
