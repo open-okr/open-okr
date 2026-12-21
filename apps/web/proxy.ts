@@ -150,7 +150,18 @@ const PUBLIC_PREFIXES = [
   // The agent that fetches them has no session, and they hold the endpoint
   // and the instance's name, both public already.
   "/agent-setup/",
+  // **The agent approval page, S-52** (docs/design/agent-sign-up.md §8). The
+  // person opening it from a mail has no session, and may have no account
+  // yet: the link's secret is the credential, and the page signs nobody in.
+  "/agent-approval",
 ];
+
+/**
+ * Pages whose address carries a secret in its query (S-52). No referrer, so
+ * the link never leaves in a header; no store, so a shared machine's cache
+ * keeps no copy; no index, in case a link is ever posted somewhere.
+ */
+const SECRET_IN_ADDRESS = ["/agent-approval"];
 
 // Signed-out pages need the public CSS and pre-sliced web fonts.
 const WEB_FONT_ASSET =
@@ -280,10 +291,20 @@ function next(request: NextRequest): NextResponse {
   requestHeaders.set("x-openokr-path", request.nextUrl.pathname);
   requestHeaders.set("Content-Security-Policy", header);
 
-  return applySecurityHeaders(
+  const response = applySecurityHeaders(
     NextResponse.next({ request: { headers: requestHeaders } }),
     header,
   );
+  if (
+    SECRET_IN_ADDRESS.some((prefix) =>
+      request.nextUrl.pathname.startsWith(prefix),
+    )
+  ) {
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("X-Robots-Tag", "noindex");
+  }
+  return response;
 }
 
 export function proxy(request: NextRequest) {

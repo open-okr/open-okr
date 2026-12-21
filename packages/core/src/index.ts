@@ -576,6 +576,7 @@ export {
 } from "./auth/agent-sign-in.ts";
 export { purgeFinishedAgentSignInRequests } from "./auth/agent-sign-in-purge.ts";
 export {
+  type AgentSignInView,
   type Auth,
   type AuthOptions,
   createAuth,
@@ -584,6 +585,7 @@ export {
   callerAddress,
   unresolvedCallersSeen,
 } from "./auth/caller-address.ts";
+  viewAgentSignInRequest,
 export { recordCallerAddressReading } from "./auth/caller-address-audit.ts";
 export {
   CONFIRM_INVITED_ADDRESS_TOPIC,

@@ -8,6 +8,7 @@ import {
   cancelAgentSignIn,
   decideAgentSignIn,
   startAgentSignIn,
+  viewAgentSignInRequest,
 } from "../src/auth/agent-sign-in.ts";
 import type { LimiterCache } from "../src/auth/limiter-storage.ts";
 import { AGENT_SIGN_IN_MAIL_TOPIC } from "../src/mail/agent-sign-in.ts";
@@ -448,5 +449,89 @@ describe("the mail", () => {
     expect(sent[0]?.text).toContain("calls itself Claude Desktop");
     expect(sent[0]?.text).toContain("Your agent will show you a number");
     expect(sent[0]?.text).toContain("Read anything you can read");
+  });
+});
+
+describe("view, the approval page's GET (S4)", () => {
+  it("shows a new address what will be made, and changes nothing", async () => {
+    await startAgentSignIn(deps(), {
+      email: NEW_EMAIL,
+      name: "Priya Shah",
+      workspaceName: "Acme",
+      clientName: "Claude Desktop",
+      holder: SESSION_A,
+      callerAddress: "203.0.113.10",
+    });
+    const link = await linkFromMail();
+    const wb = await workerDb();
+    const before = await wb.admin.query(
+      "select updated_at, wrong_numbers, last_polled_at from agent_sign_in_requests",
+    );
+
+    const view = await viewAgentSignInRequest(deps(), { link });
+
+    expect(view).toMatchObject({
+      state: "open",
+      clientName: "Claude Desktop",
+      email: NEW_EMAIL,
+      mailCase: "create",
+      workspaces: [],
+      name: "Priya Shah",
+      workspaceName: "Acme",
+      scopes: ["read", "write"],
+      triesLeft: 3,
+    });
+    const after = await wb.admin.query(
+      "select updated_at, wrong_numbers, last_polled_at from agent_sign_in_requests",
+    );
+    expect(after.rows).toEqual(before.rows);
+  });
+
+  it("lists an account's workspaces by name, and counts down wrong numbers", async () => {
+    const started = await start(OWNER_EMAIL);
+    const link = await linkFromMail();
+    await decideAgentSignIn(deps(), {
+      link,
+      decision: { kind: "approve", number: started.number === 99 ? 98 : 99 },
+    });
+
+    const view = await viewAgentSignInRequest(deps(), { link });
+
+    expect(view.state).toBe("open");
+    if (view.state === "open") {
+      expect(view.mailCase).toBe("connect");
+      expect(view.workspaces).toHaveLength(1);
+      expect(view.workspaces[0]?.name).not.toBe("");
+      expect(view.triesLeft).toBe(2);
+    }
+  });
+
+  it("explains D18 for an account with a second factor", async () => {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update users set two_factor_enabled = true where id = $1",
+      [OWNER],
+    );
+    await start(OWNER_EMAIL);
+    expect(
+      await viewAgentSignInRequest(deps(), { link: await linkFromMail() }),
+    ).toEqual({ state: "blocked", reason: "second_factor" });
+  });
+
+  it("answers used once decided, and expired for an unknown or late link", async () => {
+    await start(NEW_EMAIL);
+    const link = await linkFromMail();
+    expect(
+      await viewAgentSignInRequest(deps(), { link: "x".repeat(40) }),
+    ).toEqual({ state: "expired" });
+    clock = new Date(T0.getTime() + 16 * 60_000);
+    expect(await viewAgentSignInRequest(deps(), { link })).toEqual({
+      state: "expired",
+    });
+    clock = T0;
+    await decideAgentSignIn(deps(), { link, decision: { kind: "refuse" } });
+    expect(await viewAgentSignInRequest(deps(), { link })).toEqual({
+      state: "used",
+    });
   });
 });

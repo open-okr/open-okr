@@ -293,6 +293,16 @@ Security limits, not practice, so none is a METHOD.md threshold. Every one has a
 | `auth.agentSignIn.openPerAddress` | 3 | none | none |
 | `auth.agentSignIn.openPerSession` | 3 | none | none |
 | `auth.agentSignIn.newWorkspacesPerHour` | 20 for the instance | none | none |
+**As built (S4).** The page is `apps/web/app/agent-approval`; the POST is the server action `decideApproval`.
+
+| Point | As built |
+|---|---|
+| The GET | `viewAgentSignInRequest` in `packages/core/src/auth/agent-sign-in.ts`. Reads the row by its link digest and decides the case again, read-only, so a second factor added since the mail shows the D18 sentence. A `policy` or `suspended` refusal reads as expired, as the agent sees it |
+| The limit on the POST | `auth.agentSignIn.anonymousCallsPerMinute` per caller address, the allowance an anonymous caller gets at the agent endpoint. The link is 32 random bytes and dies after three wrong numbers, so this guards the database rather than the secret |
+| A malformed number | Anything but two digits from 10 to 99 is answered before the service and is not counted as a try |
+| The headers | `proxy.ts` sets `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and `X-Robots-Tag: noindex` for the path. `frame-ancestors 'none'` is already on every page |
+| A refusal at approval other than D18 | "This request cannot be approved, and nothing was made. Ask an administrator of your workspace." |
+
 | `auth.agentSignIn.anonymousCallsPerMinute` | 30 per caller address | none | none |
 | `auth.agentSignIn.sessionIdleHours` | 24 | none | none |
 | `auth.agentSignIn.tokenDays` | 365 | none | none |

@@ -195,6 +195,21 @@ describe("proxy", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
+  it("leaves the agent approval page reachable, and keeps its link out of referrers, caches and indexes", () => {
+    // docs/design/agent-sign-up.md §8: the person has no session.
+    const response = proxy(request("/agent-approval?k=secret-link-value"));
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
+    expect(response.headers.get("content-security-policy")).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(proxy(request("/sign-in")).headers.get("referrer-policy")).toBe(
+      "strict-origin-when-cross-origin",
+    );
+  });
+
   it("protects everything else", () => {
     for (const path of ["/", "/account/security", "/goals", "/api/goals"]) {
       const response = proxy(request(path));

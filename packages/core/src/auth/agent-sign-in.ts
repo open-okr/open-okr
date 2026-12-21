@@ -1027,6 +1027,115 @@ export async function decideAgentSignIn(
 }
 
 // ---------------------------------------------------------------------------
+// view, for the approval page's GET (S4)
+
+/** What the approval page draws for a link (§8). */
+export type AgentSignInView =
+  /** Unknown, past its time, or never approvable for a reason not told. */
+  | { readonly state: "expired" }
+  /** Approved, refused, cancelled or collected already. */
+  | { readonly state: "used" }
+  /** D18: a second factor or single sign-on. No Approve button. */
+  | { readonly state: "blocked"; readonly reason: "second_factor" | "sso" }
+  | {
+      readonly state: "open";
+      readonly clientName: string;
+      readonly askedAt: Date;
+      readonly email: string;
+      readonly mailCase: "create" | "connect";
+      /** The account's active workspaces; a picker when more than one. */
+      readonly workspaces: readonly {
+        readonly id: string;
+        readonly name: string;
+      }[];
+      /** A new person's name and workspace name, as the agent gave them. */
+      readonly name?: string;
+      readonly workspaceName?: string;
+      readonly scopes: readonly TokenScope[];
+      readonly triesLeft: number;
+    };
+
+/**
+ * The page's GET (§8). **Reads and changes nothing**, because mail scanners
+ * open links. The case is decided again here, read-only, so a second factor
+ * added since the mail shows the D18 sentence rather than a form that the
+ * POST would then refuse.
+ *
+ * A policy or suspension refusal reads as expired, which is what the agent
+ * sees for it too: those mails carry no link, so only a link from another
+ * request could get here, and it is told nothing.
+ */
+export async function viewAgentSignInRequest(
+  deps: Pick<AgentSignInDeps, "pool" | "ring" | "now">,
+  input: { readonly link: string },
+): Promise<AgentSignInView> {
+  const now = deps.now?.() ?? new Date();
+  if (input.link.length < 16 || input.link.length > 512) {
+    return { state: "expired" };
+  }
+  const linkHash = hashAgentSignInSecret(input.link);
+  const [row] = await withAgentRequest(drizzle(deps.pool), linkHash, (tx) =>
+    tx
+      .select()
+      .from(agentSignInRequests)
+      .where(
+        activeOnly(
+          agentSignInRequests,
+          eq(agentSignInRequests.linkHash, linkHash),
+        ),
+      )
+      .limit(1),
+  );
+  if (!row) {
+    return { state: "expired" };
+  }
+  if (
+    row.consumedAt !== null ||
+    row.approvedAt !== null ||
+    row.refusedAt !== null ||
+    row.cancelledAt !== null
+  ) {
+    return { state: "used" };
+  }
+  if (row.expiresAt.getTime() <= now.getTime()) {
+    return { state: "expired" };
+  }
+  const details = openDetails(deps.ring, row);
+  if (!details) {
+    return { state: "expired" };
+  }
+  const current = await classifyAgentSignIn(deps.pool, details.email);
+  const refusal = row.refusal ?? current.refusal;
+  if (refusal === "second_factor" || refusal === "sso") {
+    return { state: "blocked", reason: refusal };
+  }
+  if (
+    refusal !== null ||
+    (current.mailCase !== "create" && current.mailCase !== "connect")
+  ) {
+    return { state: "expired" };
+  }
+  const named = await Promise.all(
+    current.activeWorkspaceIds.map(async (id) => ({
+      id,
+      name: (await workspaceName(deps.pool, id)) ?? "",
+    })),
+  );
+  return {
+    state: "open",
+    clientName: row.clientName,
+    askedAt: row.createdAt,
+    email: details.email,
+    mailCase: current.mailCase,
+    workspaces: named.filter((workspace) => workspace.name !== ""),
+    ...(details.name ? { name: details.name } : {}),
+    ...(details.workspaceName ? { workspaceName: details.workspaceName } : {}),
+    scopes: row.requestedScopes,
+    triesLeft: AGENT_SIGN_IN_MAX_WRONG_NUMBERS - row.wrongNumbers,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // complete, on the first poll after approval (S3b)
 
 /** The Better Auth instance, injected by whoever holds one. */
