@@ -239,3 +239,17 @@ A variable that closes registration means "closed behind the owner", which is wh
 ### 10.5 Question for Akmal
 
 **H3-Q1. Should claiming an instance need a one-time setup code from the deployment?** Answered 11 November 2026: not in 0.8.0; a row for a later release. Today the first person to reach `/setup` owns the instance, and certificate transparency logs publish a new hostname within minutes, which is why OKRGoal kept its new instances behind Cloudflare until claimed. A code printed by `./openokr up` and the Helm notes, asked for by the wizard, would close that. **Recommended: not in 0.8.0.** It is a new security mechanism with its own design, and D17 does not widen the exposure that exists today. Record it as a row for the next release.
+
+## 11. The policy governs the agent path too (release 0.12.0, S1)
+
+Designed in [agent-sign-up](agent-sign-up.md), waiting for "design approved". From 0.12.0 a person may sign up through their own AI agent (plan 0.12.0 N1). This section states what the policy means there.
+
+| Rule | On the agent path |
+|---|---|
+| Who may have an account | The same `registrationRefusal`, read when the request starts and again when it completes. `invite_only` and `company_domains` mean what they mean on the web |
+| Where the refusal is enforced | In `user.create.before`, as for every path. The agent path creates its account under a provisioning authority, `agent_sign_in`, and the hook still applies the policy to it. Only the unclaimed-instance claim (§10, with the setup code) and an invitation are exceptions, as on the web |
+| Who is told about a refusal | The person, by mail. The agent is never told: it sees the request wait and expire, as for an address nobody approves, so the start tool cannot be used to learn the policy's answer for an address |
+| An invitation | D10 holds: an open personal invitation admits its address under every policy, and joins the inviting workspace |
+| Turning the path off | A separate instance switch, `auth.agentSignIn`, on by default (N5). Off, no agent can start a sign-in, whatever the policy says. On, the policy still decides who may have an account |
+
+Acceptance criteria are in agent-sign-up §17, S3.

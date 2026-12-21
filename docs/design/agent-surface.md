@@ -117,7 +117,10 @@ input schema, file input for anything rich, and profiles so a person can hold
 more than one instance.
 
 Login is a browser device flow, not a pasted token by default. The token it
-stores is an API token in the second audience above.
+stores is an API token in the second audience above. The device flow is the
+command line's. From 0.12.0 an agent with no browser and no token signs a person
+in through the sign-in request instead: the person approves from a mailed link,
+and the agent's session gets an agent token ([agent-sign-up](agent-sign-up.md)).
 
 **Given** a change to a registry action's input schema,
 **when** CI runs without regenerating,
