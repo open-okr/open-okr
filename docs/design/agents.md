@@ -745,3 +745,83 @@ nothing is written and the skip is logged without naming the goal.
 
 The tests are `packages/core/test/coach-mention.test.ts` and
 `e2e/s14d-coach-mention.spec.ts`.
+
+## 15. Holding mail and chat for a member who has stopped (0.12.0 Q9)
+
+Status: proposed 21 December 2026. Waits for decision D5 and an explicit "design approved". It adds a METHOD.md §11 threshold and a migration, so it is designed first. The METHOD.md text below is a proposal for the owner; METHOD.md is not edited by this change until the owner approves it.
+
+### 15.1 What is wrong today
+
+| Fact | Where |
+|---|---|
+| Every active human member with the summary on gets `digest.daily` every morning, email by default | `dueDailyDigestNudges`, `packages/core/src/nudges/sweep.ts` |
+| The digest lists every unread item with no age limit, so it is never empty for somebody who never reads | `packages/core/src/notifications/digest.ts` |
+| No rule slows or stops messages to a member who no longer uses the product. METHOD.md §11, AI-NATIVE-PLAN §6.4 and the code hold none | Search of all three |
+| A suppressed nudge writes no inbox row: `deliverDueNudges` reads only rows with `suppressed_reason is null` | `packages/core/src/nudges/deliver.ts` |
+
+The last row matters for the design. "Every channel but the inbox" cannot be a plain suppression reason on every nudge, because a suppressed nudge never reaches the inbox either.
+
+### 15.2 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| Q9-1 | **Activity** is the newest of: an `activities` row with `actor_kind = 'human'` and `actor_member_id` = the member; a `notifications.read_at` on one of their inbox rows; a `last_used_at` on one of their own API tokens. The floor is the day they joined (`workspace_members.created_at`) | All three are inside the tenant, so nothing outside the workspace is read. Opening an inbox item and a script using their token are use, even with no write |
+| Q9-2 | **Dormant** means no activity for `cadence.dormantAfterDays` whole days in the workspace's time zone. Default 14 (D5). 0 turns the rule off | One number, one rule, as D5 recommends |
+| Q9-3 | **What is held: mail and every chat channel.** What is not: the inbox. For an ordinary nudge to a dormant member the inbox row is written as today and the channel step is skipped. For `digest.daily` the whole nudge is suppressed, because the digest is a summary of the inbox and has no inbox row of its own | The obligation stays visible, which §6 already requires of a snooze |
+| Q9-4 | **The new suppression reason is `dormant`.** It is written on a `digest.daily` row that was held. An ordinary nudge that went to the inbox only is recorded as sent with `channel = 'in_app'` and `fallback_reason` = "Held from mail and chat: no activity for N days" | The volume dashboard can count both. A held ordinary nudge is not counted as `unreachable`, so it never raises the reconnect notice |
+| Q9-5 | **Order inside `suppressionFor`**: after `holiday` and `leave`, before `dedup`. `disabled` stays first | Leave and holiday are reasons the member chose or the space chose. Dormant is the product's inference and ranks after them |
+| Q9-6 | **Escalations go on.** A ladder step that reaches another person (reviewer, coordinator, sponsor) is judged on that person's activity, not the owner's | Escalating past a silent owner is what the ladder is for |
+| Q9-7 | **An urgent escalation to a dormant person is held from mail and chat too**, and reaches their inbox | An empty desk is the same whoever is escalating. The ladder's next step still goes on its own day |
+| Q9-8 | **It lifts by itself.** The next sweep after any activity sends as normal. Nothing held is replayed: the inbox already holds the items, and the next digest lists every unread one | No backlog flood on return |
+| Q9-9 | **No new screen in this change.** The member's notification settings page shows one line when they are held: "Mail and chat are paused because you have not used OpenOKR for 14 days. Anything you do here resumes them." The line goes through the message catalogue | The member can see why mail stopped. An administrator sees the reason in the nudge volume view, which already lists reasons |
+| Q9-10 | **Agents and members with no person behind them** are already skipped by the digest (`kind = 'agent'`). Q7 covers the rest. This rule adds nothing for them | No overlap with Q7 |
+
+### 15.3 Proposed METHOD.md text (for the owner, not applied)
+
+| Where | Proposed text |
+|---|---|
+| §7.4, after the leave paragraph | "A member who has done nothing in the workspace for 14 days is treated as away without a delegate for mail and chat. Their inbox still fills, and the ladder still escalates past them. Anything they do ends it." |
+| §11 registry row | `\| Dormant member hold \| 14 days without activity. Mail and chat wait until the member does anything; the inbox still fills \|` |
+| `packages/method/src/thresholds.ts` | `cadence.dormantAfterDays`: group `cadence`, label "Dormant member hold", section `11`, default 14, whole days, 0 to 365, 0 means off |
+
+`pnpm method:check` compares the §11 table against the registry, so both land in one change, after approval.
+
+### 15.4 Migration (described, not written)
+
+| Part | Detail |
+|---|---|
+| Constraint | Drop and re-add `nudges_suppressed_reason_check` with `'dormant'` added to the list, as migration 0132 did for `leave`. Row-level security untouched. No new table |
+| Index | `activities (workspace_id, actor_member_id, at desc) where actor_kind = 'human'`, because the existing indexes are by time and by subject and the sweep asks per member. On a large `activities` table this may need `create index concurrently`, which cannot run inside the migration transaction; the build decides and says which |
+| Data change | None. Nothing is backfilled: dormancy is computed at sweep time |
+| Rolling upgrade | A 0.11 pod never writes `dormant`, and the wider check accepts every old value |
+| Also updated | `NUDGE_SUPPRESSION_REASONS` in `packages/db/src/schema/nudges.ts`, `SuppressionReason` in `packages/method/src/suppression.ts`, §7 of this document, DATABASE.md |
+
+### 15.5 Acceptance criteria
+
+- Given a member whose newest activity is 15 days old and the default of 14, when the morning sweep runs at their summary hour, then a `digest.daily` nudge row is written with `suppressed_reason = 'dormant'` and no mail or chat message is queued.
+- Given the same member and a check-in nudge due, when delivery runs, then an inbox row is written, no mail or chat message is queued, and the nudge row has `channel = 'in_app'` and the held sentence in `fallback_reason`.
+- Given a member who joined 10 days ago and has done nothing, then nothing is held.
+- Given a member who read an inbox item yesterday and wrote nothing for 30 days, then nothing is held.
+- Given a dormant member who publishes a check-in, when the next sweep runs, then the digest is sent as before, and nothing held is resent.
+- Given a dormant goal owner and a goal past grace, when the ladder reaches the reviewer, who is active, then the reviewer is reached by their own channel as today.
+- Given `cadence.dormantAfterDays = 0`, then nothing is ever held for this reason.
+- Given a member on leave who is also dormant, then the reason recorded is `leave`.
+- Given a held nudge, then the member is not counted as unreachable and no reconnect notice is raised.
+- Given AI off, then all of the above holds unchanged.
+
+### 15.6 Specification change to make on approval
+
+| Document | Change |
+|---|---|
+| METHOD.md §7.4 and §11 | The text in §15.3 (owner's decision) |
+| AI-NATIVE-PLAN §6.3 and the §6.4 row for `digest.daily` | "Everyone opted in" becomes "Everyone opted in who is not dormant" |
+| TECHNICAL-PLAN §4 | The `nudges` reason list gains `dormant`; the new index on `activities` |
+| DATABASE.md | Same as TECHNICAL-PLAN §4 |
+
+### 15.7 Open decisions and risks
+
+| # | Question | Options | Recommended |
+|---|---|---|---|
+| D5 | Hold mail and chat for a member with no activity for some days? | a) After 14 days, every channel but the inbox, until they do anything. b) After 14 days go weekly, after 30 stop. c) Leave | **a) 14 days.** OPEN |
+| Q9-Q1 | A member who only reads (signs in, looks, writes nothing, never opens an inbox item) leaves no trace inside the tenant and would be held | a) Accept it for now. b) Stamp a `last_seen_on` date on the member once a day on any signed-in page (a second column, a write on read) | **a)**, and revisit after one release of nudge volume data. b) is a write on every read, which W3 is removing elsewhere |
+| Q9-Q2 | A member who reads the digest email every morning but never clicks would be held. Their email is their only use of the product | a) Accept: the inbox keeps everything and one click resumes it. b) Count a click on a link in a mail as activity (needs a tracked link, which the product does not have) | **a)**. Tracked links are a privacy decision of their own |
