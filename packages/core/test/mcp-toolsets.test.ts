@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_TOOLSETS,
   dispatchTool,
   MCP_PROMPTS,
   MCP_TOOLS,
@@ -16,7 +17,7 @@ import {
  * A catalogue an agent can hold (docs/design/mcp-toolsets.md, MCP UAT BUG-004).
  *
  * The agent endpoint offered all 415 tools to every connection. These hold the
- * design's acceptance criteria: the default is the 61 `core` tools, a token is
+ * design's acceptance criteria: the default is the `core` and `setup` tools, a token is
  * shown only what its scopes can call, the importer's and the scheduler's
  * actions are not tools, and the list and the call agree.
  */
@@ -92,6 +93,31 @@ describe("placement", () => {
       const offered = offeredTools(MCP_TOOLS, FULL, new Set([toolset]));
       expect(offered.length, toolset).toBeLessThanOrEqual(128);
     }
+  });
+
+  it("puts the first-day setup tools in setup, apart from admin", () => {
+    // plan 0.12.0 T2: a connection made by sign-up cannot have chosen
+    // ?toolsets= in advance, so the steps of a new workspace are offered by
+    // default.
+    for (const name of [
+      "workspace.setupChecklist",
+      "workspace.applyStartingTemplate",
+      "workspace.rename",
+      "workspace.finishOnboarding",
+      "settings.updateWorkspaceGeneral",
+      "rhythm.update",
+      "practice.applyProfile",
+      "invitations.createPersonalLink",
+      "people.updateOwnProfile",
+    ]) {
+      expect(TOOLSETS.setup.has(name), name).toBe(true);
+    }
+    expect(TOOLSETS.admin.has("workspace.rename")).toBe(false);
+    expect(TOOLSETS.facilitation.has("rhythm.update")).toBe(false);
+  });
+
+  it("offers core and setup when no toolset is named", () => {
+    expect([...DEFAULT_TOOLSETS].sort()).toEqual(["core", "setup"]);
   });
 
   it("puts the live room's own moves in room, apart from facilitation", () => {
@@ -171,12 +197,15 @@ describe("placement", () => {
 });
 
 describe("what a connection is offered", () => {
-  it("is the core toolset when it names none", () => {
+  it("is the core and setup toolsets when it names none", () => {
     const offered = offeredTools(MCP_TOOLS, FULL, chosen(null)).map(
       (tool) => tool.name,
     );
-    // 63 since plan 0.7.0 O4 added the quick confidence update.
-    expect(offered).toHaveLength(63);
+    // 63 core tools since plan 0.7.0 O4, and the 9 of `setup` (plan 0.12.0 T2).
+    expect(offered).toHaveLength(72);
+    expect(offered).toEqual(
+      expect.arrayContaining(["workspace.setupChecklist", "workspace.rename"]),
+    );
     expect(offered).toEqual(expect.arrayContaining(["search", "fetch"]));
   });
 
@@ -203,7 +232,7 @@ describe("choosing toolsets", () => {
     const choice = parseToolsets("core,nonsense");
     expect(choice.kind).toBe("unknown");
     expect(choice.kind === "unknown" && choice.message).toBe(
-      "There is no toolset called nonsense. Choose from core, work, facilitation, room, admin, integrations, all.",
+      "There is no toolset called nonsense. Choose from core, setup, work, facilitation, room, admin, integrations, all.",
     );
   });
 
@@ -227,7 +256,7 @@ describe("a call outside the chosen toolsets", () => {
     );
     expect(result).toEqual({
       isError: true,
-      text: "sessions.advanceStage is in the facilitation toolset, which this connection did not choose. Add ?toolsets=core,facilitation to the server address.",
+      text: "sessions.advanceStage is in the facilitation toolset, which this connection did not choose. Add ?toolsets=core,setup,facilitation to the server address.",
     });
   });
 

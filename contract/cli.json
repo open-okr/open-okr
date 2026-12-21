@@ -49,6 +49,39 @@
       "pages": false
     },
     {
+      "name": "workspace applyStartingTemplate",
+      "action": "workspace.applyStartingTemplate",
+      "method": "POST",
+      "path": "/workspace/applyStartingTemplate",
+      "scope": "write",
+      "summary": "Fill an empty workspace with one of the starting templates. A workspace that already holds goals is left as it is.",
+      "flags": [
+        {
+          "name": "template",
+          "field": "template",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "none",
+            "starter",
+            "company-onboarding",
+            "product-team"
+          ]
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "workspace setupChecklist",
+      "action": "workspace.setupChecklist",
+      "method": "GET",
+      "path": "/workspace/setupChecklist",
+      "scope": "read",
+      "summary": "What is left to set up in this workspace, each step with the tool that does it. Reads what exists and stores nothing. Call it first in a new workspace.",
+      "flags": [],
+      "pages": false
+    },
+    {
       "name": "workspace reopenOnboarding",
       "action": "workspace.reopenOnboarding",
       "method": "POST",
