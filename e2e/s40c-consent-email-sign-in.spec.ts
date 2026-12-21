@@ -78,9 +78,9 @@ test("a signed-out visitor continues with their email and ends at the client's r
 
   await page.getByLabel("Email").fill(INSTANCE_ACCOUNT.email);
   await page.getByRole("button", { name: "Continue with your email" }).click();
-  await expect(page).toHaveURL(/\/oauth\/authorize\/email\?/, {
-    timeout: 15_000,
-  });
+  await expect
+    .poll(() => new URL(page.url()).pathname, { timeout: 15_000 })
+    .toBe("/oauth/authorize/email");
   const shown = Number(
     await page.getByTestId("consent-email-number").textContent(),
   );

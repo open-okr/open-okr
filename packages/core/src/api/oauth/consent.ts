@@ -24,7 +24,6 @@
 import {
   activeOnly,
   type WorkspaceTx,
-  withContext,
   withInstanceAdmin,
   withWorkspace,
   workspaceMembers,
