@@ -546,7 +546,9 @@ export async function withInstanceAdmin<
 
 /**
  * Opens a transaction that can list every workspace, and read nothing else
- * across tenants. For the scheduler and maintenance commands only.
+ * across tenants. For the scheduler, maintenance commands, and the one
+ * instance fact a request needs: which workspace is the instance's first
+ * (packages/core/src/workspaces/instance-administrator.ts).
  */
 export async function withSystemScan<
   T,

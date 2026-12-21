@@ -29,7 +29,7 @@ Consequences seen in testing (local, 3 November 2026):
 | D1 | A **Registration** card on Admin → General, beside the instance name card | It is an instance setting, and General is where the instance name already lives |
 | D2 | Three choices: **Invitation only**, **Company email addresses**, **Anyone** | "Auto" is not offered: on a claimed instance it is identical to Invitation only and reads as a fourth, mysterious state. A stored `auto` is shown as Invitation only |
 | D3 | New stored value `company_domains`. No migration: the row is `jsonb` | One new string in an existing setting |
-| D4 | Who may change it: a member with `full` access, the same gate as the instance name card. The action re-checks it | A server action is reachable whatever the page rendered |
+| D4 | Who may change it: a member with `full` access in the instance's first workspace, the same gate as the instance name card (agent-sign-up.md §12, Q4; it was `full` in any workspace until release 0.12.0). The action re-checks it | A server action is reachable whatever the page rendered |
 | D5 | Hidden on a managed cloud (`cloud.enabled`), like the instance name card. A cloud stays open as today | On a cloud the policy is the operator's, shared by every customer |
 | D6 | Every change writes an instance audit event `instance.registration_changed` with `from`, `to` and the acting member | The same chain the instance rename writes to |
 | D7 | `OPENOKR_REGISTRATION` is read when no row is stored. A value saved in the application wins, and the card says where the current value comes from | The same rule as the instance name. The variable then does what its documentation says |

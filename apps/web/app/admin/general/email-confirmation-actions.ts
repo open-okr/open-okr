@@ -1,15 +1,13 @@
 "use server";
 
 import {
-  ACCESS_LEVELS,
   EMAIL_VERIFICATION_MODES,
-  isCloudEnabled,
   OperationError,
   setEmailVerificationMode,
 } from "@openokr/core";
 import { revalidatePath } from "next/cache";
-import { requireAccessLevel } from "../../../lib/access";
 import { readConfirmationRuleAgain } from "../../../lib/auth";
+import { requireInstanceAdministrator } from "../../../lib/instance-administrator";
 import { getPool } from "../../../lib/pool";
 import { getKeyRing } from "../../../lib/secrets";
 
@@ -20,11 +18,8 @@ import { getKeyRing } from "../../../lib/secrets";
  * whatever the page rendered.
  */
 export async function saveEmailConfirmation(formData: FormData): Promise<void> {
-  const access = await requireAccessLevel(ACCESS_LEVELS.full);
+  const access = await requireInstanceAdministrator();
   const pool = getPool();
-  if (await isCloudEnabled(pool)) {
-    return;
-  }
   const chosen = String(formData.get("emailVerification") ?? "");
   const mode = EMAIL_VERIFICATION_MODES.find((one) => one === chosen);
   if (mode === undefined) {

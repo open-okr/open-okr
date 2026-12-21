@@ -1694,6 +1694,11 @@ export {
   mayCreateOwnWorkspace,
 } from "./workspaces/create-own.ts";
 export {
+  type InstanceAdministrator,
+  isInstanceAdministrator,
+  resolveInstanceAdministrator,
+} from "./workspaces/instance-administrator.ts";
+export {
   listMembershipsForUser,
   type Membership,
   resolveActiveWorkspace,

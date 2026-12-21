@@ -5,6 +5,7 @@ import {
   deploymentInstanceName,
   erasureDateFor,
   isCloudEnabled,
+  isInstanceAdministrator,
   readInstanceName,
   readRegistrationPolicy,
   readUpdateCheck,
@@ -70,24 +71,33 @@ export default async function GeneralSettingsPage() {
   // is the operator's rather than any customer's, and not fatal when the
   // settings cannot be read: the card is left out rather than the page.
   const cloud = await isCloudEnabled(getPool()).catch(() => true);
-  const instanceName = cloud
+  // Every instance card is for an instance administrator only: a `full`
+  // member of the instance's first workspace (agent-sign-up.md §19 Q4). The
+  // owner of any other workspace sees the workspace half of this page and
+  // none of the instance group, because each card's action would refuse them.
+  const instanceCardsShown =
+    !cloud &&
+    (await isInstanceAdministrator(getPool(), session.user.id).catch(
+      () => false,
+    ));
+  const instanceName = !instanceCardsShown
     ? null
     : await readInstanceName(getPool()).catch(() => null);
-  const instanceLanguage = cloud
+  const instanceLanguage = !instanceCardsShown
     ? null
     : await resolveInstanceDefaultLanguage(getPool()).catch(() => null);
   // Who may register (docs/design/registration-policy.md). Absent on a cloud
   // like the name, and left out rather than failing the page.
-  const registration = cloud
+  const registration = !instanceCardsShown
     ? null
     : await readRegistrationPolicy(getPool()).catch(() => null);
   // docs/design/version-footer.md §4. Absent on a managed cloud, like the
   // name, and left out rather than failing the page when it cannot be read.
-  const updateCheck = cloud
+  const updateCheck = !instanceCardsShown
     ? null
     : await readUpdateCheck(getPool()).catch(() => null);
   // Plan 0.8.0 S4. On a cloud the operator decides (Q12), so absent there.
-  const emailConfirmation = cloud
+  const emailConfirmation = !instanceCardsShown
     ? null
     : await resolveEmailConfirmation(getPool()).catch(() => null);
 

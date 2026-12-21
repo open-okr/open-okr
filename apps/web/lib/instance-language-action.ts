@@ -1,9 +1,9 @@
 "use server";
 
-import { ACCESS_LEVELS, isCloudEnabled, writeSettings } from "@openokr/core";
+import { writeSettings } from "@openokr/core";
 import { isShippedLocale } from "@openokr/formats";
 import { revalidatePath } from "next/cache";
-import { requireAccessLevel } from "./access";
+import { requireInstanceAdministrator } from "./instance-administrator";
 import { requireOperator } from "./operator";
 import { getPool } from "./pool";
 import { getKeyRing } from "./secrets";
@@ -30,10 +30,9 @@ async function save(
 }
 
 export async function saveSelfHostedLanguage(form: FormData): Promise<void> {
-  const { userId, workspaceId } = await requireAccessLevel(ACCESS_LEVELS.full);
-  if (await isCloudEnabled(getPool())) {
-    return;
-  }
+  // A `full` member of the instance's first workspace, never on a cloud
+  // (agent-sign-up.md §19 Q4).
+  const { userId, workspaceId } = await requireInstanceAdministrator();
   await save(form, { userId, workspaceId }, "admin");
 }
 

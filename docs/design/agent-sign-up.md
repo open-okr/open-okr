@@ -23,7 +23,7 @@ Authority: AI-NATIVE-PLAN §8, TECHNICAL-PLAN §4 and §4.14, [agent-surface](ag
 | Second factor | `requireSecondFactor` (workspace setting), Better Auth `twoFactor` | A workspace may require one. An account may have one |
 | A switch to turn agent connections off for a workspace | none | **Does not exist.** An administrator can end connections one by one on Agent connections (`/admin/connections`) |
 | A sweep for spent device requests | none | **Does not exist.** Plan row S2 assumed one. Spent and expired `device_authorisations` rows stay forever today |
-| Who may change an instance setting | The server actions on Admin > General | `requireAccessLevel(full)` in the caller's current workspace, refused on a cloud, where `requireOperator` decides. Finishing setup needs a session on an unconfigured instance with an account. See §14 Q4 |
+| Who may change an instance setting | The server actions on Admin > General | Was `requireAccessLevel(full)` in the caller's current workspace. **As built (S1-Q4):** a live `full` member of the instance's first workspace only, through `resolveInstanceAdministrator` in `packages/core/src/workspaces/instance-administrator.ts`; refused on a cloud, where `requireOperator` decides. Finishing setup needs a session on an unconfigured instance with an account. See §12 and §19 Q4 |
 
 ## 1. Decisions
 
@@ -401,6 +401,18 @@ Expiry writes nothing; the purge removes the row. No mail address in the clear a
 | `instance.setAgentSignIn` | new (§9) | The same as the registration policy |
 
 On a cloud every one of these stays the operator's and off the agent surface. The four server actions agree with each other, so there is no disagreement to report. They share one gap, Q4: on a self-hosted instance whose policy admits new workspaces, every person who signs up owns a workspace at `full`, and so can change instance-wide settings. The agent path makes a new workspace cheaper, so the gap matters more.
+
+**As built (S1-Q4, the owner's answer "a" to Q4).** One rule in `packages/core/src/workspaces/instance-administrator.ts`, `resolveInstanceAdministrator(pool, userId)`. Every instance setting action asks it, and S8's registry actions will too.
+
+| Point | As built |
+|---|---|
+| Who passes | A live, active, human member of the instance's first workspace whose level there, resolved the way every write resolves it, is `full`. The caller's current workspace does not matter; the audit rows name the first workspace |
+| The first workspace | The oldest `workspaces` row by `created_at`, then `id`, deleted or not. The instance keeps no explicit record of the workspace that claimed it (setup stores only `setup.completedAt`), and the oldest row is the one the claiming account's sign-up made. Read through `withSystemScan`, which can list workspaces and read nothing else |
+| A deleted first workspace | Admits nobody. Skipping to the next oldest would hand instance administration to whoever made it, which on an open instance is a stranger. The settings stay reachable through their environment variables where they have one |
+| On a cloud | Nobody passes. The operator's own actions and `requireOperator` are unchanged |
+| The refusal | `null` for every reason alike; the web guard `requireInstanceAdministrator` (`apps/web/lib/instance-administrator.ts`) answers not-found, as `requireAccessLevel` and `requireOperator` do |
+| Actions guarded | The instance name, the default language, the registration policy, email confirmation, and the update check, which the table above did not list but is just as instance-wide |
+| Admin > General | The instance group and its cards are drawn only for somebody the rule passes. Another workspace's owner sees the workspace half only |
 
 ## 13. Consent screen email sign-in (S7), and W1's gap
 
