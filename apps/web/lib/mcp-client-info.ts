@@ -7,7 +7,7 @@
  * that sends neither still connects, and both come back null.
  */
 export const MCP_CLIENT_NAME_MAX = 200;
-export const MCP_CLIENT_VERSION_MAX = 100;
+const MCP_CLIENT_VERSION_MAX = 100;
 
 export interface McpClientInfo {
   readonly clientName: string | null;
