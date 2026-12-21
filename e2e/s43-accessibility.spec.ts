@@ -154,6 +154,9 @@ const SIGNED_OUT: readonly string[] = [
   "/sign-in",
   "/forgot-password",
   "/email-confirmed",
+  // Opened from an agent sign-in mail with no session. With no link it draws
+  // the expired card, which is the same shell and the same heading.
+  "/agent-approval",
 ];
 
 /** Screens drawn without the application shell, for a room rather than a desk. */

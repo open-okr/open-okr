@@ -182,11 +182,13 @@ test("the next poll signs the session in, once, and hands over the token", async
   }).toPass({ intervals: [5_500], timeout: 30_000 });
   expect(String(answer.token)).toMatch(/^okr_mcp_/);
   expect(answer.scopes).toEqual(["read", "write"]);
-  // Handed over once.
+  // Handed over once: a signed-in session is no longer offered the sign-in
+  // tools (agent-sign-up.md, S5 as built), so a second poll is refused and
+  // carries no token.
   await new Promise((resolve) => setTimeout(resolve, 5_500));
-  expect((await tool("account.signInStatus", { requestId })).value.state).toBe(
-    "expired",
-  );
+  const again = await tool("account.signInStatus", { requestId });
+  expect(again.isError).toBe(true);
+  expect(again.value.token).toBeUndefined();
 });
 
 test("the same session, with no header, creates an objective as that person", async () => {
