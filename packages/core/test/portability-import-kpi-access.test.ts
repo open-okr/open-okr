@@ -432,10 +432,11 @@ describe("kpi_shares is no longer read (0.11.0 K11)", () => {
     expect(diff.created.kpi_shares).toBeUndefined();
     expect(diff.skipped.kpi_shares).toBeUndefined();
     expect(diff.created.kpis).toBe(2);
+    // The table is dropped in 0.12.0 (K13), so there is nothing to count: the
+    // import succeeding with the row ignored is the whole claim.
     const wb = await workerDb();
     const { rows } = await wb.admin.query<{ n: string }>(
-      "select count(*)::text as n from kpi_shares where workspace_id = $1",
-      [targetWorkspaceId],
+      "select count(*)::text as n from information_schema.tables where table_name = 'kpi_shares'",
     );
     expect(rows[0]?.n).toBe("0");
   });

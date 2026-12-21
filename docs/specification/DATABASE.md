@@ -398,9 +398,6 @@ The latest score per scope per cycle, unique on `(workspace_id, cycle_id, scope,
 ### kpi_dependencies
 `dependent_kpi_id` (the calculated KPI whose formula holds the reference) and `depends_on_kpi_id` to kpis. Formula edges, cycle-checked.
 
-### kpi_shares
-Retired in 0.10.0, never written; replaced by `access_bindings` tagged `share` (KA-D8). Not read since 0.11.0 (K11): no Drizzle definition, left out of the workspace archive (`exclude`) and the person export. Dropped in 0.12.0 (K13). Columns: `kpi_id` to kpis, `member_id` to workspace_members, `access` (`read` / `update`).
-
 ### performance_snapshots
 `cycle_id` to cycles, `owner_kind` (`workspace` / `space` / `member`), `space_id?` to spaces, `member_id?` to workspace_members, `result_value numeric(3,2)?`, the four §3.3 band counts as integers (`fully_achieved_count`, `strong_count`, `partial_count`, `little_count`), `verdict` (`too_safe` / `healthy` / `partial` / `outran_capacity`)?. `result_value` is the cycle score over every scored key result (METHOD.md §8.6); since P9-T11b-b the `verdict` is §3.4's over the **aspirational** key results alone, and null where none was scored, because committed key results are judged by the share met. Unique on the cycle, the owner kind and the coalesced owner columns, so archiving twice updates rather than doubling the trend. The owner has to agree with its kind, as a check constraint. Derived: written by the archive and never imported (P3-T15).
 
