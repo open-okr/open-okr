@@ -34,7 +34,8 @@ let requestId = "";
 let shownNumber = 0;
 let goalId = "";
 
-const SIGN_IN = "/api/mcp?signin=email";
+// goals.delete lives in the work toolset, so the address chooses it.
+const SIGN_IN = "/api/mcp?signin=email&toolsets=core,setup,work";
 
 test.beforeAll(async ({ browser, playwright, baseURL }) => {
   api = await playwright.request.newContext({ baseURL });
