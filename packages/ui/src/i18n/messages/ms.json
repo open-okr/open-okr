@@ -1611,6 +1611,7 @@
   "agentApproval.whatConnectPick": "Ejen anda akan disambungkan ke ruang kerja yang anda pilih.",
   "agentApproval.whatCreate": "Satu akaun baharu dan satu ruang kerja akan dicipta untuk anda.",
   "agentApproval.whatItCanDo": "Apa yang boleh dilakukan oleh ejen anda",
+  "agentApproval.whatJoin": "Anda akan menyertai {workspace}, yang menjemput anda.",
   "agentApproval.whichWorkspace": "Ruang kerja",
   "agentApproval.whoAsked": "Ejen yang menamakan dirinya {client} membuat permintaan pada {time}, untuk {address}.",
   "agentApproval.workspaceName": "Nama ruang kerja",

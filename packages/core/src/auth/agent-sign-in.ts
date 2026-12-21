@@ -40,25 +40,31 @@ import {
   apiTokens,
   auditEvents,
   enqueueOutbox,
+  inviteLinks,
   mcpSessions,
   TOKEN_SCOPES,
   type TokenScope,
   users,
   withAgentRequest,
   withContext,
+  withInviteEmail,
+  withInviteToken,
   withUser,
   withWorkspace,
   workspaceMembers,
   workspaces,
 } from "@openokr/db";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { acceptInvitationByLinkId } from "../actions/invitations.ts";
 import { SUPPORTED_PROTOCOL_VERSIONS } from "../api/mcp/sessions.ts";
 import { hashSecret } from "../api/oauth/secrets.ts";
 import { mintApiToken } from "../api/tokens.ts";
 import { appendInstanceAuditInTx } from "../audit/instance-chain.ts";
+import { refuseReason } from "../invitations/preview.ts";
+import { hashInviteToken } from "../invitations/tokens.ts";
 import {
   AGENT_SIGN_IN_MAIL_TOPIC,
   type AgentSignInMailCase,
@@ -73,6 +79,8 @@ import {
   encryptSecret,
   type KeyRing,
 } from "../secrets/key-ring.ts";
+import { seatsHeldInTx } from "../tenancy/plans.ts";
+import { readTenant } from "../tenancy/store.ts";
 import { withoutTrailingSlashes } from "../urls.ts";
 import { provisionWorkspaceForUser } from "../workspaces/provisioning.ts";
 import {
@@ -292,7 +300,7 @@ function sealDetails(ring: KeyRing, details: RequestDetails) {
  * Opens a row's details. A row that cannot be opened, after a root key was
  * retired without a rotation, reads as null and is treated as expired (§3.2).
  */
-function openDetails(
+export function openDetails(
   ring: KeyRing,
   row: Pick<
     AgentSignInRequest,
@@ -338,8 +346,180 @@ interface Classified {
   readonly userId?: string;
   /** The account's active workspaces, for the page and for approval. */
   readonly activeWorkspaceIds: readonly string[];
-  /** Named in the mail when there is exactly one. */
+  /** Named in the mail when there is exactly one, or the inviting one. */
   readonly workspaceName?: string;
+  /** For `join`: the open personal invitation the account joins through. */
+  readonly invitation?: OpenInvitation;
+}
+
+/** An open personal invitation to one address (§11, plan 0.12.0 S6). */
+interface OpenInvitation {
+  readonly linkId: string;
+  readonly workspaceId: string;
+  readonly workspaceName: string;
+  readonly invitedByMemberId: string | null;
+  /** A guest is not a seat (plans-and-seats.md §2). */
+  readonly guest: boolean;
+}
+
+/**
+ * The open personal invitations to an address, newest first (§11). Read
+ * through the one pre-tenant key migration 0181 added, which admits only
+ * personal rows for exactly this address that can still be accepted. A
+ * workspace deleted since is skipped, as `previewInvite` skips it.
+ */
+async function openInvitationsFor(
+  pool: Pool,
+  address: string,
+): Promise<OpenInvitation[]> {
+  const now = new Date();
+  const links = await withInviteEmail(drizzle(pool), address, (tx) =>
+    tx
+      .select()
+      .from(inviteLinks)
+      .where(
+        activeOnly(
+          inviteLinks,
+          eq(inviteLinks.mode, "personal"),
+          sql`lower(${inviteLinks.email}) = ${address}`,
+        ),
+      )
+      .orderBy(desc(inviteLinks.createdAt))
+      .limit(10),
+  );
+  const found: OpenInvitation[] = [];
+  for (const link of links) {
+    if (refuseReason(link, now) !== null) {
+      continue;
+    }
+    const name = await workspaceName(pool, link.workspaceId);
+    if (name === undefined) {
+      continue;
+    }
+    found.push({
+      linkId: link.id,
+      workspaceId: link.workspaceId,
+      workspaceName: name,
+      invitedByMemberId: link.invitedByMemberId,
+      guest: link.memberKind === "guest",
+    });
+  }
+  return found;
+}
+
+/**
+ * The invitation a token names, when it is a personal one for this address
+ * (§11, N6). A shared workspace link, or a token for somebody else, is
+ * ignored: the request then goes on as if no token had been sent.
+ */
+async function presentedInvitationId(
+  pool: Pool,
+  token: string,
+  address: string,
+): Promise<string | undefined> {
+  const raw = token.trim();
+  if (raw === "") {
+    return undefined;
+  }
+  const hash = hashInviteToken(raw);
+  const [link] = await withInviteToken(drizzle(pool), hash, (tx) =>
+    tx
+      .select({
+        id: inviteLinks.id,
+        mode: inviteLinks.mode,
+        email: inviteLinks.email,
+      })
+      .from(inviteLinks)
+      .where(activeOnly(inviteLinks, eq(inviteLinks.tokenHash, hash)))
+      .limit(1),
+  );
+  if (link?.mode !== "personal" || link.email?.toLowerCase() !== address) {
+    return undefined;
+  }
+  return link.id;
+}
+
+/**
+ * Whether the inviting workspace has no seat for this person (§11). The
+ * count the funnel itself uses, with the person's own invitation left out
+ * because it is the seat they are taking. Asked before an account is made,
+ * so a full workspace leaves nothing behind.
+ */
+async function invitingWorkspaceIsFull(
+  pool: Pool,
+  invitation: OpenInvitation,
+  address: string,
+): Promise<boolean> {
+  if (invitation.guest) {
+    return false;
+  }
+  const limit = (await readTenant(pool, invitation.workspaceId))?.seats ?? null;
+  if (limit === null) {
+    return false;
+  }
+  const used = await withWorkspace(
+    drizzle(pool),
+    invitation.workspaceId,
+    (tx) => seatsHeldInTx(tx, invitation.workspaceId, address),
+  );
+  return used >= limit;
+}
+
+/** The inviter's own address, for the mail a full workspace sends them. */
+async function inviterAddress(
+  pool: Pool,
+  invitation: OpenInvitation,
+): Promise<string | undefined> {
+  const memberId = invitation.invitedByMemberId;
+  if (memberId === null) {
+    return undefined;
+  }
+  const [row] = await withWorkspace(
+    drizzle(pool),
+    invitation.workspaceId,
+    (tx) =>
+      tx
+        .select({ email: users.email })
+        // openokr:allow-raw-read: the one member who issued this invitation,
+        // in the inviting workspace's own tenant transaction, to tell them
+        // their invitation could not be used. Nothing else is read.
+        .from(workspaceMembers)
+        .innerJoin(users, eq(users.id, workspaceMembers.userId))
+        .where(
+          activeOnly(
+            workspaceMembers,
+            eq(workspaceMembers.id, memberId),
+            eq(workspaceMembers.status, "active"),
+          ),
+        )
+        .limit(1),
+  );
+  return row?.email;
+}
+
+/** The account's active membership of one workspace, or undefined. */
+async function activeMemberId(
+  pool: Pool,
+  workspaceId: string,
+  userId: string,
+): Promise<string | undefined> {
+  const [member] = await withWorkspace(drizzle(pool), workspaceId, (tx) =>
+    tx
+      .select({ id: workspaceMembers.id })
+      // openokr:allow-raw-read: the person's own membership of the workspace
+      // that invited them, in that workspace's tenant transaction.
+      .from(workspaceMembers)
+      .where(
+        activeOnly(
+          workspaceMembers,
+          eq(workspaceMembers.workspaceId, workspaceId),
+          eq(workspaceMembers.userId, userId),
+          eq(workspaceMembers.status, "active"),
+        ),
+      )
+      .limit(1),
+  );
+  return member?.id;
 }
 
 async function workspaceName(
@@ -363,9 +543,14 @@ async function workspaceName(
  * Which case an address is, at this moment. Asked at start and again at
  * approval, because the world can change in fifteen minutes (§4).
  */
-async function classifyAgentSignIn(
+export async function classifyAgentSignIn(
   pool: Pool,
   email: string,
+  /**
+   * The invitation an invitation token named (S6, N6), already checked to be
+   * personal and for this address. Absent when no token was presented.
+   */
+  presentedLinkId?: string,
 ): Promise<Classified> {
   const address = normaliseEmail(email);
 
@@ -433,6 +618,28 @@ async function classifyAgentSignIn(
       if (required.every(Boolean)) {
         return { ...base, refusal: "second_factor" };
       }
+      // An invitation token joins an account that already has a workspace
+      // to the inviting one too (§4, the last row). Without a token an
+      // address with a workspace connects, as before.
+      if (presentedLinkId !== undefined) {
+        const presented = (await openInvitationsFor(pool, address)).find(
+          (invitation) => invitation.linkId === presentedLinkId,
+        );
+        if (
+          presented &&
+          !active.includes(presented.workspaceId) &&
+          !(await requiresSecondFactor(pool, presented.workspaceId))
+        ) {
+          return {
+            mailCase: "join",
+            refusal: null,
+            userId: account.id,
+            activeWorkspaceIds: active,
+            workspaceName: presented.workspaceName,
+            invitation: presented,
+          };
+        }
+      }
       return { ...base, refusal: null };
     }
 
@@ -446,6 +653,32 @@ async function classifyAgentSignIn(
     }
     // An account with no membership at all is treated as a new address
     // under the policy (Q6 a). Its account is reused at completion (S3b).
+  }
+
+  // **An open personal invitation makes it a join** (§4 row 2, §11), under
+  // any policy, as a cookie invitation is the exception on the web. The one
+  // the token named when there was one, otherwise the newest.
+  const invitations = await openInvitationsFor(pool, address);
+  const invitation =
+    invitations.find((open) => open.linkId === presentedLinkId) ??
+    invitations[0];
+  if (invitation) {
+    const join = {
+      mailCase: "join" as const,
+      activeWorkspaceIds: [],
+      workspaceName: invitation.workspaceName,
+      invitation,
+      ...(account ? { userId: account.id } : {}),
+    };
+    // D18 holds for a join too: an identity provider or a workspace that
+    // requires a second factor is not bypassed by a mailbox.
+    if (await verifiedEnforcedProviderForSignUp(pool, address)) {
+      return { ...join, refusal: "sso" };
+    }
+    if (await requiresSecondFactor(pool, invitation.workspaceId)) {
+      return { ...join, refusal: "second_factor" };
+    }
+    return { ...join, refusal: null };
   }
 
   const refusal = await registrationRefusal(pool, null, address);
@@ -483,11 +716,19 @@ const startInput = z.object({
   workspaceName: z.string().max(500).optional(),
   language: z.string().max(20).optional(),
   scopes: z.array(z.enum(TOKEN_SCOPES)).max(3).optional(),
+  /** A personal invitation's token for this address (§11, N6). */
+  invitationToken: z.string().max(200).optional(),
   clientName: z.string().max(500),
   /** The MCP session id that started this, raw. Stored as a digest. */
   holder: z.string().min(16).max(512),
   /** The caller's network address, as `callerAddress()` reads it. */
   callerAddress: z.string().max(100),
+  /**
+   * Where the request began (§3.2). `consent_screen` is S7: the holder is
+   * the waiting browser's cookie and `oauthParams` the authorize request.
+   */
+  origin: z.enum(["mcp", "consent_screen"]).optional(),
+  oauthParams: z.record(z.string(), z.string().max(2048)).optional(),
 });
 
 export type StartAgentSignInInput = z.input<typeof startInput>;
@@ -546,17 +787,22 @@ export async function startAgentSignIn(
   if (!settings.enabled) {
     throw new AgentSignInRefused("off", AGENT_SIGN_IN_OFF_MESSAGE);
   }
+  const email = normaliseEmail(input.email);
+  // A personal invitation's own token for this address needs no mail (§15,
+  // N6), so an instance without mail is refused only after it is read.
+  const presentedLinkId = input.invitationToken
+    ? await presentedInvitationId(deps.pool, input.invitationToken, email)
+    : undefined;
   const canSend = await (
     deps.canSendMail ?? (() => resolveCanSendMail(deps.pool))
   )();
-  if (!canSend) {
+  if (!canSend && presentedLinkId === undefined) {
     throw new AgentSignInRefused(
       "no_mail",
       agentSignInNoMailMessage(deps.baseUrl),
     );
   }
 
-  const email = normaliseEmail(input.email);
   const emailHmac = agentSignInEmailHmac(deps.authSecret, email);
   const holderHash = hashAgentSignInSecret(input.holder);
   await checkLimits(deps, settings, {
@@ -565,7 +811,25 @@ export async function startAgentSignIn(
     email: emailHmac,
   });
 
-  const classified = await classifyAgentSignIn(deps.pool, email);
+  const classified = await classifyAgentSignIn(
+    deps.pool,
+    email,
+    presentedLinkId,
+  );
+  // **The invitation's token is the approval** (§4, the last row): the
+  // inviter read it to this person, so no mail and no page. Collected on the
+  // first poll like any approved request.
+  const byToken =
+    presentedLinkId !== undefined &&
+    classified.mailCase === "join" &&
+    classified.refusal === null &&
+    classified.invitation?.linkId === presentedLinkId;
+  if (!canSend && !byToken) {
+    throw new AgentSignInRefused(
+      "no_mail",
+      agentSignInNoMailMessage(deps.baseUrl),
+    );
+  }
 
   const scopes = [...new Set(input.scopes ?? DEFAULT_SCOPES)].sort(
     (a, b) => TOKEN_SCOPES.indexOf(a) - TOKEN_SCOPES.indexOf(b),
@@ -587,9 +851,14 @@ export async function startAgentSignIn(
   const linkHash = hashAgentSignInSecret(linkSecret);
   // 10 to 99: `randomInt`'s upper bound is exclusive.
   const number = randomInt(10, 100);
-  const expiresAt = new Date(now.getTime() + settings.linkMinutes * 60_000);
+  const expiresAt = new Date(
+    now.getTime() +
+      (byToken ? settings.collectMinutes : settings.linkMinutes) * 60_000,
+  );
   const withLink =
-    classified.mailCase === "create" || classified.mailCase === "connect";
+    classified.mailCase === "create" ||
+    classified.mailCase === "connect" ||
+    classified.mailCase === "join";
 
   const requestId = await withContext(
     drizzle(deps.pool),
@@ -603,7 +872,8 @@ export async function startAgentSignIn(
         .insert(agentSignInRequests)
         .values({
           purpose: "sign_in",
-          origin: "mcp",
+          origin: input.origin ?? "mcp",
+          oauthParams: input.oauthParams ?? null,
           linkHash,
           holderHash,
           emailHmac,
@@ -614,12 +884,34 @@ export async function startAgentSignIn(
           clientName,
           requestedScopes: finalScopes,
           refusal: classified.refusal,
+          ...(byToken
+            ? { inviteLinkId: presentedLinkId, approvedAt: now }
+            : {}),
           expiresAt,
           createdAt: now,
           updatedAt: now,
         })
         .returning({ id: agentSignInRequests.id });
       const id = (row as { id: string }).id;
+
+      if (byToken) {
+        await appendInstanceAuditInTx(tx, {
+          action: "agent_sign_in.started",
+          payload: {
+            requestId: id,
+            emailHmac,
+            clientName,
+            origin: "mcp",
+            purpose: "sign_in",
+            invitationToken: true,
+          },
+        });
+        await appendInstanceAuditInTx(tx, {
+          action: "agent_sign_in.approved",
+          payload: { requestId: id, by: "invitation_token" },
+        });
+        return id;
+      }
 
       await enqueueOutbox(tx, {
         topic: AGENT_SIGN_IN_MAIL_TOPIC,
@@ -653,7 +945,7 @@ export async function startAgentSignIn(
           requestId: id,
           emailHmac,
           clientName,
-          origin: "mcp",
+          origin: input.origin ?? "mcp",
           purpose: "sign_in",
         },
       });
@@ -684,7 +976,7 @@ export type AgentSignInStatus =
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The state a finished row reads as, or null when it is still open. */
-function finishedState(
+export function finishedState(
   row: AgentSignInRequest,
   now: Date,
 ): AgentSignInStatus | null {
@@ -971,8 +1263,9 @@ export async function decideAgentSignIn(
       const name = trimTo(input.decision.name, NAME_MAX) ?? details.name;
       const newWorkspaceName =
         trimTo(input.decision.workspaceName, NAME_MAX) ?? details.workspaceName;
+      // A join keeps the name too: the account may not exist yet (S6).
       const resealed =
-        current.mailCase === "create"
+        current.mailCase === "create" || current.mailCase === "join"
           ? sealDetails(deps.ring, {
               email: details.email,
               ...(name ? { name } : {}),
@@ -1042,7 +1335,7 @@ export type AgentSignInView =
       readonly clientName: string;
       readonly askedAt: Date;
       readonly email: string;
-      readonly mailCase: "create" | "connect";
+      readonly mailCase: "create" | "connect" | "join";
       /** The account's active workspaces; a picker when more than one. */
       readonly workspaces: readonly {
         readonly id: string;
@@ -1051,6 +1344,8 @@ export type AgentSignInView =
       /** A new person's name and workspace name, as the agent gave them. */
       readonly name?: string;
       readonly workspaceName?: string;
+      /** For `join`: the workspace that invited them (S6). */
+      readonly joinWorkspace?: string;
       readonly scopes: readonly TokenScope[];
       readonly triesLeft: number;
     };
@@ -1111,7 +1406,9 @@ export async function viewAgentSignInRequest(
   }
   if (
     refusal !== null ||
-    (current.mailCase !== "create" && current.mailCase !== "connect")
+    (current.mailCase !== "create" &&
+      current.mailCase !== "connect" &&
+      current.mailCase !== "join")
   ) {
     return { state: "expired" };
   }
@@ -1130,6 +1427,9 @@ export async function viewAgentSignInRequest(
     workspaces: named.filter((workspace) => workspace.name !== ""),
     ...(details.name ? { name: details.name } : {}),
     ...(details.workspaceName ? { workspaceName: details.workspaceName } : {}),
+    ...(current.mailCase === "join" && current.workspaceName
+      ? { joinWorkspace: current.workspaceName }
+      : {}),
     scopes: row.requestedScopes,
     triesLeft: AGENT_SIGN_IN_MAX_WRONG_NUMBERS - row.wrongNumbers,
   };
@@ -1186,7 +1486,7 @@ export async function pollAgentSignIn(
 }
 
 /** The instance-wide counter `newWorkspacesPerHour` is kept under. */
-const NEW_WORKSPACES_KEY = "agentSignIn:newWorkspaces";
+export const NEW_WORKSPACES_KEY = "agentSignIn:newWorkspaces";
 
 /**
  * Completes an approved request, once (D5): creates or finds the account,
@@ -1236,7 +1536,9 @@ export async function completeAgentSignIn(
       .limit(1)
       .then((rows) => rows[0]),
   );
-  if (!row) {
+  // A consent screen request (S7) is finished by the browser that holds its
+  // cookie, with a code, never by a poll that mints a token.
+  if (row?.origin !== "mcp") {
     return { state: "expired" };
   }
   const finished = finishedState(row, now);
@@ -1251,8 +1553,14 @@ export async function completeAgentSignIn(
     return { state: "expired" };
   }
 
-  /** Refuses the request at completion, in the holder's own transaction. */
-  const refuse = async (refusal: AgentSignInRefusal) => {
+  /**
+   * Refuses the request at completion, in the holder's own transaction. A
+   * full workspace names it, and the inviter's address when there is one.
+   */
+  const refuse = async (
+    refusal: AgentSignInRefusal,
+    full?: { readonly workspaceName: string; readonly inviter?: string },
+  ) => {
     await withContext(
       drizzle(deps.pool),
       { agentRequestHash: holderHash, instanceAdmin: true },
@@ -1295,16 +1603,58 @@ export async function completeAgentSignIn(
             idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${row.id}:workspace_limit`,
           });
         }
+        if (refusal === "workspace_full" && full) {
+          // The invited person and the inviter are both told (§11). No link
+          // in either: there is nothing to approve until a seat is free.
+          const base = {
+            clientName: row.clientName,
+            at: now.toISOString(),
+            expiresAt: row.expiresAt.toISOString(),
+            scopes: row.requestedScopes,
+            linkMinutes: settings.linkMinutes,
+            workspaceName: full.workspaceName,
+          };
+          await enqueueOutbox(tx, {
+            topic: AGENT_SIGN_IN_MAIL_TOPIC,
+            payload: {
+              ...base,
+              to: details.email,
+              mailCase: "workspace_full",
+              ...(details.language ? { language: details.language } : {}),
+            },
+            idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${row.id}:workspace_full`,
+          });
+          if (full.inviter) {
+            await enqueueOutbox(tx, {
+              topic: AGENT_SIGN_IN_MAIL_TOPIC,
+              payload: {
+                ...base,
+                to: full.inviter,
+                mailCase: "workspace_full_inviter",
+                invitee: details.email,
+              },
+              idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${row.id}:workspace_full_inviter`,
+            });
+          }
+        }
       },
     );
     return { state: "refused" } as const;
   };
 
-  const current = await classifyAgentSignIn(deps.pool, details.email);
+  const current = await classifyAgentSignIn(
+    deps.pool,
+    details.email,
+    row.inviteLinkId ?? undefined,
+  );
   if (current.refusal !== null) {
     return refuse(current.refusal);
   }
   const connecting = row.approvedUserId !== null;
+  // A join (S6): decided again here, so an invitation revoked since the
+  // approval leaves the address uninvited, under the policy, as §17 says.
+  const joining =
+    !connecting && current.mailCase === "join" ? current.invitation : undefined;
   if (connecting) {
     if (
       current.mailCase !== "connect" ||
@@ -1313,6 +1663,15 @@ export async function completeAgentSignIn(
       !current.activeWorkspaceIds.includes(row.workspaceId)
     ) {
       return refuse("suspended");
+    }
+  } else if (joining) {
+    // The seat limit applies as on the web, and before anything is made.
+    if (await invitingWorkspaceIsFull(deps.pool, joining, details.email)) {
+      const inviter = await inviterAddress(deps.pool, joining);
+      return refuse("workspace_full", {
+        workspaceName: joining.workspaceName,
+        ...(inviter ? { inviter } : {}),
+      });
     }
   } else {
     if (current.mailCase !== "create") {
@@ -1366,7 +1725,40 @@ export async function completeAgentSignIn(
   let memberId: string;
   let newAccount = false;
   let newWorkspace = false;
-  if (connecting) {
+  let joinedInvitation = false;
+  if (joining) {
+    const name = details.name ?? (details.email.split("@")[0] as string);
+    if (current.userId) {
+      userId = current.userId;
+    } else {
+      // The after hook accepts the invitation, given it by the provisioning
+      // authority instead of a cookie, and makes no workspace of its own.
+      userId = await createAgentAccount(deps.auth, {
+        email: details.email,
+        name,
+        join: { workspaceId: joining.workspaceId, linkId: joining.linkId },
+      });
+      newAccount = true;
+    }
+    workspaceId = joining.workspaceId;
+    let joined = await activeMemberId(deps.pool, workspaceId, userId);
+    if (joined === undefined) {
+      // An existing account, or a hook that could not accept: the same
+      // acceptance, run here.
+      try {
+        joined = (
+          await acceptInvitationByLinkId(
+            { pool: deps.pool },
+            { workspaceId, linkId: joining.linkId, userId },
+          )
+        ).memberId;
+      } catch {
+        return { state: "refused" };
+      }
+    }
+    memberId = joined;
+    joinedInvitation = true;
+  } else if (connecting) {
     userId = row.approvedUserId as string;
     workspaceId = row.workspaceId as string;
     const [member] = await withWorkspace(
@@ -1480,7 +1872,7 @@ export async function completeAgentSignIn(
         tokenId,
         newAccount,
         newWorkspace,
-        joinedInvitation: false,
+        joinedInvitation,
         channel: "mcp",
       },
       at: now,
@@ -1512,12 +1904,14 @@ export async function completeAgentSignIn(
  * because the approved link proved the mailbox. A random password nobody is
  * given, so Forgot password works later and nothing else does.
  */
-async function createAgentAccount(
+export async function createAgentAccount(
   auth: Auth,
   input: {
     readonly email: string;
     readonly name: string;
     readonly workspaceName?: string;
+    /** The invitation the after hook accepts instead of making a workspace. */
+    readonly join?: { readonly workspaceId: string; readonly linkId: string };
   },
 ): Promise<string> {
   const context = await auth.$context;
@@ -1525,6 +1919,7 @@ async function createAgentAccount(
     {
       kind: "agent_sign_in",
       ...(input.workspaceName ? { workspaceName: input.workspaceName } : {}),
+      ...(input.join ? { join: input.join } : {}),
     },
     () =>
       context.internalAdapter.createUser<{ id: string }>(

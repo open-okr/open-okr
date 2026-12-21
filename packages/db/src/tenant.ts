@@ -178,6 +178,21 @@ const OPERATOR_USER_SETTING = "app.operator_user_id";
 const INVITE_TOKEN_HASH_SETTING = "app.invite_token_hash";
 
 /**
+ * Names one lower-cased address, for finding an open personal invitation to
+ * it only (docs/design/agent-sign-up.md §11, plan 0.12.0 S6, migration 0181).
+ *
+ * An agent sign-in starts from an address and holds no token, so the question
+ * is which workspace invited it. `invite_links` admits, for SELECT and only
+ * while no workspace is scoped, the personal rows for exactly this address
+ * that can still be accepted. No other table names it. The address is in the
+ * clear on those rows already, which is why this is not a digest.
+ */
+const INVITE_EMAIL_SETTING = "app.invite_email";
+
+/** An address as `invite_links.email` is compared: lower-case, no spaces. */
+const INVITE_EMAIL = /^[^\s@A-Z]+@[^\s@A-Z]+$/;
+
+/**
  * Opens the single-sign-on provider list, for the two reads that run before
  * any workspace is known (P8-T07a).
  *
@@ -311,6 +326,14 @@ export interface TenantContext {
    */
   readonly inviteTokenHash?: string;
   /**
+   * Names one lower-cased address, for finding an open personal invitation
+   * to it only (plan 0.12.0 S6, migration 0181).
+   *
+   * Reveals the `invite_links` rows that are an open personal invitation to
+   * exactly this address, for reading, and nothing else in the database.
+   */
+  readonly inviteEmail?: string;
+  /**
    * Opens the enabled `sso_connections` rows for reading only (P8-T07a).
    *
    * Reveals that one table and no other, and never a write. Set by the boot
@@ -439,6 +462,25 @@ export async function withInviteToken<
   fn: (tx: WorkspaceTx<TSchema>) => Promise<T> | T,
 ): Promise<T> {
   return withContext(db, { inviteTokenHash: tokenHash }, fn);
+}
+
+/**
+ * Opens a transaction that can find the open personal invitations to one
+ * address (plan 0.12.0 S6, migration 0181).
+ *
+ * Use it for that lookup and nothing else. It reads `invite_links` and reaches
+ * no other table, and it cannot write. Accepting then runs under the
+ * workspace the invitation names, like any other write.
+ */
+export async function withInviteEmail<
+  T,
+  TSchema extends Record<string, unknown> = Record<string, never>,
+>(
+  db: NodePgDatabase<TSchema>,
+  address: string,
+  fn: (tx: WorkspaceTx<TSchema>) => Promise<T> | T,
+): Promise<T> {
+  return withContext(db, { inviteEmail: address }, fn);
 }
 
 export async function withOAuthSecret<
@@ -582,6 +624,7 @@ export async function withContext<
     agentRequestHash,
     oauthSecretHash,
     inviteTokenHash,
+    inviteEmail,
     operatorUserId,
     ssoLookup,
     directoryTokenHash,
@@ -637,6 +680,16 @@ export async function withContext<
       "Invalid invitation token hash: expected a SHA-256 hex digest.",
     );
   }
+  // Compared with `=` against `lower(email)`, so anything that is not one
+  // lower-case address is refused here rather than trusted to match nothing.
+  if (
+    inviteEmail !== undefined &&
+    (inviteEmail.length > 254 || !INVITE_EMAIL.test(inviteEmail))
+  ) {
+    throw new Error(
+      "Invalid invitation address: expected a lower-case address.",
+    );
+  }
   if (
     operatorUserId !== undefined &&
     (operatorUserId === "" || operatorUserId.length > 255)
@@ -669,6 +722,7 @@ export async function withContext<
     agentRequestHash === undefined &&
     oauthSecretHash === undefined &&
     inviteTokenHash === undefined &&
+    inviteEmail === undefined &&
     operatorUserId === undefined &&
     directoryTokenHash === undefined &&
     trustedEmailDomain === undefined &&
@@ -677,7 +731,7 @@ export async function withContext<
     !systemScan
   ) {
     throw new Error(
-      "A tenant context needs a workspace id, a user id, a provider team id, a token hash, a device code hash, an agent request hash, an OAuth secret hash, an invitation token hash, an operator id, a directory token hash, an email domain, the SSO provider list, instance admin, or a system scan.",
+      "A tenant context needs a workspace id, a user id, a provider team id, a token hash, a device code hash, an agent request hash, an OAuth secret hash, an invitation token hash, an invited address, an operator id, a directory token hash, an email domain, the SSO provider list, instance admin, or a system scan.",
     );
   }
 
@@ -732,6 +786,11 @@ export async function withContext<
     if (inviteTokenHash !== undefined) {
       await tx.execute(
         sql`select set_config(${INVITE_TOKEN_HASH_SETTING}, ${inviteTokenHash}, true)`,
+      );
+    }
+    if (inviteEmail !== undefined) {
+      await tx.execute(
+        sql`select set_config(${INVITE_EMAIL_SETTING}, ${inviteEmail}, true)`,
       );
     }
     if (ssoLookup) {

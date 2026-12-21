@@ -15361,6 +15361,12 @@
                 "destructive"
               ]
             }
+          },
+          "invitationToken": {
+            "description": "A personal invitation's token for this same address, when the person who invited them read it out to you. The person then joins without a mail. A shared workspace link is ignored.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           }
         },
         "required": [

@@ -252,7 +252,7 @@ The header comment of `route.ts` changes: the order protects the data, not the t
 | `DELETE` with a signed-out session | 204, and the cached client details are dropped. Nothing else was recorded |
 | A session-only request | Resolved only at `?signin=email`. Plain `/api/mcp` with no header stays 401 for everything (D19) |
 | A session bound to a grant, presented with no header | Refused with 401: a grant's access token must be presented itself |
-| `setupCode`, `invitationToken` on `account.startSignIn` | Not offered yet. S6 and S8 add them with the service that reads them |
+| `setupCode`, `invitationToken` on `account.startSignIn` | `invitationToken` added by S6 (§11). `setupCode` waits for S8 |
 | Step-up (T5) | Not here. A signed-in session is not offered the three tools; T5 adds `account.startSignIn` for step-up |
 
 ### 7.4 The three tools
@@ -371,6 +371,20 @@ Expiry writes nothing; the purge removes the row. No mail address in the clear a
 - The invitation mail gains one paragraph: "You can also join from your AI agent. Give it this address: {instance}/api/mcp?signin=email".
 - A shared workspace link (`mode = 'workspace'`) is not accepted as `invitationToken`: it names no address and can be forwarded.
 
+**As built (S6, decisions by the owner on 21 December 2026).**
+
+| Point | As built |
+|---|---|
+| Finding the invitation by address | Migration 0181 adds one pre-tenant key, `app.invite_email`, set only by `withInviteEmail`. Its `for select` policy on `invite_links` admits live personal rows for exactly that lower-cased address that are not revoked, not used and not expired, and only while no workspace is scoped. A partial index on `lower(email)` serves it |
+| Why not an HMAC | `invite_links.email` already stores the address in the clear, so a keyed digest beside it protects nothing. It would need `BETTER_AUTH_SECRET` in all three writers of the table (none of which has it) and would go stale whenever that secret rotated |
+| Which cases join | No account, or an account with no active membership, and an open personal invitation: `join`, under any policy, newest invitation first. An address with a workspace still connects, unless it presented an invitation token for another workspace. D18 holds: an enforced SSO domain or an inviting workspace that requires a second factor refuses |
+| The acceptance | `invitations.acceptLink`'s body is the shared `acceptInviteLinkInTx`. `acceptInvitationByLinkId` runs it by link id through `runOperation` under the same action name, so the activity, audit and outbox rows are the same. It is not a registry action and nothing a caller sends reaches it. No contract change |
+| The after hook | The `agent_sign_in` provisioning authority carries `join: { workspaceId, linkId }`. The hook accepts through `acceptInvitationByLinkId` and makes no workspace of the person's own, even on failure. Completion accepts again itself when no membership exists afterwards, which covers an account that existed before |
+| The seat limit | Checked at completion before the account is made, with the funnel's own count (`seatsHeldInTx`, the person's own invitation left out). A guest invitation is never refused for seats. Full: `refusal = workspace_full` (0181 widens the 0178 check), the agent sees `refused`, and two mails go out: `workspace_full` to the invited person, `workspace_full_inviter` to the member who issued the invitation |
+| `invitationToken` | On `account.startSignIn`. A personal token for this address, on an open invitation, writes the request already approved, with `invite_link_id` set, no outbox row and no page, and is collected on the first poll. Works without a mail transport (N6). A shared link, a token for another address or an unusable one is ignored, and the request goes on as if no token was sent |
+| The page | S-52 shows "You will join {workspace}, which invited you." and only the name field |
+| The invitation mail | One paragraph with `{instance}/api/mcp?signin=email`, only while `auth.agentSignIn` is on |
+
 ## 12. A fresh instance (S8)
 
 **Part 1, the claim.** `account.startSignIn` with `setupCode` on an unclaimed instance: the code is checked by `checkSetupCode`, the request is created already approved, no mail, and the first status poll creates the first account through the same unclaimed branch of the hook, with the code carried by the provisioning authority instead of the header. On a claimed instance the code is ignored and the answer says "This instance is already set up." (an unclaimed instance's state is already public at `/setup`). A wrong code is refused with `SETUP_CODE_WRONG` and counts against the caller's limit. The code passes through the model; the deployer chose to give it, and it dies at the claim.
@@ -402,6 +416,21 @@ On a cloud every one of these stays the operator's and off the agent surface. Th
 - An enforced SSO domain is sent to its provider, as the sign-in page does.
 
 **W1's gap.** W1 made sign-in, the link to sign-up and an immediate sign-up return to `next`. A sign-up that waits for a confirmation mail does not carry `next` through the mail (`account-self-service.md`, "Where sign-in returns"). Closed here: the sign-up form passes `callbackURL: /email-confirmed?next=<path>` when `safeNextPath` accepts `next`, and the confirmed page's button goes to `next` instead of home. The OAuth parameters live in the authorize URL, so the tab opened from the mail resumes the consent where the first tab left it.
+
+**As built (S7, 21 December 2026).**
+
+| Piece | Where | Note |
+|---|---|---|
+| Start and completion | `packages/core/src/auth/agent-consent-sign-in.ts` | `startConsentSignIn` checks the authorize request first (`checkAuthoriseRequestForVisitor`, no tenant: clients belong to the instance), then calls `startAgentSignIn` with `origin: consent_screen` and `oauthParams`. `pollConsentSignIn` completes once, as the agent path does, and issues the code with `approveAuthorisation` in the transaction that writes the audit row |
+| The agent path | `completeAgentSignIn` | Refuses a `consent_screen` row, so a request started on the consent screen never mints an agent token |
+| Holder cookie | `openokr-consent-holder`, HttpOnly, SameSite=Lax, path `/oauth/authorize`, one hour | Cleared when the code is issued |
+| Pages | `/oauth/authorize` (signed-out branch), `/oauth/authorize/email` (waiting), `/oauth/authorize/email/status` (POST poll) | Exact paths opened in the proxy; `/oauth/authorize/decide` stays behind the gate. The `/oauth` layout draws no shell for a visitor |
+| When the email option is drawn | Mail can be delivered **and** `auth.agentSignIn` is on | Otherwise the visitor is sent to sign in, as before. The switch is read too, because start refuses when it is off |
+| Changed parameters | The poll answers `refused` and writes nothing | The tab holding the real parameters can still finish the request |
+| Enforced SSO | Domain rule only (`verifiedEnforcedProviderForSignUp`), at start | The form starts that provider's sign-in with a return to the consent screen. Account-level SSO and a second factor still reach S-52's D18 sentence through the mail |
+| Audit | `agent_sign_in.completed`, workspace chain, channel `oauth`, target the OAuth grant | §10 lists channel `mcp` for the agent path; this path issues a grant, not a token |
+| Not yet | An open invitation for the address (S6) | Completion handles the create and connect cases only; S6's join case needs adding here when it lands |
+| W1's gap | `sign-up-form.tsx`, `email-confirmed/page.tsx` | The confirmed page's button goes to `next` when `safeNextPath` accepts it, otherwise to sign-in |
 
 ## 14. Scope step-up (T5)
 

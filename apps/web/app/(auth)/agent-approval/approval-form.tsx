@@ -44,7 +44,7 @@ export function ApprovalForm({
     form: FormData,
   ) => Promise<ApprovalResult>;
   readonly link: string;
-  readonly mailCase: "create" | "connect";
+  readonly mailCase: "create" | "connect" | "join";
   readonly workspaces: readonly {
     readonly id: string;
     readonly name: string;
@@ -85,7 +85,15 @@ export function ApprovalForm({
     >
       <input type="hidden" name="k" value={link} />
 
-      {mailCase === "create" ? (
+      {mailCase === "join" ? (
+        <TextInput
+          label={t("agentApproval.yourName")}
+          name="name"
+          defaultValue={name ?? ""}
+          maxLength={120}
+          autoComplete="name"
+        />
+      ) : mailCase === "create" ? (
         <>
           <TextInput
             label={t("agentApproval.yourName")}

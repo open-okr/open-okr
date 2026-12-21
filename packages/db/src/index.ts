@@ -683,6 +683,7 @@ export {
   withDeviceCode,
   withDirectoryToken,
   withInstanceAdmin,
+  withInviteEmail,
   withInviteToken,
   withOAuthSecret,
   withOperator,

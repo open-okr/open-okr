@@ -31,6 +31,8 @@ export const AGENT_SIGN_IN_REFUSALS = [
   "sso",
   "suspended",
   "workspace_limit",
+  /** The inviting workspace had no seat left at completion (S6, 0181). */
+  "workspace_full",
 ] as const;
 export type AgentSignInRefusal = (typeof AGENT_SIGN_IN_REFUSALS)[number];
 

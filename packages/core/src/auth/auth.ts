@@ -27,6 +27,7 @@ import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
+import { acceptInvitationByLinkId } from "../actions/invitations.ts";
 import { callAction } from "../actions/registry.ts";
 import { recordInstanceAuditEvent } from "../audit/instance-chain.ts";
 import { isDemoAccount } from "../demo/persona-list.ts";
@@ -1586,6 +1587,18 @@ export function createAuth(options: AuthOptions) {
             // held for a trusted domain: an agent has no `/join` page to
             // offer one on, and the person asked for a workspace.
             if (authority?.kind === "agent_sign_in") {
+              // **An invited person joins instead** (plan 0.12.0 S6): the
+              // invitation comes in the authority rather than a cookie, and
+              // the same acceptance runs. No workspace of their own, even
+              // when it fails: the request service then refuses the request
+              // rather than leave a stray empty workspace.
+              if (authority.join) {
+                await acceptInvitationByLinkId(
+                  { pool: options.pool },
+                  { ...authority.join, userId: user.id },
+                ).catch(() => undefined);
+                return;
+              }
               await provisionWorkspaceForUser(
                 options.pool,
                 { id: user.id, name: user.name },

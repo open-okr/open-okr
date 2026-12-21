@@ -1611,6 +1611,7 @@
   "agentApproval.whatConnectPick": "您的代理将连接到您选择的工作区。",
   "agentApproval.whatCreate": "将为您创建一个新账户和一个工作区。",
   "agentApproval.whatItCanDo": "您的代理将能够执行的操作",
+  "agentApproval.whatJoin": "你将加入邀请你的 {workspace}。",
   "agentApproval.whichWorkspace": "工作区",
   "agentApproval.whoAsked": "一个自称 {client} 的代理于 {time} 为 {address} 发起了请求。",
   "agentApproval.workspaceName": "工作区名称",

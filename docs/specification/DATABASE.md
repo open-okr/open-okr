@@ -176,6 +176,8 @@ Workspace provisioning (P1-T06, wired for the access model in P2-T01) gives ever
 
 Unique on `token_hash` alone for live rows since migration 0075 (P6-G06b), and the sentence that used to stand here was the wrong assumption written down: "acceptance always names its workspace (by slug, in the URL) before it ever looks the token up, so the lookup is tenant-scoped like any other read rather than needing a global index". Nothing ever built that URL. `sendInvitation` has mailed a slug-less `<base>/join/<token>` since P1-T07, so which workspace a token belongs to is the first question acceptance has to answer rather than something it is told. The table therefore carries the **second-key policy** `api_tokens` has: a row is admitted through the ordinary tenant setting **or** through `app.invite_token_hash` matching its own digest, and the `with check` clause stays tenant-only so the pre-tenant key opens a read and never a write. The index is global because a digest has to name one row across the instance for that question to have an answer, which is also what makes two workspaces holding one digest a refusal rather than whichever row the planner reached first. `invitations.acceptLink` and `invitations.joinByTrustedDomain` (P2-T04) are both `bootstrap` operations: the person accepting has no member row yet, so there is nothing for the ordinary actor resolution to find, and the operation's own validation of the link (or of `workspaces.settings.trustedEmailDomains`, a confirmed address, and no suspended or deleted member row for the person since completeness review M-34) is the entire authorisation. Both funnel into the one shared `provisionMemberForInvite` in `packages/core/src/invitations/provisioning.ts`, which every joining path calls rather than inserting into `workspace_members` itself.
 
+**The invited-address read (migration 0181, plan 0.12.0 S6).** An agent sign-in starts from an address and holds no token, so which workspace invited it is the question. A `for select` policy keyed on `app.invite_email`, set only by `withInviteEmail` (`packages/db/src/tenant.ts`), admits a live personal row whose `lower(email)` equals that lower-cased address and that can still be accepted (not revoked, not used, not expired), and only while no workspace is scoped. No other table names the key and it grants no write. A partial index on `lower(email)` serves it. The address is compared in the clear because `email` already stores it in the clear: a keyed digest would need `BETTER_AUTH_SECRET` in every writer of this table and go stale on rotation.
+
 ### audit_events *(append-only, hash-chained per workspace)*
 `seq?`, `actor_member_id?`, `actor_operator_user_id?`, `actor_kind` (`human` / `agent` / `system` / `operator`), `action`, `target_type`, `target_id?`, `payload jsonb`, `at`, `prev_hash?`, `row_hash?`. Unique on `(workspace_id, seq)`. The three chain columns are null until the chainer fills them (migration 0080).
 
@@ -707,6 +709,11 @@ the mail and the account. `number` is stored in the clear on purpose, because
 any digest of a two-digit number is reversed by trying all ninety. Rows are
 removed once spent, refused, cancelled or expired; the instance audit chain
 keeps the history.
+
+`refusal` takes `workspace_full` since migration 0181 (plan 0.12.0 S6): an
+invited person approved a join and the inviting workspace had no seat left.
+`invite_link_id` is set only when the agent presented a personal invitation's
+own token; such a request is approved at start, with no mail and no page.
 
 
 ### device_authorisations *(built at P5-T07c-b)*

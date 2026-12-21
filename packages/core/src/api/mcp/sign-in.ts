@@ -79,6 +79,15 @@ const START_INPUT = z.object({
     .describe(
       "What the connection may do once signed in. read and write when absent. Ask for destructive only when the person wants to delete things.",
     ),
+  invitationToken: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe(
+      "A personal invitation's token for this same address, when the person who invited them read it out to you. The person then joins without a mail. A shared workspace link is ignored.",
+    ),
 });
 
 const REQUEST_INPUT = z.object({

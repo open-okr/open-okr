@@ -36,6 +36,12 @@ interface AgentSignInAuthority {
   readonly kind: "agent_sign_in";
   /** The new workspace's name, when the person gave one. */
   readonly workspaceName?: string;
+  /**
+   * The personal invitation the person joins through (plan 0.12.0 S6). The
+   * after hook accepts it, as it accepts a cookie invitation on the web, and
+   * makes no workspace of the person's own.
+   */
+  readonly join?: { readonly workspaceId: string; readonly linkId: string };
 }
 
 interface WorkspaceProvisioningAuthority {

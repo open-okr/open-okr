@@ -1630,6 +1630,7 @@
   "agentApproval.whatConnectPick": "Your agent will connect to the workspace you choose.",
   "agentApproval.whatCreate": "A new account and a workspace will be made for you.",
   "agentApproval.whatItCanDo": "What your agent will be able to do",
+  "agentApproval.whatJoin": "You will join {workspace}, which invited you.",
   "agentApproval.whichWorkspace": "Workspace",
   "agentApproval.whoAsked": "An agent that calls itself {client} asked at {time}, for {address}.",
   "agentApproval.workspaceName": "Workspace name",

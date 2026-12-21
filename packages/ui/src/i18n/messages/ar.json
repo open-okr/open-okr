@@ -1687,6 +1687,7 @@
   "agentApproval.whatConnectPick": "سيتصل وكيلك بمساحة العمل التي تختارها.",
   "agentApproval.whatCreate": "سيتم إنشاء حساب جديد ومساحة عمل لك.",
   "agentApproval.whatItCanDo": "ما سيتمكن وكيلك من فعله",
+  "agentApproval.whatJoin": "ستنضم إلى {workspace}، التي دعتك.",
   "agentApproval.whichWorkspace": "مساحة العمل",
   "agentApproval.whoAsked": "طلب وكيل يسمّي نفسه {client} في {time}، لـ {address}.",
   "agentApproval.workspaceName": "اسم مساحة العمل",

@@ -55,6 +55,7 @@ import {
   ACCOUNT_DELETION_REQUESTED_TOPIC,
   ACCOUNT_DELETION_TOMORROW_TOPIC,
 } from "../auth/account-deletion.ts";
+import { readAgentSignInSettings } from "../auth/agent-sign-in.ts";
 import {
   CHANGE_EMAIL_TOPIC,
   EMAIL_CHANGE_NOTICE_TOPIC,
@@ -507,6 +508,13 @@ const sendInvitation: OutboxHandler = async (delivery, deps) => {
     link,
     inviterName: context?.invite?.inviterName ?? null,
     expiresAt: context?.invite?.expiresAt ?? null,
+    // How to join from an agent instead (agent-sign-up.md §11), only while
+    // the instance takes sign-ins from agents.
+    ...((await readAgentSignInSettings(deps.pool).catch(() => null))?.enabled
+      ? {
+          agentAddress: `${withoutTrailingSlashes(deps.baseUrl)}/api/mcp?signin=email`,
+        }
+      : {}),
   });
   await deps.sendMail({ to, ...built });
 };
@@ -739,7 +747,8 @@ const sendAgentSignIn: OutboxHandler = async (delivery, deps) => {
           (TOKEN_SCOPES as readonly string[]).includes(scope),
       )
     : [];
-  const withLink = mailCase === "create" || mailCase === "connect";
+  const withLink =
+    mailCase === "create" || mailCase === "connect" || mailCase === "join";
   if (
     !to ||
     !clientName ||
@@ -783,6 +792,9 @@ const sendAgentSignIn: OutboxHandler = async (delivery, deps) => {
     ...(delivery.payload.closedRule === "company"
       ? { closedRule: "company" as const }
       : { closedRule: "invited" as const }),
+    ...(asString(delivery.payload.invitee)
+      ? { invitee: asString(delivery.payload.invitee) as string }
+      : {}),
     linkMinutes,
   });
   await deps.sendMail({ to, ...built });
@@ -1978,7 +1990,7 @@ export const OUTBOX_REDACT_ON_DELIVERY: Readonly<
   // The address and the approval link of an agent sign-in (agent-sign-up.md
   // §5): the link approves nothing without the number, but it is a secret
   // until it is spent, and the address is personal data kept for nothing.
-  [AGENT_SIGN_IN_MAIL_TOPIC]: ["to", "url"],
+  [AGENT_SIGN_IN_MAIL_TOPIC]: ["to", "url", "invitee"],
   // Both addresses and the link of a change of sign-in email, and the
   // addresses its two notices went to (§4.2). `from` goes too, which the
   // design's table did not list: an address is no use once delivered.

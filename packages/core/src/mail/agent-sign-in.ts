@@ -28,6 +28,9 @@ export const AGENT_SIGN_IN_MAIL_CASES = [
   "closed",
   "cannot",
   "workspace_limit",
+  "join",
+  "workspace_full",
+  "workspace_full_inviter",
 ] as const;
 
 /** Which mail, decided privately at start (§4). */
@@ -45,7 +48,13 @@ export type AgentSignInMailCase =
    * new workspaces this hour as `newWorkspacesPerHour` allows (§17 S3). No
    * link. Plan 0.12.0 S3b.
    */
-  | "workspace_limit";
+  | "workspace_limit"
+  /** No account, or none with a workspace, and an open personal invitation (S6). */
+  | "join"
+  /** Approved to join, refused at completion: the inviting workspace is full. */
+  | "workspace_full"
+  /** The same refusal, told to whoever issued the invitation. No link. */
+  | "workspace_full_inviter";
 
 export interface AgentSignInMailInput {
   readonly instanceName: string;
@@ -58,8 +67,10 @@ export interface AgentSignInMailInput {
   readonly scopes: readonly TokenScope[];
   /** The approval page with its secret. Absent for `closed` and `cannot`. */
   readonly url?: string;
-  /** For `connect` with exactly one workspace. */
+  /** For `connect` with exactly one workspace, and the inviting one. */
   readonly workspaceName?: string;
+  /** For `workspace_full_inviter`: the invited address. */
+  readonly invitee?: string;
   /** For `closed`: which rule refused. */
   readonly closedRule?: "invited" | "company";
   /** How long the link works. */
@@ -78,7 +89,35 @@ export function agentSignInMail(input: AgentSignInMailInput): BuiltMail {
     { kind: "eyebrow", text: t("agentSignIn.eyebrow") },
   ];
 
-  if (input.mailCase === "workspace_limit") {
+  if (
+    input.mailCase === "workspace_full" ||
+    input.mailCase === "workspace_full_inviter"
+  ) {
+    const workspace = input.workspaceName ?? instance;
+    const inviter = input.mailCase === "workspace_full_inviter";
+    blocks.push(
+      {
+        kind: "heading",
+        text: inviter
+          ? t("agentSignIn.workspaceFullInviterHeading", {
+              address: input.invitee ?? "",
+              workspace,
+            })
+          : t("agentSignIn.workspaceFullHeading", { workspace }),
+      },
+      {
+        kind: "paragraph",
+        parts: [
+          inviter
+            ? t("agentSignIn.workspaceFullInviterBody", {
+                address: input.invitee ?? "",
+                workspace,
+              })
+            : t("agentSignIn.workspaceFullBody", { address, workspace }),
+        ],
+      },
+    );
+  } else if (input.mailCase === "workspace_limit") {
     blocks.push(
       { kind: "heading", text: t("agentSignIn.closedHeading") },
       {
@@ -115,22 +154,31 @@ export function agentSignInMail(input: AgentSignInMailInput): BuiltMail {
     const asked =
       input.mailCase === "create"
         ? t("agentSignIn.askedCreate", { client, address, date, time, zone })
-        : input.workspaceName
-          ? t("agentSignIn.askedConnectWorkspace", {
+        : input.mailCase === "join"
+          ? t("agentSignIn.askedJoin", {
               client,
               address,
               date,
               time,
               zone,
-              workspace: input.workspaceName,
+              workspace: input.workspaceName ?? instance,
             })
-          : t("agentSignIn.askedConnect", {
-              client,
-              address,
-              date,
-              time,
-              zone,
-            });
+          : input.workspaceName
+            ? t("agentSignIn.askedConnectWorkspace", {
+                client,
+                address,
+                date,
+                time,
+                zone,
+                workspace: input.workspaceName,
+              })
+            : t("agentSignIn.askedConnect", {
+                client,
+                address,
+                date,
+                time,
+                zone,
+              });
     blocks.push(
       { kind: "heading", text: t("agentSignIn.heading") },
       { kind: "paragraph", parts: [asked] },
@@ -147,7 +195,7 @@ export function agentSignInMail(input: AgentSignInMailInput): BuiltMail {
       { kind: "notice", parts: [t("agentSignIn.guard", { instance })] },
       { kind: "action", label: t("agentSignIn.action"), href: input.url },
     );
-    if (input.mailCase === "create") {
+    if (input.mailCase === "create" || input.mailCase === "join") {
       blocks.push({
         kind: "paragraph",
         parts: [t("agentSignIn.noPassword", { instance })],

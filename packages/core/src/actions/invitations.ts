@@ -16,6 +16,7 @@
 import {
   activeOnly,
   INVITE_MEMBER_KINDS,
+  type InviteLink,
   includeDeleted,
   inviteLinks,
   spaceMembers,
@@ -26,6 +27,7 @@ import {
 import { DOMAIN_PATTERN, EMAIL_PATTERN } from "@openokr/formats";
 import { desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
+import type { Pool } from "pg";
 import { z } from "zod";
 import { ACCESS_LEVELS } from "../access/levels.ts";
 import { CONFIRM_INVITED_ADDRESS_TOPIC } from "../auth/invited-address.ts";
@@ -36,7 +38,12 @@ import {
   generateInviteToken,
   hashInviteToken,
 } from "../invitations/tokens.ts";
-import { OperationError, type OperationTx } from "../operations/operation.ts";
+import {
+  OperationError,
+  type OperationOutcome,
+  type OperationTx,
+  runOperation,
+} from "../operations/operation.ts";
 import { timezoneSchema } from "../settings/registry.ts";
 import {
   addSpaceMemberInTx,
@@ -498,161 +505,235 @@ export const acceptLink = defineWriteAction({
         )
         .limit(1);
 
-      if (!link) {
-        throw new OperationError("not_found", REFUSAL);
-      }
-      // **One reader of these four states, shared with `previewInvite`**
-      // (P6-G06b). They were written out here and again in the preview, and
-      // two readers of one row is how a page comes to say "you can join this"
-      // about something acceptance then refuses. `max_uses` is checked
-      // whatever the mode now, which changes nothing: migration 0010 keeps
-      // that column as the ceiling on a reusable link and leaves it null on a
-      // personal one, whose single use is `member_id` being set.
-      if (refuseReason(link, new Date())) {
-        throw new OperationError("forbidden", REFUSAL);
-      }
-
-      const userResult = await tx.execute<{
-        id: string;
-        name: string;
-        email: string;
-        email_verified: boolean;
-      }>(
-        sql`select id, name, email, email_verified from users where id = ${userId}`,
-      );
-      const userRow = userResult.rows[0];
-      if (!userRow) {
-        throw new OperationError("forbidden", "No such account.");
-      }
-
-      const domain = emailDomain(userRow.email);
-      if (
-        link.mode === "personal" &&
-        link.email !== userRow.email.toLowerCase()
-      ) {
-        throw new OperationError(
-          "forbidden",
-          "This invitation was issued to a different email address.",
-        );
-      }
-      if (
-        link.mode === "workspace" &&
-        link.allowedDomains &&
-        link.allowedDomains.length > 0 &&
-        !link.allowedDomains.includes(domain)
-      ) {
-        throw new OperationError(
-          "forbidden",
-          "Your email domain is not allowed to use this invitation.",
-        );
-      }
-
-      // **A guest invitation makes a guest of one space** (completeness review
-      // M-22). Resolved before anybody is provisioned, so an invitation to a
-      // space archived since it was issued refuses with nothing written.
-      const guestSpaceId = link.memberKind === "guest" ? link.spaceId : null;
-      const guestSpaceContextId = guestSpaceId
-        ? await liveSpaceContext(tx, workspaceId, guestSpaceId, REFUSAL)
-        : null;
-
-      // No binding on the workspace for a guest: they reach the space the
-      // invitation named and nothing else, which is where
-      // `people.convertToGuest` leaves a member too. Somebody who is already a
-      // member keeps what they have, because an invitation never demotes.
-      const provisioned = await provisionMemberForInvite(tx, {
+      return acceptInviteLinkInTx(tx, {
         workspaceId,
-        user: { id: userRow.id, name: userRow.name },
+        userId,
+        link,
         ...(input.timezone ? { timezone: input.timezone } : {}),
-        ...(guestSpaceId
-          ? { kind: "guest" as const, bindWorkspace: false }
-          : {}),
       });
-
-      if (guestSpaceId && guestSpaceContextId) {
-        // Only when they are not in it already. `addSpaceMemberInTx` sets the
-        // role it is given, and a manager accepting a guest invitation to
-        // their own space must not come out of it a member.
-        const [inSpace] = await tx
-          .select({ id: spaceMembers.id })
-          .from(spaceMembers)
-          .where(
-            activeOnly(
-              spaceMembers,
-              eq(spaceMembers.workspaceId, workspaceId),
-              eq(spaceMembers.spaceId, guestSpaceId),
-              eq(spaceMembers.memberId, provisioned.memberId),
-            ),
-          )
-          .limit(1);
-        if (!inSpace) {
-          // The member role, which for a guest binds their own group at
-          // `view` on the space (`applyRoleBindings`).
-          await addSpaceMemberInTx(tx, {
-            workspaceId,
-            spaceId: guestSpaceId,
-            memberId: provisioned.memberId,
-            role: "member",
-            contextId: guestSpaceContextId,
-          });
-        }
-      }
-
-      await tx
-        .update(inviteLinks)
-        .set({
-          useCount: link.useCount + 1,
-          memberId:
-            link.mode === "personal" ? provisioned.memberId : link.memberId,
-          updatedAt: new Date(),
-        })
-        .where(activeOnly(inviteLinks, eq(inviteLinks.id, link.id)));
-
-      // **A personal invitation accepted here proves its address** (plan
-      // 0.8.1 S5-R, email-verification.md §13). The address was compared
-      // above, so a personal link reaching this line was sent to this
-      // account's own address. Decided here, in the transaction that uses the
-      // link up, on every surface: the join page, REST, the command line and
-      // an agent. Confirmed by the relay, through Better Auth (D14).
-      const confirmsAddress =
-        link.mode === "personal" && userRow.email_verified !== true;
-
-      return {
-        result: { memberId: provisioned.memberId },
-        ...(confirmsAddress
-          ? {
-              outbox: [
-                {
-                  topic: CONFIRM_INVITED_ADDRESS_TOPIC,
-                  // Identifiers only: the handler reads the address itself.
-                  payload: {
-                    workspaceId,
-                    userId: userRow.id,
-                    inviteLinkId: link.id,
-                  },
-                  idempotencyKey: `${CONFIRM_INVITED_ADDRESS_TOPIC}:${link.id}:${userRow.id}`,
-                },
-              ],
-            }
-          : {}),
-        activity: {
-          kind: "invitation.accepted",
-          subjectType: "workspace_member",
-          subjectId: provisioned.memberId,
-        },
-        audit: {
-          action: "invitations.acceptLink",
-          targetType: "invite_link",
-          targetId: link.id,
-          payload: {
-            memberId: provisioned.memberId,
-            alreadyMember: !provisioned.created,
-            ...(guestSpaceId ? { guestSpaceId } : {}),
-          },
-        },
-      };
     },
   }),
 });
+
+/**
+ * The body of `invitations.acceptLink`, once the link row is in hand
+ * (docs/design/agent-sign-up.md §11, plan 0.12.0 S6).
+ *
+ * One writer for accepting an invitation. The action finds the row by its
+ * token; an agent sign-in finds it by id, because it found the invitation by
+ * address and never held the token, and calls `acceptInvitationByLinkId`
+ * below. Both then run exactly this.
+ */
+async function acceptInviteLinkInTx(
+  tx: OperationTx,
+  input: {
+    readonly workspaceId: string;
+    readonly userId: string;
+    readonly link: InviteLink | undefined;
+    readonly timezone?: string;
+  },
+): Promise<OperationOutcome<{ memberId: string }>> {
+  const { workspaceId, userId, link } = input;
+  if (!link) {
+    throw new OperationError("not_found", REFUSAL);
+  }
+  // **One reader of these four states, shared with `previewInvite`**
+  // (P6-G06b). They were written out here and again in the preview, and
+  // two readers of one row is how a page comes to say "you can join this"
+  // about something acceptance then refuses. `max_uses` is checked
+  // whatever the mode now, which changes nothing: migration 0010 keeps
+  // that column as the ceiling on a reusable link and leaves it null on a
+  // personal one, whose single use is `member_id` being set.
+  if (refuseReason(link, new Date())) {
+    throw new OperationError("forbidden", REFUSAL);
+  }
+
+  const userResult = await tx.execute<{
+    id: string;
+    name: string;
+    email: string;
+    email_verified: boolean;
+  }>(
+    sql`select id, name, email, email_verified from users where id = ${userId}`,
+  );
+  const userRow = userResult.rows[0];
+  if (!userRow) {
+    throw new OperationError("forbidden", "No such account.");
+  }
+
+  const domain = emailDomain(userRow.email);
+  if (link.mode === "personal" && link.email !== userRow.email.toLowerCase()) {
+    throw new OperationError(
+      "forbidden",
+      "This invitation was issued to a different email address.",
+    );
+  }
+  if (
+    link.mode === "workspace" &&
+    link.allowedDomains &&
+    link.allowedDomains.length > 0 &&
+    !link.allowedDomains.includes(domain)
+  ) {
+    throw new OperationError(
+      "forbidden",
+      "Your email domain is not allowed to use this invitation.",
+    );
+  }
+
+  // **A guest invitation makes a guest of one space** (completeness review
+  // M-22). Resolved before anybody is provisioned, so an invitation to a
+  // space archived since it was issued refuses with nothing written.
+  const guestSpaceId = link.memberKind === "guest" ? link.spaceId : null;
+  const guestSpaceContextId = guestSpaceId
+    ? await liveSpaceContext(tx, workspaceId, guestSpaceId, REFUSAL)
+    : null;
+
+  // No binding on the workspace for a guest: they reach the space the
+  // invitation named and nothing else, which is where
+  // `people.convertToGuest` leaves a member too. Somebody who is already a
+  // member keeps what they have, because an invitation never demotes.
+  const provisioned = await provisionMemberForInvite(tx, {
+    workspaceId,
+    user: { id: userRow.id, name: userRow.name },
+    ...(input.timezone ? { timezone: input.timezone } : {}),
+    ...(guestSpaceId ? { kind: "guest" as const, bindWorkspace: false } : {}),
+  });
+
+  if (guestSpaceId && guestSpaceContextId) {
+    // Only when they are not in it already. `addSpaceMemberInTx` sets the
+    // role it is given, and a manager accepting a guest invitation to
+    // their own space must not come out of it a member.
+    const [inSpace] = await tx
+      .select({ id: spaceMembers.id })
+      .from(spaceMembers)
+      .where(
+        activeOnly(
+          spaceMembers,
+          eq(spaceMembers.workspaceId, workspaceId),
+          eq(spaceMembers.spaceId, guestSpaceId),
+          eq(spaceMembers.memberId, provisioned.memberId),
+        ),
+      )
+      .limit(1);
+    if (!inSpace) {
+      // The member role, which for a guest binds their own group at
+      // `view` on the space (`applyRoleBindings`).
+      await addSpaceMemberInTx(tx, {
+        workspaceId,
+        spaceId: guestSpaceId,
+        memberId: provisioned.memberId,
+        role: "member",
+        contextId: guestSpaceContextId,
+      });
+    }
+  }
+
+  // openokr:allow-mutation: acceptInviteLinkInTx runs only inside an
+  // Operation (invitations.acceptLink's handler, or acceptInvitationByLinkId's
+  // runOperation), on that Operation's transaction, so this commits with its
+  // activity, audit and outbox rows.
+  await tx
+    .update(inviteLinks)
+    .set({
+      useCount: link.useCount + 1,
+      memberId: link.mode === "personal" ? provisioned.memberId : link.memberId,
+      updatedAt: new Date(),
+    })
+    .where(activeOnly(inviteLinks, eq(inviteLinks.id, link.id)));
+
+  // **A personal invitation accepted here proves its address** (plan
+  // 0.8.1 S5-R, email-verification.md §13). The address was compared
+  // above, so a personal link reaching this line was sent to this
+  // account's own address. Decided here, in the transaction that uses the
+  // link up, on every surface: the join page, REST, the command line and
+  // an agent. Confirmed by the relay, through Better Auth (D14).
+  const confirmsAddress =
+    link.mode === "personal" && userRow.email_verified !== true;
+
+  return {
+    result: { memberId: provisioned.memberId },
+    ...(confirmsAddress
+      ? {
+          outbox: [
+            {
+              topic: CONFIRM_INVITED_ADDRESS_TOPIC,
+              // Identifiers only: the handler reads the address itself.
+              payload: {
+                workspaceId,
+                userId: userRow.id,
+                inviteLinkId: link.id,
+              },
+              idempotencyKey: `${CONFIRM_INVITED_ADDRESS_TOPIC}:${link.id}:${userRow.id}`,
+            },
+          ],
+        }
+      : {}),
+    activity: {
+      kind: "invitation.accepted",
+      subjectType: "workspace_member",
+      subjectId: provisioned.memberId,
+    },
+    audit: {
+      action: "invitations.acceptLink",
+      targetType: "invite_link",
+      targetId: link.id,
+      payload: {
+        memberId: provisioned.memberId,
+        alreadyMember: !provisioned.created,
+        ...(guestSpaceId ? { guestSpaceId } : {}),
+      },
+    },
+  };
+}
+
+/**
+ * Accepts a personal invitation by its id, as the account `userId`
+ * (docs/design/agent-sign-up.md §11, plan 0.12.0 S6).
+ *
+ * For an agent sign-in, which found the invitation by address or by a token
+ * it already resolved, and so holds the row's id rather than its token. Not a
+ * registry action: an id is not a secret, and nothing a caller sends reaches
+ * this. Only the request service calls it, after the person approved the
+ * request in their own mailbox or presented the invitation's own token.
+ *
+ * Runs through the Operation pipeline under the same action name, so the
+ * activity, audit and outbox rows are the ones `invitations.acceptLink`
+ * writes. A shared workspace link is refused here: it names no address.
+ */
+export async function acceptInvitationByLinkId(
+  deps: { readonly pool: Pool },
+  input: {
+    readonly workspaceId: string;
+    readonly linkId: string;
+    readonly userId: string;
+  },
+): Promise<{ readonly memberId: string }> {
+  return runOperation(deps, {
+    action: "invitations.acceptLink",
+    workspaceId: input.workspaceId,
+    actor: { kind: "human", userId: input.userId },
+    bootstrap: true,
+    async execute({ tx, workspaceId }) {
+      const [link] = await tx
+        .select()
+        .from(inviteLinks)
+        .where(
+          activeOnly(
+            inviteLinks,
+            eq(inviteLinks.workspaceId, workspaceId),
+            eq(inviteLinks.id, input.linkId),
+            eq(inviteLinks.mode, "personal"),
+          ),
+        )
+        .limit(1);
+      return acceptInviteLinkInTx(tx, {
+        workspaceId,
+        userId: input.userId,
+        link,
+      });
+    },
+  });
+}
 
 /**
  * Joins the workspace this runs in, because it trusts the domain of the
