@@ -16,7 +16,7 @@
     "@openokr/config": "workspace:*",
     "@openokr/adapters": "workspace:*",
     "@openokr/core": "workspace:*",
-    "mysql2": "^3.26.6",
+    "mysql2": "^3.27.0",
     "pg": "catalog:"
   },
   "devDependencies": {
