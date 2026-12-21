@@ -54,7 +54,7 @@ None: the design adds no authority and no secret beyond the agent token the prod
 
 ## 6. The device login can mint an agent token (0.12.0 W2)
 
-Status: proposed 21 December 2026. Waits for "design approved". It changes what a device approval may mint, so it is designed first (security).
+Status: approved 21 December 2026 and built the same day. It changes what a device approval may mint, so it was designed first (security). As built: the core grant returns `tokens`, one `{ audience, token, name }` per requested audience, and the poll route maps them to `token`/`name` and `mcpToken`/`mcpName`. `tokens.pendingDevice` gains `requestedAudiences` for the page, so `contract/openapi.json` moves for that one action, unlike §6.6 expected. `okr login --mcp` beside `--token` or `--mcp-token` is a usage error. Migration 0179 checks emptiness and membership; repeats are refused by the start route only.
 
 ### 6.1 What is wrong today
 

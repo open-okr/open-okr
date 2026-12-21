@@ -17,10 +17,11 @@ import {
   API_RATE_WINDOW_SECONDS,
   apiError,
   callerAddress,
+  parseDeviceAudiences,
   startDeviceAuthorisation,
   statusFor,
 } from "@openokr/core";
-import { TOKEN_SCOPES, type TokenScope } from "@openokr/db";
+import { TOKEN_AUDIENCES, TOKEN_SCOPES, type TokenScope } from "@openokr/db";
 import type { NextRequest } from "next/server";
 import { getCache } from "../../../../../lib/cache";
 import { getPool } from "../../../../../lib/pool";
@@ -82,6 +83,17 @@ export async function POST(request: NextRequest): Promise<Response> {
     return json({ error }, statusFor(error.code));
   }
 
+  // Which tokens the approval mints (agent-stdio.md §6). Absent is `rest`
+  // alone, so an `okr` from before 0.12 keeps getting what it got.
+  const audiences = parseDeviceAudiences(body.audiences);
+  if (!audiences) {
+    const error = apiError(
+      "invalid_input",
+      `audiences must be a non-empty list drawn from ${TOKEN_AUDIENCES.join(", ")}, with no repeats.`,
+    );
+    return json({ error }, statusFor(error.code));
+  }
+
   const clientName =
     typeof body.clientName === "string" && body.clientName.trim() !== ""
       ? body.clientName.trim()
@@ -90,6 +102,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const started = await startDeviceAuthorisation(getPool(), {
     clientName,
     scopes,
+    audiences,
     // The instance's own address, so the URL a person is told to open is this
     // instance rather than whatever host header a caller sent.
     baseUrl: loadEnv().BETTER_AUTH_URL,

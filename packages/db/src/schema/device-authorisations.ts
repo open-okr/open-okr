@@ -1,6 +1,6 @@
 import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { newId } from "../id.ts";
-import type { TokenScope } from "./api-tokens.ts";
+import type { TokenAudience, TokenScope } from "./api-tokens.ts";
 import { workspaceMembers, workspaces } from "./workspaces.ts";
 
 /**
@@ -23,6 +23,15 @@ export const deviceAuthorisations = pgTable("device_authorisations", {
     .array()
     .$type<TokenScope[]>()
     .notNull(),
+  /**
+   * Which tokens the approval mints, one per entry (migration 0179,
+   * agent-stdio.md §6). `{rest}` for every request made before 0.12.
+   */
+  requestedAudiences: text("requested_audiences")
+    .array()
+    .$type<TokenAudience[]>()
+    .notNull()
+    .default(["rest"]),
   approvedMemberId: uuid("approved_member_id").references(
     () => workspaceMembers.id,
     { onDelete: "cascade" },

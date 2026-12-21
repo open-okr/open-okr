@@ -23,6 +23,10 @@ export const generateMetadata = pageTitle("pageTitle.device");
  * them: what is granted is what was asked, and the way to grant less is to refuse
  * and ask for less.
  *
+ * **It says which kinds of token one approval mints.** A script token for the
+ * `okr` command line, an agent token for `okr mcp`, or both, as the terminal
+ * asked (agent-stdio.md §6). Shown as text, like the scopes.
+ *
  * **The name is the terminal's own claim.** It is displayed as text and read as
  * nothing: a machine calling itself "Ada's laptop" has only said so.
  */
@@ -103,6 +107,29 @@ export default async function DevicePage({
               <span className="text-sm text-ink" data-testid="device-client">
                 {request.clientName}
               </span>
+            </div>
+
+            {/* Which kinds of token one approval mints, read from the row
+                and shown as text: there is no control that could change them
+                (agent-stdio.md §6, W2-4). */}
+            <div className="col-span-12 flex flex-col gap-1">
+              <span className="text-xs font-semibold text-ink-2">
+                {t("account.device.tokensItAskedFor")}
+              </span>
+              <ul
+                className="flex flex-col gap-0.5 text-sm text-ink"
+                data-testid="device-audiences"
+              >
+                {request.requestedAudiences.map((audience) => (
+                  <li key={audience} data-audience={audience}>
+                    {audience === "mcp"
+                      ? t("account.device.audience.mcp", {
+                          command: "okr mcp",
+                        })
+                      : t("account.device.audience.rest", { command: "okr" })}
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div className="col-span-12 flex flex-col gap-1.5 md:col-span-6">

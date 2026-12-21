@@ -737,6 +737,12 @@ what Meta no longer lists is marked withdrawn. Withdrawn rather than removed, an
 the unique index is deliberately **not** partial on `deleted_at`, so one template
 is one row for the life of the workspace and a mapping that referred to a
 withdrawn one can still say which it meant. A template Meta lists again is the
+**One approval may mint two tokens** (migration 0179, 0.12.0 W2).
+`requested_audiences` lists `rest`, `mcp` or both, defaults to `{rest}` and is
+checked to be non-empty and drawn from those two. The poll mints one token per
+entry inside the claiming transaction, with the same scopes and member, so
+`okr login --mcp` collects an agent token beside the script token.
+
 same row, back.
 
 `variables` is the highest `{{n}}` in the body rather than how many times a
