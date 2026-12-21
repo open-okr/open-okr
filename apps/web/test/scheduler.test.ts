@@ -409,6 +409,59 @@ describe("running a job across every workspace", () => {
   });
 });
 
+describe("a workspace that is not active (plan 0.11.1 Q6)", () => {
+  const mixed: SchedulableWorkspace[] = [
+    { id: "w1", slug: "open", timezone: "UTC", state: "active" },
+    { id: "w2", slug: "closed", timezone: "UTC", state: "frozen" },
+  ];
+
+  test("a job the freeze overlay would refuse is skipped, not failed", async () => {
+    const seen: string[] = [];
+    const outcome = await runScheduledJob(
+      {
+        job: "agents.champion.hourly",
+        action: "agents.runChampion",
+        cadence: "hourly",
+      },
+      {
+        listWorkspaces: async () => mixed,
+        runOne: async (workspace) => {
+          seen.push(workspace.id);
+        },
+        now: () => new Date("2026-09-07T09:00:00Z"),
+      },
+    );
+    expect(seen).toEqual(["w1"]);
+    expect(outcome).toEqual({ ran: 1, skipped: 1, failed: 0 });
+  });
+
+  test("audit.chain still runs for both", async () => {
+    const chain = SCHEDULED_RUNS.find((run) => run.action === "audit.chain");
+    const seen: string[] = [];
+    const outcome = await runScheduledJob(chain as ScheduledRun, {
+      listWorkspaces: async () => mixed,
+      runOne: async (workspace) => {
+        seen.push(workspace.id);
+      },
+      now: () => new Date(),
+    });
+    expect(seen).toEqual(["w1", "w2"]);
+    expect(outcome).toEqual({ ran: 2, skipped: 0, failed: 0 });
+  });
+
+  test("the retention purge of webhook deliveries still runs for both", async () => {
+    const purge = SCHEDULED_RUNS.find(
+      (run) => run.action === "webhooks.purgeDeliveries",
+    );
+    const outcome = await runScheduledJob(purge as ScheduledRun, {
+      listWorkspaces: async () => mixed,
+      runOne: async () => undefined,
+      now: () => new Date(),
+    });
+    expect(outcome).toEqual({ ran: 2, skipped: 0, failed: 0 });
+  });
+});
+
 describe("an instance run (completeness review M-19)", () => {
   test("runs once for the instance and never lists workspaces", async () => {
     const purge = SCHEDULED_RUNS.find((run) => run.action === "outbox.purge");

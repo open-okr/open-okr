@@ -117,7 +117,36 @@ export interface SchedulableWorkspace {
   readonly slug: string;
   /** The workspace's own timezone, `UTC` when it has never set one. */
   readonly timezone: string;
+  /**
+   * Whether writes are accepted. Absent counts as `active`, so a caller that
+   * does not know the state keeps today's behaviour.
+   */
+  readonly state?: "active" | "read_only" | "frozen";
 }
+
+/**
+ * The per-workspace runs that still run when the workspace is frozen or
+ * read-only. Every other one goes through `callAction` or `runOperation`, and
+ * the freeze overlay (`operation.ts`, step 0) refuses a non-recovery action
+ * there, so running it only produces a failed count on every tick for as long
+ * as the workspace stays closed (plan 0.11.1 Q6).
+ *
+ * - `audit.chain`: calls `chainWorkspace` directly, no Operation. A frozen
+ *   workspace still has unchained audit rows, and the trail must stay
+ *   verifiable.
+ * - `webhooks.purgeDeliveries`: a direct retention delete of delivery
+ *   bookkeeping, no Operation. Retention does not pause with a freeze.
+ *
+ * Skipped, because they write through an Operation the overlay refuses
+ * (none of these names is a recovery action in `freeze.ts`): the agents,
+ * `notifications.drainBatches`, `blobs.reapOrphans`,
+ * `channels.sweepMessageLog`, `connections.sweepToolCalls`,
+ * `cycles.sweepEnded` and `sso.recheckDomains`.
+ */
+const RUNS_KEPT_WHEN_NOT_ACTIVE: ReadonlySet<ScheduledRun["action"]> = new Set([
+  "audit.chain",
+  "webhooks.purgeDeliveries",
+]);
 
 /**
  * One recurring run: which job triggers it, and what it does to a workspace.
@@ -577,6 +606,14 @@ export async function runScheduledJob(
       skipped++;
       continue;
     }
+    if (
+      workspace.state !== undefined &&
+      workspace.state !== "active" &&
+      !RUNS_KEPT_WHEN_NOT_ACTIVE.has(run.action)
+    ) {
+      skipped++;
+      continue;
+    }
     try {
       await deps.runOne(workspace, run);
       ran++;
@@ -946,7 +983,7 @@ export function startScheduler(): PgBossJobQueue | null {
             now: () => new Date(),
             onWorkspaceError(job, workspace, error) {
               logError(
-                `${job.job} failed for ${workspace.slug}: ${reason(error)}`,
+                `${job.job} failed for workspace ${workspace.id}: ${reason(error)}`,
               );
               // An action the run called has usually reported it already;
               // this adds the job name to that report (error-reporting.md D2).
