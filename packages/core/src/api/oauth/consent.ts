@@ -24,6 +24,8 @@
 import {
   activeOnly,
   type WorkspaceTx,
+  withContext,
+  withInstanceAdmin,
   withWorkspace,
   workspaceMembers,
 } from "@openokr/db";
@@ -386,6 +388,34 @@ export async function checkAuthoriseRequestFor(
   },
 ): Promise<AuthoriseCheck> {
   return withWorkspace(drizzle(pool), input.workspaceId, (tx) =>
+    checkAuthoriseRequest(tx, {
+      request: input.request,
+      issuer: input.issuer,
+      ...(input.instanceName ? { instanceName: input.instanceName } : {}),
+    }),
+  );
+}
+
+/**
+ * The same check for a visitor nobody has signed in yet (plan 0.12.0 S7).
+ *
+ * A client registers with the instance, never with a workspace, so nothing
+ * the check reads needs a tenant: it runs with no context at all. The consent
+ * screen uses it to decide whether to offer the email sign-in before it knows
+ * who is asking.
+ */
+export async function checkAuthoriseRequestForVisitor(
+  pool: Pool,
+  input: {
+    readonly request: AuthoriseRequest;
+    readonly issuer: string;
+    readonly instanceName?: string;
+  },
+): Promise<AuthoriseCheck> {
+  // `withInstanceAdmin`, for the reason registerClientForInstance states: a
+  // client is an instance-level fact, `withContext` refuses an empty context,
+  // and this only reads the client.
+  return withInstanceAdmin(drizzle(pool), (tx) =>
     checkAuthoriseRequest(tx, {
       request: input.request,
       issuer: input.issuer,

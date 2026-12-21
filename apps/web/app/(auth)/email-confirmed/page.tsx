@@ -7,6 +7,7 @@ import Link from "next/link";
 import { getPool } from "../../../lib/auth";
 import { getInstanceName } from "../../../lib/instance-name";
 import { pageTitle } from "../../../lib/page-title.ts";
+import { safeNextPath } from "../../../lib/safe-next";
 import { getTranslations } from "../../../lib/translations";
 import { AuthCard } from "../auth-card";
 import { ResendForm } from "../resend-link";
@@ -36,15 +37,28 @@ export const dynamic = "force-dynamic";
  * address and Better Auth's own resend sends a link to it if it waits to be
  * confirmed, with the same answer whether or not it has an account. Whoever
  * runs the instance is named below, for somebody still stuck.
+ *
+ * **`next` is carried through the mail** (agent-sign-up.md §13, plan 0.12.0
+ * S7). A sign-up that began on a page with `next`, such as the consent
+ * screen, gets it on the link, and the button goes there instead of to
+ * sign-in. Only a path on this instance survives `safeNextPath`; a signed-out
+ * visitor at a gated path is sent to sign in and back by the proxy anyway.
  */
 export default async function EmailConfirmedPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string | string[] }>;
+  searchParams: Promise<{
+    error?: string | string[];
+    next?: string | string[];
+  }>;
 }) {
   const { t } = await getTranslations();
-  const raw = (await searchParams).error;
+  const query = await searchParams;
+  const raw = query.error;
   const error = Array.isArray(raw) ? raw[0] : raw;
+  const next = safeNextPath(
+    Array.isArray(query.next) ? query.next[0] : query.next,
+  );
   const backToSignIn = (
     <Link
       href="/sign-in"
@@ -66,8 +80,9 @@ export default async function EmailConfirmedPage({
             {t("auth.emailConfirmed.confirmed")}
           </p>
           <Link
-            href="/sign-in"
+            href={next ?? "/sign-in"}
             className={buttonVariants({ variant: "primary" })}
+            data-testid="email-confirmed-continue"
           >
             {t("auth.emailConfirmed.signIn")}
           </Link>

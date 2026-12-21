@@ -1,27 +1,39 @@
 import {
   checkAuthoriseRequestFor,
+  checkAuthoriseRequestForVisitor,
+  readAgentSignInSettings,
   redirectWith,
+  resolveCanSendMail,
   SCOPE_DESCRIPTIONS,
 } from "@openokr/core";
 import { Card, CardBody, CardHeader, Chip } from "@openokr/ui";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getInstanceName } from "../../../lib/instance-name";
 import { instanceIssuer } from "../../../lib/issuer";
 import { pageTitle } from "../../../lib/page-title.ts";
 import { getPool } from "../../../lib/pool";
+import { currentSession } from "../../../lib/session";
 import { getTranslations } from "../../../lib/translations";
 import { requireWorkspace } from "../../../lib/workspace";
+import { AuthCard } from "../../(auth)/auth-card";
+import { VisitorLanguageMenu } from "../../(auth)/visitor-language-menu";
 import { ConsentForm } from "./consent-form.tsx";
+import { EmailSignInForm } from "./email-sign-in-form.tsx";
+import { authorizeQuery, OAUTH_FIELDS, oauthFrom } from "./email-state.ts";
 
 export const generateMetadata = pageTitle("pageTitle.connectAgent");
 
 /**
  * Screen S-40: connecting an external agent (AI-NATIVE-PLAN.md §8.2, P5-T08c).
  *
- * **Behind the ordinary session gate, deliberately.** A client cannot prove who
- * it is; a browser already has. The proxy sends a signed-out visitor to sign in
- * and back here, so an agent on a machine that has never been logged in works
- * without ever seeing a password.
+ * **Consent needs a person, and a signed-out visitor is offered two ways to
+ * be one** (plan 0.12.0 S7, agent-sign-up.md §13). "Continue with your email"
+ * comes first: an address, a number typed on the approval page, and the code
+ * goes to the client with no password and no browser session. "Sign in with a
+ * password instead" is below it. An instance that cannot send mail, or that
+ * takes no sign-ins from agents, draws neither and sends the visitor to sign
+ * in and back here, as before.
  *
  * **Everything is validated before a person is shown anything.** An unknown
  * client, an unregistered address, a missing challenge: all refused at the point
@@ -63,8 +75,13 @@ export default async function AuthorisePage({
   };
 
   const bounced = one("error_message");
-  const { workspace, memberships } = await requireWorkspace();
   const issuer = instanceIssuer();
+
+  if (!(await currentSession())) {
+    return signedOut(params, issuer);
+  }
+
+  const { workspace, memberships } = await requireWorkspace();
 
   const check = await checkAuthoriseRequestFor(getPool(), {
     workspaceId: workspace.workspaceId,
@@ -158,5 +175,104 @@ export default async function AuthorisePage({
         </CardBody>
       </Card>
     </div>
+  );
+}
+
+/**
+ * The consent screen for a visitor nobody has signed in (plan 0.12.0 S7).
+ * The request is checked first, exactly as for a member, so nobody types an
+ * address for a request that was always going to be refused.
+ */
+async function signedOut(
+  params: Record<string, string | string[] | undefined>,
+  issuer: string,
+) {
+  const { t } = await getTranslations();
+  const one = (key: string): string => {
+    const value = params[key];
+    return (Array.isArray(value) ? value[0] : value) ?? "";
+  };
+  const oauth = oauthFrom(one);
+  const pool = getPool();
+
+  const here = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === "string") {
+      here.set(key, value);
+    }
+  }
+  const signInPath = `/sign-in?next=${encodeURIComponent(`/oauth/authorize?${here.toString()}`)}`;
+
+  const check = await checkAuthoriseRequestForVisitor(pool, {
+    request: { ...oauth, responseType: one("response_type") || "code" },
+    issuer,
+    instanceName: await getInstanceName(),
+  });
+  if (check.kind === "refused" && check.refusal.kind === "redirect") {
+    redirect(
+      redirectWith(oauth.redirectUri, {
+        error: check.refusal.error,
+        error_description: check.refusal.description,
+        state: oauth.state,
+      }),
+    );
+  }
+  const [settings, canSend] = await Promise.all([
+    readAgentSignInSettings(pool),
+    resolveCanSendMail(pool),
+  ]);
+  if (check.kind === "refused" || !settings.enabled || !canSend) {
+    // Neither choice to offer: sign in as before, and the screen says what
+    // was wrong with the request once there is somebody to say it to.
+    redirect(signInPath);
+  }
+
+  const authorizePath = `/oauth/authorize?${authorizeQuery(oauth)}`;
+  const fields: Record<string, string> = {};
+  for (const [key, name] of OAUTH_FIELDS) {
+    fields[name] = oauth[key];
+  }
+
+  return (
+    <AuthCard
+      title={t("oauth.authorize.connectAnAgent")}
+      description={t("oauth.authorize.email.intro", {
+        client: check.clientName,
+      })}
+      footer={
+        <div className="flex flex-col gap-3">
+          <Link
+            href={signInPath}
+            className="font-medium text-brand-text hover:underline"
+            data-testid="consent-password-instead"
+          >
+            {t("oauth.authorize.email.passwordInstead")}
+          </Link>
+          <VisitorLanguageMenu />
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium text-ink-2">
+          {t("oauth.authorize.whatItWillBe")}
+        </span>
+        <ul className="flex flex-col gap-1">
+          {check.scopes.map((scope) => (
+            <li
+              key={scope}
+              className="flex items-center gap-2 text-sm text-ink"
+              data-testid="consent-scope"
+            >
+              <Chip tone={scope === "read" ? "neutral" : "warn"}>{scope}</Chip>
+              {SCOPE_DESCRIPTIONS[scope] ?? scope}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <EmailSignInForm
+        params={fields}
+        continuePath={`/sign-in/continue?next=${encodeURIComponent(authorizePath)}`}
+      />
+    </AuthCard>
   );
 }

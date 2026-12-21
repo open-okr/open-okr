@@ -400,6 +400,7 @@ export {
   approveAuthorisationForMember,
   checkAuthoriseRequest,
   checkAuthoriseRequestFor,
+  checkAuthoriseRequestForVisitor,
   redirectWith,
   SCOPE_DESCRIPTIONS,
   scopesFrom,
@@ -563,6 +564,13 @@ export {
   type SignInAgainProvider,
   setOwnPassword,
 } from "./auth/account-self-service.ts";
+export {
+  type ConsentOAuthParams,
+  type ConsentSignInPoll,
+  type ConsentSignInStarted,
+  pollConsentSignIn,
+  startConsentSignIn,
+} from "./auth/agent-consent-sign-in.ts";
 export {
   AGENT_SIGN_IN_OFF_MESSAGE,
   AGENT_SIGN_IN_POLL_SECONDS,

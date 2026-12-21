@@ -210,6 +210,21 @@ describe("proxy", () => {
     );
   });
 
+  it("lets a signed-out visitor reach the consent screen and its email sign-in, and nothing else under it", () => {
+    // docs/design/agent-sign-up.md §13 (plan 0.12.0 S7): the page offers the
+    // email sign-in itself. The decision handler stays behind the gate.
+    for (const path of [
+      "/oauth/authorize?client_id=c&redirect_uri=http%3A%2F%2F127.0.0.1%2Fcb",
+      "/oauth/authorize/email?request=r&number=47",
+      "/oauth/authorize/email/status",
+    ]) {
+      expect(proxy(request(path)).headers.get("location")).toBeNull();
+    }
+    expect(
+      proxy(request("/oauth/authorize/decide")).headers.get("location"),
+    ).toContain("/sign-in");
+  });
+
   it("protects everything else", () => {
     for (const path of ["/", "/account/security", "/goals", "/api/goals"]) {
       const response = proxy(request(path));

@@ -73,7 +73,12 @@ export function SignUpForm({
       // Where the link in the mail lands once it is opened (plan 0.8.0 S2).
       // Without it Better Auth returned to the home page, which sent a person
       // with no session to sign in with no word that anything had worked.
-      callbackURL: "/email-confirmed",
+      // **With `next` when there is one** (agent-sign-up.md §13, closing
+      // W1's gap): the tab opened from the mail returns there, so a sign-up
+      // started from the consent screen resumes the consent.
+      callbackURL: next
+        ? `/email-confirmed?next=${encodeURIComponent(next)}`
+        : "/email-confirmed",
     });
     setPending(false);
 
