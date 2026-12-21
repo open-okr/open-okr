@@ -45,6 +45,7 @@ import {
   TOKEN_SCOPES,
   type TokenScope,
   users,
+  type WorkspaceTx,
   withAgentRequest,
   withContext,
   withInviteEmail,
@@ -59,7 +60,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { acceptInvitationByLinkId } from "../actions/invitations.ts";
-import { SUPPORTED_PROTOCOL_VERSIONS } from "../api/mcp/sessions.ts";
+import {
+  SUPPORTED_PROTOCOL_VERSIONS,
+  sessionFor,
+  stepUpScopesHeld,
+} from "../api/mcp/sessions.ts";
 import { hashSecret } from "../api/oauth/secrets.ts";
 import { mintApiToken } from "../api/tokens.ts";
 import { appendInstanceAuditInTx } from "../audit/instance-chain.ts";
@@ -204,6 +209,15 @@ export async function readAgentSignInSettings(
   };
 }
 
+/**
+ * Only the switch, for a caller that asks on every request: the agent
+ * endpoint decides with it whether a signed-in session is offered step-up.
+ */
+export async function agentSignInEnabled(pool: Pool): Promise<boolean> {
+  const value = await instanceValue(pool, "auth.agentSignIn");
+  return String(value).trim().toLowerCase() !== "off";
+}
+
 // ---------------------------------------------------------------------------
 // Refusals the agent is told about
 
@@ -211,7 +225,7 @@ export async function readAgentSignInSettings(
  * Why a start was refused before anything was written. Each sentence is the
  * same for every address (§5, §9, §15), so none says anything about one.
  */
-export type AgentSignInRefusalReason = "off" | "no_mail" | "limit";
+export type AgentSignInRefusalReason = "off" | "no_mail" | "limit" | "held";
 
 export class AgentSignInRefused extends Error {
   readonly reason: AgentSignInRefusalReason;
@@ -962,6 +976,227 @@ export async function startAgentSignIn(
 }
 
 // ---------------------------------------------------------------------------
+// step-up, from a session already signed in (T5, §14)
+
+const stepUpInput = z.object({
+  /** The MCP session id, raw. Stored as a digest, as a sign-in's is. */
+  holder: z.string().min(16).max(512),
+  principal: z.object({
+    workspaceId: z.uuid(),
+    userId: z.string().min(1).max(200),
+    /** The token's own scopes, never the session's widened ones. */
+    tokenScopes: z.array(z.string()).max(3),
+  }),
+  scopes: z.array(z.enum(TOKEN_SCOPES)).min(1).max(3),
+  clientName: z.string().max(500),
+  callerAddress: z.string().max(100),
+  language: z.string().max(20).optional(),
+});
+
+export type StartAgentStepUpInput = z.input<typeof stepUpInput>;
+
+const HELD_MESSAGE =
+  "This connection already holds those scopes. Ask only for one it lacks.";
+
+/**
+ * Starts a step-up (§14): a session bound to an agent token asks for wider
+ * scopes. The mail goes to the account's own address, never one the agent
+ * names, and approval widens that one session until `stepUpMinutes` have
+ * passed. The token is never changed.
+ *
+ * Throws `AgentSignInRefused` for the switch, an instance without mail, the
+ * limits, a session that is not bound to a token, and scopes it already
+ * holds.
+ */
+export async function startAgentStepUp(
+  deps: AgentSignInDeps,
+  raw: StartAgentStepUpInput,
+): Promise<StartedAgentSignIn> {
+  const input = stepUpInput.parse(raw);
+  const now = deps.now?.() ?? new Date();
+  const settings = await readAgentSignInSettings(deps.pool);
+  if (!settings.enabled) {
+    throw new AgentSignInRefused("off", AGENT_SIGN_IN_OFF_MESSAGE);
+  }
+  const canSend = await (
+    deps.canSendMail ?? (() => resolveCanSendMail(deps.pool))
+  )();
+  if (!canSend) {
+    throw new AgentSignInRefused(
+      "no_mail",
+      agentSignInNoMailMessage(deps.baseUrl),
+    );
+  }
+  const holderHash = hashAgentSignInSecret(input.holder);
+  const session = await sessionFor(deps.pool, input.holder);
+  if (
+    !session ||
+    session.closedAt !== null ||
+    session.apiTokenId === null ||
+    session.workspaceId !== input.principal.workspaceId
+  ) {
+    throw new AgentSignInRefused(
+      "held",
+      "Only a session signed in with an agent token can ask for more.",
+    );
+  }
+  const scopes = TOKEN_SCOPES.filter((scope) => input.scopes.includes(scope));
+  const holds = new Set<string>([
+    ...input.principal.tokenScopes,
+    ...stepUpScopesHeld(session, now),
+  ]);
+  if (scopes.every((scope) => holds.has(scope))) {
+    throw new AgentSignInRefused("held", HELD_MESSAGE);
+  }
+
+  const [account] = await drizzle(deps.pool)
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, input.principal.userId))
+    .limit(1);
+  if (!account) {
+    throw new AgentSignInRefused(
+      "held",
+      "Only a session signed in with an agent token can ask for more.",
+    );
+  }
+  const email = normaliseEmail(account.email);
+  const emailHmac = agentSignInEmailHmac(deps.authSecret, email);
+  await checkLimits(deps, settings, {
+    caller: mac(deps.authSecret, `caller:${input.callerAddress}`),
+    holder: holderHash,
+    email: emailHmac,
+  });
+
+  // Decided as a sign-in to this account is (§4): a second factor or single
+  // sign-on sends the page's D18 sentence, a suspension sends no link.
+  const classified = await classifyAgentSignIn(deps.pool, email);
+  const refusal =
+    classified.refusal ??
+    (classified.userId === input.principal.userId &&
+    (await activeMemberId(
+      deps.pool,
+      input.principal.workspaceId,
+      input.principal.userId,
+    ))
+      ? null
+      : "suspended");
+  const withLink =
+    refusal === null || refusal === "second_factor" || refusal === "sso";
+  const clientName =
+    trimTo(input.clientName, CLIENT_NAME_MAX) ?? "an unnamed client";
+  const language = trimTo(input.language, 20);
+  const sealed = sealDetails(deps.ring, {
+    email,
+    ...(language ? { language } : {}),
+  });
+  const named = await workspaceName(deps.pool, input.principal.workspaceId);
+
+  const linkSecret = randomBytes(32).toString("base64url");
+  const linkHash = hashAgentSignInSecret(linkSecret);
+  const number = randomInt(10, 100);
+  const expiresAt = new Date(now.getTime() + settings.linkMinutes * 60_000);
+
+  const requestId = await withContext(
+    drizzle(deps.pool),
+    {
+      agentRequestHash: linkHash,
+      instanceAdmin: true,
+      workspaceId: input.principal.workspaceId,
+    },
+    async (tx) => {
+      // openokr:allow-mutation: as a sign-in request is written (§3.2).
+      // Nothing is granted by it; the instance chain row below records it in
+      // the same transaction.
+      const [row] = await tx
+        .insert(agentSignInRequests)
+        .values({
+          workspaceId: input.principal.workspaceId,
+          purpose: "step_up",
+          origin: "mcp",
+          linkHash,
+          holderHash,
+          emailHmac,
+          detailsCiphertext: sealed.ciphertext,
+          detailsDataKey: sealed.dataKey,
+          detailsKeyId: sealed.keyId,
+          number,
+          clientName,
+          requestedScopes: scopes,
+          targetSessionId: session.id,
+          refusal,
+          expiresAt,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: agentSignInRequests.id });
+      const id = (row as { id: string }).id;
+
+      await enqueueOutbox(tx, {
+        topic: AGENT_SIGN_IN_MAIL_TOPIC,
+        payload: {
+          to: email,
+          mailCase: withLink ? "step_up" : "cannot",
+          clientName,
+          at: now.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+          scopes,
+          linkMinutes: settings.linkMinutes,
+          stepUpMinutes: settings.stepUpMinutes,
+          ...(withLink
+            ? {
+                url: `${withoutTrailingSlashes(deps.baseUrl)}/agent-approval?k=${encodeURIComponent(linkSecret)}`,
+              }
+            : {}),
+          ...(named ? { workspaceName: named } : {}),
+          ...(language ? { language } : {}),
+        },
+        idempotencyKey: `${AGENT_SIGN_IN_MAIL_TOPIC}:${id}`,
+      });
+      await appendInstanceAuditInTx(tx, {
+        action: "agent_sign_in.started",
+        payload: {
+          requestId: id,
+          emailHmac,
+          clientName,
+          origin: "mcp",
+          purpose: "step_up",
+        },
+      });
+      return id;
+    },
+  );
+
+  return {
+    requestId,
+    number,
+    expiresAt: expiresAt.toISOString(),
+    pollSeconds: AGENT_SIGN_IN_POLL_SECONDS,
+  };
+}
+
+/**
+ * What a step-up request reads as once decided: `stepped_up` with the time
+ * it lasts until, which approval wrote into `expires_at` (§14). Null for a
+ * sign-in, or a step-up nobody has approved.
+ */
+function steppedUpState(
+  row: AgentSignInRequest,
+  now: Date,
+): AgentSignInStatus | null {
+  if (row.purpose !== "step_up" || row.approvedAt === null) {
+    return null;
+  }
+  return row.expiresAt.getTime() > now.getTime()
+    ? {
+        state: "stepped_up",
+        scopes: row.requestedScopes,
+        until: row.expiresAt.toISOString(),
+      }
+    : { state: "expired" };
+}
+
+// ---------------------------------------------------------------------------
 // status and cancel, from the session that started the request
 
 /**
@@ -971,7 +1206,13 @@ export async function startAgentSignIn(
 export type AgentSignInStatus =
   | { readonly state: "pending" | "slow_down" | "refused" | "expired" }
   | { readonly state: "cancelled" }
-  | { readonly state: "approved"; readonly requestId: string };
+  | { readonly state: "approved"; readonly requestId: string }
+  /** A step-up approved: this session holds `scopes` until `until` (T5). */
+  | {
+      readonly state: "stepped_up";
+      readonly scopes: readonly TokenScope[];
+      readonly until: string;
+    };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -1026,6 +1267,10 @@ export async function agentSignInStatus(
     if (!row) {
       return { state: "expired" } as const;
     }
+    const stepped = steppedUpState(row, now);
+    if (stepped) {
+      return stepped;
+    }
     const finished = finishedState(row, now);
     if (finished) {
       return finished;
@@ -1038,6 +1283,13 @@ export async function agentSignInStatus(
     }
     if (row.approvedAt !== null) {
       return { state: "approved", requestId: row.id } as const;
+    }
+    if (row.workspaceId !== null) {
+      // A step-up row carries its workspace, so the policy's check clause
+      // needs it set for the stamp to be allowed (T5).
+      await tx.execute(
+        sql`select set_config('app.workspace_id', ${row.workspaceId}, true)`,
+      );
     }
     // openokr:allow-mutation: the poll stamp, so the interval above can be
     // enforced at all. Not domain state.
@@ -1084,12 +1336,22 @@ export async function cancelAgentSignIn(
       if (!row) {
         return { state: "expired" } as const;
       }
+      const stepped = steppedUpState(row, now);
+      if (stepped) {
+        return stepped;
+      }
       const finished = finishedState(row, now);
       if (finished) {
         return finished;
       }
       if (row.approvedAt !== null) {
         return { state: "approved", requestId: row.id } as const;
+      }
+      if (row.workspaceId !== null) {
+        // A step-up row carries its workspace (T5); see the poll stamp.
+        await tx.execute(
+          sql`select set_config('app.workspace_id', ${row.workspaceId}, true)`,
+        );
       }
       // openokr:allow-mutation: ending a request nothing was granted by,
       // recorded on the instance chain in the same transaction.
@@ -1233,6 +1495,10 @@ export async function decideAgentSignIn(
         };
       }
 
+      if (row.purpose === "step_up") {
+        return approveStepUp(tx, deps, row, now, settings, refuse);
+      }
+
       const details = openDetails(deps.ring, row);
       if (!details) {
         return { outcome: "expired" };
@@ -1319,6 +1585,129 @@ export async function decideAgentSignIn(
   );
 }
 
+/**
+ * Approves a step-up (T5, §14), inside the page's own transaction: decided
+ * again as a sign-in is, then the session named by the request holds the
+ * requested scopes until `stepUpMinutes` from now, and the workspace chain
+ * records `agent_sign_in.stepped_up`.
+ *
+ * **One transaction, not the Operation pipeline**, for the reason completion
+ * gives (§9, S3b as built): the request row is reachable only under its link
+ * digest, which the pipeline's transaction does not carry, and approving and
+ * widening must commit together or not at all. The audit row is written in
+ * the same transaction, as completion writes `agent_sign_in.completed`.
+ * Nothing is enqueued: the agent learns of it on its next poll.
+ */
+async function approveStepUp(
+  tx: WorkspaceTx,
+  deps: AgentSignInDeps,
+  row: AgentSignInRequest,
+  now: Date,
+  settings: AgentSignInSettings,
+  refuse: (refusal: AgentSignInRefusal) => Promise<void>,
+): Promise<AgentSignInDecided> {
+  const details = openDetails(deps.ring, row);
+  if (!details || row.workspaceId === null || row.targetSessionId === null) {
+    return { outcome: "expired" };
+  }
+  const workspaceId = row.workspaceId;
+  const current = await classifyAgentSignIn(deps.pool, details.email);
+  if (current.refusal !== null) {
+    await refuse(current.refusal);
+    return { outcome: "blocked", reason: current.refusal };
+  }
+  await tx.execute(
+    sql`select set_config('app.workspace_id', ${workspaceId}, true)`,
+  );
+  // The session's own member, still active and still this account: an
+  // address that moved to another account since the mail approves nothing.
+  const [bound] = await tx
+    .select({
+      memberId: workspaceMembers.id,
+      userId: workspaceMembers.userId,
+    })
+    .from(mcpSessions)
+    .innerJoin(apiTokens, eq(apiTokens.id, mcpSessions.apiTokenId))
+    // openokr:allow-raw-read: the member the step-up's session is bound to,
+    // in that workspace's tenant transaction, to decide the approval.
+    .innerJoin(workspaceMembers, eq(workspaceMembers.id, apiTokens.memberId))
+    .where(
+      activeOnly(
+        mcpSessions,
+        eq(mcpSessions.id, row.targetSessionId),
+        eq(mcpSessions.workspaceId, workspaceId),
+        isNull(mcpSessions.closedAt),
+        eq(workspaceMembers.status, "active"),
+      ),
+    )
+    .limit(1);
+  if (!bound || bound.userId !== current.userId) {
+    await refuse("suspended");
+    return {
+      outcome: "blocked",
+      reason: "suspended",
+    };
+  }
+  const until = new Date(now.getTime() + settings.stepUpMinutes * 60_000);
+  // openokr:allow-mutation: the step-up itself, which a person just approved
+  // on the page. Recorded on the workspace chain below in the same
+  // transaction.
+  await tx
+    .update(mcpSessions)
+    .set({
+      stepUpScopes: [...row.requestedScopes],
+      stepUpUntil: until,
+      updatedAt: now,
+    })
+    .where(
+      activeOnly(
+        mcpSessions,
+        eq(mcpSessions.id, row.targetSessionId),
+        eq(mcpSessions.workspaceId, workspaceId),
+      ),
+    );
+  // openokr:allow-mutation: approval, recorded on both chains below. The
+  // request now reads `stepped_up` until `until`, then expired.
+  await tx
+    .update(agentSignInRequests)
+    .set({
+      approvedAt: now,
+      approvedUserId: bound.userId,
+      expiresAt: until,
+      updatedAt: now,
+    })
+    .where(activeOnly(agentSignInRequests, eq(agentSignInRequests.id, row.id)));
+  await appendInstanceAuditInTx(tx, {
+    action: "agent_sign_in.approved",
+    payload: { requestId: row.id, userId: bound.userId },
+  });
+  // openokr:allow-mutation: the workspace chain's record of the step-up
+  // (§10), written in the transaction it describes. There is no Operation
+  // here: the person approving is on a page with no session.
+  await tx.insert(auditEvents).values({
+    workspaceId,
+    seq: null,
+    actorMemberId: bound.memberId,
+    actorOperatorUserId: null,
+    actorKind: "human",
+    action: "agent_sign_in.stepped_up",
+    targetType: "mcp_session",
+    targetId: row.targetSessionId,
+    payload: {
+      requestId: row.id,
+      memberId: bound.memberId,
+      sessionId: row.targetSessionId,
+      scopes: [...row.requestedScopes],
+      until: until.toISOString(),
+      channel: "mcp",
+    },
+    at: now,
+    prevHash: null,
+    rowHash: null,
+  });
+  return { outcome: "approved" };
+}
+
 // ---------------------------------------------------------------------------
 // view, for the approval page's GET (S4)
 
@@ -1335,7 +1724,7 @@ export type AgentSignInView =
       readonly clientName: string;
       readonly askedAt: Date;
       readonly email: string;
-      readonly mailCase: "create" | "connect" | "join";
+      readonly mailCase: "create" | "connect" | "join" | "step_up";
       /** The account's active workspaces; a picker when more than one. */
       readonly workspaces: readonly {
         readonly id: string;
@@ -1346,6 +1735,9 @@ export type AgentSignInView =
       readonly workspaceName?: string;
       /** For `join`: the workspace that invited them (S6). */
       readonly joinWorkspace?: string;
+      /** For `step_up`: the workspace the session is in, and for how long (T5). */
+      readonly stepUpWorkspace?: string;
+      readonly stepUpMinutes?: number;
       readonly scopes: readonly TokenScope[];
       readonly triesLeft: number;
     };
@@ -1403,6 +1795,25 @@ export async function viewAgentSignInRequest(
   const refusal = row.refusal ?? current.refusal;
   if (refusal === "second_factor" || refusal === "sso") {
     return { state: "blocked", reason: refusal };
+  }
+  if (row.purpose === "step_up") {
+    if (refusal !== null || row.workspaceId === null) {
+      return { state: "expired" };
+    }
+    const settings = await readAgentSignInSettings(deps.pool);
+    return {
+      state: "open",
+      clientName: row.clientName,
+      askedAt: row.createdAt,
+      email: details.email,
+      mailCase: "step_up",
+      // No picker: a step-up is for the one session that asked.
+      workspaces: [],
+      stepUpWorkspace: (await workspaceName(deps.pool, row.workspaceId)) ?? "",
+      stepUpMinutes: settings.stepUpMinutes,
+      scopes: row.requestedScopes,
+      triesLeft: AGENT_SIGN_IN_MAX_WRONG_NUMBERS - row.wrongNumbers,
+    };
   }
   if (
     refusal !== null ||
@@ -1538,7 +1949,7 @@ export async function completeAgentSignIn(
   );
   // A consent screen request (S7) is finished by the browser that holds its
   // cookie, with a code, never by a poll that mints a token.
-  if (row?.origin !== "mcp") {
+  if (row?.origin !== "mcp" || row.purpose !== "sign_in") {
     return { state: "expired" };
   }
   const finished = finishedState(row, now);

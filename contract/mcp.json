@@ -15319,16 +15319,16 @@
     },
     {
       "name": "account.startSignIn",
-      "description": "Starts signing a person in, or up, by email, without a token. The person gets one mail with a link; you get a two-digit number to show them, which they type on the page. Answers the same for every address. Then poll account.signInStatus from this same session.",
+      "description": "Starts signing a person in, or up, by email, without a token. The person gets one mail with a link; you get a two-digit number to show them, which they type on the page. Answers the same for every address. Once signed in, it asks the person instead for the scopes you name, for this session only and for a while, by mail to their own address. Then poll account.signInStatus from this same session.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "email": {
+            "description": "The person's own email address, as they gave it to you. Needed to sign in; ignored once signed in, when the mail goes to the account's own address.",
             "type": "string",
             "maxLength": 254,
             "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
-            "description": "The person's own email address, as they gave it to you."
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           },
           "name": {
             "description": "For somebody new: the name to show on their account. Ignored for an existing account.",
@@ -15349,7 +15349,7 @@
             "maxLength": 20
           },
           "scopes": {
-            "description": "What the connection may do once signed in. read and write when absent. Ask for destructive only when the person wants to delete things.",
+            "description": "What the connection may do once signed in. read and write when absent. Ask for destructive only when the person wants to delete things. Once signed in, name every scope the session should hold, such as read, write, destructive, to ask the person for more for a while.",
             "minItems": 1,
             "maxItems": 3,
             "type": "array",
@@ -15368,10 +15368,7 @@
             "minLength": 1,
             "maxLength": 200
           }
-        },
-        "required": [
-          "email"
-        ]
+        }
       },
       "scope": "none",
       "annotations": {
@@ -15379,13 +15376,11 @@
         "destructiveHint": false,
         "idempotentHint": false
       },
-      "example": {
-        "email": "…"
-      }
+      "example": {}
     },
     {
       "name": "account.signInStatus",
-      "description": "Where a sign-in started from this session stands: pending, slow_down, signed_in, refused, expired or cancelled. Call it every pollSeconds. The first signed_in answer carries an agent token, once; this session is signed in from then on.",
+      "description": "Where a sign-in or a request for more started from this session stands: pending, slow_down, signed_in, stepped_up, refused, expired or cancelled. Call it every pollSeconds. The first signed_in answer carries an agent token, once; this session is signed in from then on. stepped_up names the scopes this session now holds and until when.",
       "inputSchema": {
         "type": "object",
         "properties": {

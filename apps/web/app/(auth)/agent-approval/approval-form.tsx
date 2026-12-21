@@ -44,7 +44,8 @@ export function ApprovalForm({
     form: FormData,
   ) => Promise<ApprovalResult>;
   readonly link: string;
-  readonly mailCase: "create" | "connect" | "join";
+  /** `step_up` shows no field: it is for the one session that asked (T5). */
+  readonly mailCase: "create" | "connect" | "join" | "step_up";
   readonly workspaces: readonly {
     readonly id: string;
     readonly name: string;

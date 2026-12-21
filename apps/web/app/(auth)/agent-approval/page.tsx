@@ -95,15 +95,20 @@ export default async function AgentApprovalPage({
       })}
     >
       <p className="text-sm text-ink" data-testid="agent-approval-what">
-        {view.mailCase === "create"
-          ? t("agentApproval.whatCreate")
-          : view.mailCase === "join"
-            ? t("agentApproval.whatJoin", {
-                workspace: view.joinWorkspace ?? "",
-              })
-            : only
-              ? t("agentApproval.whatConnect", { workspace: only.name })
-              : t("agentApproval.whatConnectPick")}
+        {view.mailCase === "step_up"
+          ? t("agentApproval.whatStepUp", {
+              workspace: view.stepUpWorkspace ?? "",
+              minutes: view.stepUpMinutes ?? 60,
+            })
+          : view.mailCase === "create"
+            ? t("agentApproval.whatCreate")
+            : view.mailCase === "join"
+              ? t("agentApproval.whatJoin", {
+                  workspace: view.joinWorkspace ?? "",
+                })
+              : only
+                ? t("agentApproval.whatConnect", { workspace: only.name })
+                : t("agentApproval.whatConnectPick")}
       </p>
 
       <div className="flex flex-col gap-1.5">

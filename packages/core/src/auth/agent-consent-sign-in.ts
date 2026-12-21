@@ -219,6 +219,10 @@ export async function pollConsentSignIn(
   },
 ): Promise<ConsentSignInPoll> {
   const status = await agentSignInStatus(deps, input);
+  if (status.state === "stepped_up") {
+    // A step-up is a signed-in session's (T5), never a waiting browser's.
+    return { state: "expired" };
+  }
   if (status.state !== "approved") {
     return status;
   }
@@ -267,7 +271,9 @@ async function completeConsentSignIn(
   }
   const finished = finishedState(row, now);
   if (finished) {
-    return finished.state === "approved" ? { state: "expired" } : finished;
+    return finished.state === "approved" || finished.state === "stepped_up"
+      ? { state: "expired" }
+      : finished;
   }
   if (row.approvedAt === null) {
     return { state: "pending" };

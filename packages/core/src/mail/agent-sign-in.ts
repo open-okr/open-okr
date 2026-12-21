@@ -31,6 +31,7 @@ export const AGENT_SIGN_IN_MAIL_CASES = [
   "join",
   "workspace_full",
   "workspace_full_inviter",
+  "step_up",
 ] as const;
 
 /** Which mail, decided privately at start (§4). */
@@ -54,7 +55,9 @@ export type AgentSignInMailCase =
   /** Approved to join, refused at completion: the inviting workspace is full. */
   | "workspace_full"
   /** The same refusal, told to whoever issued the invitation. No link. */
-  | "workspace_full_inviter";
+  | "workspace_full_inviter"
+  /** A signed-in session asks for wider scopes for a while (T5, §14). */
+  | "step_up";
 
 export interface AgentSignInMailInput {
   readonly instanceName: string;
@@ -75,6 +78,8 @@ export interface AgentSignInMailInput {
   readonly closedRule?: "invited" | "company";
   /** How long the link works. */
   readonly linkMinutes: number;
+  /** For `step_up`: how long the wider scopes last once approved. */
+  readonly stepUpMinutes?: number;
 }
 
 export function agentSignInMail(input: AgentSignInMailInput): BuiltMail {
@@ -152,33 +157,42 @@ export function agentSignInMail(input: AgentSignInMailInput): BuiltMail {
       throw new Error("An approval mail needs its link.");
     }
     const asked =
-      input.mailCase === "create"
-        ? t("agentSignIn.askedCreate", { client, address, date, time, zone })
-        : input.mailCase === "join"
-          ? t("agentSignIn.askedJoin", {
-              client,
-              address,
-              date,
-              time,
-              zone,
-              workspace: input.workspaceName ?? instance,
-            })
-          : input.workspaceName
-            ? t("agentSignIn.askedConnectWorkspace", {
+      input.mailCase === "step_up"
+        ? t("agentSignIn.askedStepUp", {
+            client,
+            address,
+            date,
+            time,
+            zone,
+            workspace: input.workspaceName ?? instance,
+          })
+        : input.mailCase === "create"
+          ? t("agentSignIn.askedCreate", { client, address, date, time, zone })
+          : input.mailCase === "join"
+            ? t("agentSignIn.askedJoin", {
                 client,
                 address,
                 date,
                 time,
                 zone,
-                workspace: input.workspaceName,
+                workspace: input.workspaceName ?? instance,
               })
-            : t("agentSignIn.askedConnect", {
-                client,
-                address,
-                date,
-                time,
-                zone,
-              });
+            : input.workspaceName
+              ? t("agentSignIn.askedConnectWorkspace", {
+                  client,
+                  address,
+                  date,
+                  time,
+                  zone,
+                  workspace: input.workspaceName,
+                })
+              : t("agentSignIn.askedConnect", {
+                  client,
+                  address,
+                  date,
+                  time,
+                  zone,
+                });
     blocks.push(
       { kind: "heading", text: t("agentSignIn.heading") },
       { kind: "paragraph", parts: [asked] },
@@ -189,6 +203,14 @@ export function agentSignInMail(input: AgentSignInMailInput): BuiltMail {
       blocks.push({
         kind: scope === "destructive" ? "notice" : "paragraph",
         parts: [t(`agentSignIn.scope.${scope}`)],
+      });
+    }
+    if (input.mailCase === "step_up") {
+      blocks.push({
+        kind: "paragraph",
+        parts: [
+          t("agentSignIn.stepUpFor", { minutes: input.stepUpMinutes ?? 60 }),
+        ],
       });
     }
     blocks.push(

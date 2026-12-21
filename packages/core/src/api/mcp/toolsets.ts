@@ -76,6 +76,33 @@ export function offeredTools(
   );
 }
 
+/** What a tool a session must ask for first begins its description with (T5). */
+export const NEEDS_APPROVAL_PREFIX = "Needs your approval first.";
+
+/**
+ * What a session that can step up is offered (agent-sign-up.md §14, Listing):
+ * the tools its scopes reach, then the rest of its toolsets' tools, each
+ * description beginning "Needs your approval first.", so the agent knows they
+ * exist and that calling one is how it learns what to ask for. Listing grants
+ * nothing: the call is still checked against the scopes held at the time.
+ */
+export function offeredWithStepUp(
+  tools: readonly McpTool[],
+  scopes: readonly string[],
+  chosen: ReadonlySet<ToolsetName>,
+): McpTool[] {
+  return tools
+    .filter((tool) => inChosen(tool.name, chosen))
+    .map((tool) =>
+      scopes.includes(tool.scope)
+        ? tool
+        : {
+            ...tool,
+            description: `${NEEDS_APPROVAL_PREFIX} ${tool.description}`,
+          },
+    );
+}
+
 /** Why a call to this tool is outside the connection's toolsets, or null. */
 export function toolsetRefusal(
   name: string,

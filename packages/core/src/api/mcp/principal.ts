@@ -22,6 +22,8 @@
  * grant, so an agent token is never a wider door than the consent screen.
  * Membership and suspension are read on every request for both.
  */
+
+import { TOKEN_SCOPES } from "@openokr/db";
 import type { Pool } from "pg";
 import { type AccessRejection, resolveAccessToken } from "../oauth/resolve.ts";
 import {
@@ -31,7 +33,12 @@ import {
   stampTokenUse,
   type TokenRejection,
 } from "../tokens.ts";
-import { closeSessionFor, sessionFor } from "./sessions.ts";
+import {
+  closeSessionFor,
+  type SessionRecord,
+  sessionFor,
+  stepUpScopesHeld,
+} from "./sessions.ts";
 
 interface PrincipalBase {
   readonly kind: "ok";
@@ -52,6 +59,17 @@ export interface GrantPrincipal extends PrincipalBase {
 export interface AgentTokenPrincipal extends PrincipalBase {
   readonly via: "token";
   readonly tokenId: string;
+  /**
+   * Set when a session bound to this token carried the request (T5). Such a
+   * session may ask for more, and `scopes` above already includes what a
+   * person approved for it until `stepUpUntil`.
+   */
+  readonly session?: {
+    readonly tokenScopes: readonly string[];
+    readonly stepUpUntil: Date | null;
+    /** What the client called itself, which a step-up request is named after. */
+    readonly clientName: string | null;
+  };
 }
 
 export type AgentRejection = AccessRejection | TokenRejection;
@@ -178,14 +196,49 @@ export async function resolveSessionPrincipal(
     tokenId: resolved.tokenId,
     now: input.now,
   });
+  return withSessionScopes(
+    {
+      kind: "ok",
+      via: "token",
+      tokenId: resolved.tokenId,
+      workspaceId: resolved.workspaceId,
+      memberId: resolved.memberId,
+      userId: resolved.userId,
+      scopes: resolved.scopes,
+    },
+    session,
+    input.now,
+  );
+}
+
+/**
+ * An agent token's principal as one of its sessions holds it (T5,
+ * agent-sign-up.md §14): the token's scopes, plus what a person approved for
+ * this session alone while that approval lasts.
+ *
+ * **Never wider than the approval, and never on the token.** Another session
+ * with the same token reads its own row and gets nothing from this one. The
+ * union is computed per request, so every call, and every call nested in it
+ * through the scope ceiling, is checked against what the session holds at
+ * that moment.
+ */
+export function withSessionScopes(
+  principal: AgentTokenPrincipal,
+  session: Pick<SessionRecord, "stepUpScopes" | "stepUpUntil" | "clientName">,
+  now: Date,
+): AgentTokenPrincipal {
+  const extra = stepUpScopesHeld(session, now);
+  const held = new Set<string>([...principal.scopes, ...extra]);
   return {
-    kind: "ok",
-    via: "token",
-    tokenId: resolved.tokenId,
-    workspaceId: resolved.workspaceId,
-    memberId: resolved.memberId,
-    userId: resolved.userId,
-    scopes: resolved.scopes,
+    ...principal,
+    // In the canonical order, so a refusal or a list names them the same way
+    // a token's own scopes are named.
+    scopes: TOKEN_SCOPES.filter((scope) => held.has(scope)),
+    session: {
+      tokenScopes: principal.scopes,
+      stepUpUntil: extra.length > 0 ? session.stepUpUntil : null,
+      clientName: session.clientName,
+    },
   };
 }
 

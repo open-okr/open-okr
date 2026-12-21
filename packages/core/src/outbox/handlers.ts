@@ -748,7 +748,11 @@ const sendAgentSignIn: OutboxHandler = async (delivery, deps) => {
       )
     : [];
   const withLink =
-    mailCase === "create" || mailCase === "connect" || mailCase === "join";
+    mailCase === "create" ||
+    mailCase === "connect" ||
+    mailCase === "join" ||
+    mailCase === "step_up";
+  const stepUpMinutes = Number(delivery.payload.stepUpMinutes);
   if (
     !to ||
     !clientName ||
@@ -796,6 +800,7 @@ const sendAgentSignIn: OutboxHandler = async (delivery, deps) => {
       ? { invitee: asString(delivery.payload.invitee) as string }
       : {}),
     linkMinutes,
+    ...(Number.isFinite(stepUpMinutes) ? { stepUpMinutes } : {}),
   });
   await deps.sendMail({ to, ...built });
 };

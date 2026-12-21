@@ -60,14 +60,17 @@ import {
   API_RATE_WINDOW_SECONDS,
   agentInstructions,
   agentRateKey,
+  agentSignInEnabled,
   bearerFrom,
   callerAddress,
   challengeHeader,
   closeSessionFor,
   dispatchResource,
   dispatchSignInTool,
+  dispatchStepUpTool,
   dispatchTool,
   type GrantPrincipal,
+  holdsEveryScope,
   initializeVersion,
   MCP_PROMPTS,
   MCP_RESOURCES,
@@ -75,20 +78,25 @@ import {
   negotiateVersion,
   newSessionId,
   offeredTools,
+  offeredWithStepUp,
   originAllowed,
   parseToolsets,
   readAgentSignInSettings,
+  recordScopeRefusal,
   recordSessionFor,
   resolveAgentPrincipal,
   resolveSessionPrincipal,
   resourceIdentifier,
   SIGN_IN_TOOLS,
   SUPPORTED_PROTOCOL_VERSIONS,
+  scopeShortfall,
+  scopesToAsk,
   sessionFor,
   sessionIdIssued,
   signInInstructions,
   stampSessionUse,
   tokenlessAllowed,
+  withSessionScopes,
 } from "@openokr/core";
 import type { NextRequest } from "next/server";
 import { agentSignInDeps } from "../../../lib/agent-sign-in-deps";
@@ -139,6 +147,30 @@ function requestIdOf(body: unknown): string | number | null {
   }
   const id = (body as Record<string, unknown>).id;
   return typeof id === "string" || typeof id === "number" ? id : null;
+}
+
+/** The tool a `tools/call` names, and its arguments; null for anything else. */
+function toolCallOf(
+  body: unknown,
+): { readonly name: string; readonly input: Record<string, unknown> } | null {
+  if (methodOf(body) !== "tools/call" || Array.isArray(body)) {
+    return null;
+  }
+  const params = (body as Record<string, unknown>).params;
+  if (typeof params !== "object" || params === null) {
+    return null;
+  }
+  const { name, arguments: args } = params as Record<string, unknown>;
+  if (typeof name !== "string") {
+    return null;
+  }
+  return {
+    name,
+    input:
+      typeof args === "object" && args !== null && !Array.isArray(args)
+        ? (args as Record<string, unknown>)
+        : {},
+  };
 }
 
 /**
@@ -563,6 +595,11 @@ async function answer(request: NextRequest): Promise<Response> {
       if (!holds) {
         return invalidSession();
       }
+      // A header token's session holds what a person approved for it, as a
+      // session-only request does (T5).
+      if (resolved.via === "token") {
+        resolved = withSessionScopes(resolved, found, new Date());
+      }
     }
     if (request.method === "DELETE") {
       await closeSessionFor(pool, {
@@ -579,10 +616,23 @@ async function answer(request: NextRequest): Promise<Response> {
     });
   }
 
+  // T5: a session bound to an agent token may ask the person for more, while
+  // the switch is on and its token does not already hold everything. A bare
+  // agent token with no session and an OAuth grant are never offered it.
+  const stepUp =
+    presented !== null && resolved.via === "token" && resolved.session
+      ? resolved.session
+      : null;
+  const canStepUp =
+    stepUp !== null &&
+    !holdsEveryScope(stepUp.tokenScopes) &&
+    (await agentSignInEnabled(pool));
+
   const principal = {
     workspaceId: resolved.workspaceId,
     userId: resolved.userId,
     scopes: resolved.scopes,
+    canStepUp,
     toolsets: chosen.toolsets,
     // Who the agent acts as and through which connection, so every call is
     // recorded (docs/design/agent-tool-calls.md, plan 0.7.0 A2).
@@ -595,8 +645,50 @@ async function answer(request: NextRequest): Promise<Response> {
     // worth quoting is one a person can open (P5-T09c).
     instanceUrl: issuer,
   };
+  // An OAuth grant calling a tool above its scopes is a 403 with
+  // `insufficient_scope` (§14), which is what makes a hosted client run
+  // authorize again for the wider scope. Recorded as the dispatch records
+  // its own refusal. A tool nested inside a write is still a tool result:
+  // the transport cannot see it before the call runs.
+  const called = toolCallOf(body);
+  if (resolved.via === "grant" && called) {
+    const needed = scopeShortfall(principal, called.name);
+    if (needed) {
+      await recordScopeRefusal(
+        pool,
+        principal,
+        called.name,
+        needed,
+        called.input,
+      );
+      return problem(
+        403,
+        {
+          error: "insufficient_scope",
+          error_description: `${called.name} needs the ${needed} scope. Ask the person to approve it again with that scope.`,
+        },
+        {
+          "www-authenticate": challengeHeader(issuer, {
+            error: "insufficient_scope",
+            scope: scopesToAsk(resolved.scopes, needed).join(" "),
+          }),
+        },
+      );
+    }
+  }
+
   const ring = getKeyRing();
-  const offered = offeredTools(MCP_TOOLS, resolved.scopes, chosen.toolsets);
+  // A session that can step up also lists what it would need to ask for,
+  // each saying so, and the sign-in tools to ask with (§14, Listing).
+  const offered = canStepUp
+    ? [
+        ...SIGN_IN_TOOLS,
+        ...offeredWithStepUp(MCP_TOOLS, resolved.scopes, chosen.toolsets),
+      ]
+    : offeredTools(MCP_TOOLS, resolved.scopes, chosen.toolsets);
+  const tokenScopes = stepUp?.tokenScopes ?? resolved.scopes;
+  const clientName = stepUp?.clientName ?? null;
+  const address = callerAddress(request.headers);
 
   const server = new McpAgentServer({
     // What an AI client lists this server as: the instance, not the software
@@ -623,7 +715,24 @@ async function answer(request: NextRequest): Promise<Response> {
       arguments: prompt.arguments,
       render: prompt.render,
     })),
-    dispatch: (name, input) => dispatchTool(pool, principal, name, input, ring),
+    dispatch: (name, input) =>
+      canStepUp && presented && SIGN_IN_TOOLS.some((tool) => tool.name === name)
+        ? dispatchStepUpTool(
+            { ...agentSignInDeps(), auth: getAuth() },
+            {
+              name,
+              input,
+              holder: presented,
+              principal: {
+                workspaceId: resolved.workspaceId,
+                userId: resolved.userId,
+                tokenScopes,
+              },
+              callerAddress: address,
+              clientName,
+            },
+          )
+        : dispatchTool(pool, principal, name, input, ring),
     readResource: (uri) =>
       dispatchResource(pool, principal, uri, MCP_RESOURCES, ring),
   });

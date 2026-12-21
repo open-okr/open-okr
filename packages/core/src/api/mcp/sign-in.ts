@@ -24,9 +24,11 @@ import {
   type AgentSignInCompletionDeps,
   AgentSignInRefused,
   type AgentSignInSession,
+  agentSignInStatus,
   cancelAgentSignIn,
   pollAgentSignIn,
   startAgentSignIn,
+  startAgentStepUp,
 } from "../../auth/agent-sign-in.ts";
 import type { McpTool } from "./catalogue.ts";
 import { agentInstructions } from "./instructions.ts";
@@ -45,7 +47,10 @@ const START_INPUT = z.object({
     .trim()
     .email()
     .max(254)
-    .describe("The person's own email address, as they gave it to you."),
+    .optional()
+    .describe(
+      "The person's own email address, as they gave it to you. Needed to sign in; ignored once signed in, when the mail goes to the account's own address.",
+    ),
   name: z
     .string()
     .trim()
@@ -77,7 +82,7 @@ const START_INPUT = z.object({
     .max(3)
     .optional()
     .describe(
-      "What the connection may do once signed in. read and write when absent. Ask for destructive only when the person wants to delete things.",
+      "What the connection may do once signed in. read and write when absent. Ask for destructive only when the person wants to delete things. Once signed in, name every scope the session should hold, such as read, write, destructive, to ask the person for more for a while.",
     ),
   invitationToken: z
     .string()
@@ -103,7 +108,7 @@ export const SIGN_IN_TOOL_SPECS: readonly SignInToolSpec[] = [
   {
     name: "account.startSignIn",
     description:
-      "Starts signing a person in, or up, by email, without a token. The person gets one mail with a link; you get a two-digit number to show them, which they type on the page. Answers the same for every address. Then poll account.signInStatus from this same session.",
+      "Starts signing a person in, or up, by email, without a token. The person gets one mail with a link; you get a two-digit number to show them, which they type on the page. Answers the same for every address. Once signed in, it asks the person instead for the scopes you name, for this session only and for a while, by mail to their own address. Then poll account.signInStatus from this same session.",
     input: START_INPUT,
     annotations: {
       readOnlyHint: false,
@@ -114,7 +119,7 @@ export const SIGN_IN_TOOL_SPECS: readonly SignInToolSpec[] = [
   {
     name: "account.signInStatus",
     description:
-      "Where a sign-in started from this session stands: pending, slow_down, signed_in, refused, expired or cancelled. Call it every pollSeconds. The first signed_in answer carries an agent token, once; this session is signed in from then on.",
+      "Where a sign-in or a request for more started from this session stands: pending, slow_down, signed_in, stepped_up, refused, expired or cancelled. Call it every pollSeconds. The first signed_in answer carries an agent token, once; this session is signed in from then on. stepped_up names the scopes this session now holds and until when.",
     input: REQUEST_INPUT,
     annotations: {
       readOnlyHint: false,
@@ -268,9 +273,15 @@ export async function dispatchSignInTool(
   try {
     if (call.name === "account.startSignIn") {
       const input = START_INPUT.parse(call.input ?? {});
+      if (!input.email) {
+        return failure(
+          "That input is not valid: email: the person's address is needed to sign in.",
+        );
+      }
       return success(
         await startAgentSignIn(deps, {
           ...input,
+          email: input.email,
           clientName: call.clientName ?? "",
           holder: call.holder,
           callerAddress: call.callerAddress,
@@ -296,6 +307,77 @@ export async function dispatchSignInTool(
         ...(call.session ? { session: call.session } : {}),
       }),
     );
+  } catch (error) {
+    if (error instanceof AgentSignInRefused) {
+      return failure(error.message);
+    }
+    if (error instanceof ZodError) {
+      return failure(invalidInput(error));
+    }
+    throw error;
+  }
+}
+
+/**
+ * Runs one of the three sign-in tools for a session already signed in with an
+ * agent token: a request for more (T5, agent-sign-up.md §14).
+ *
+ * `email`, `name`, `workspaceName`, `invitationToken` and `setupCode` are
+ * ignored: the mail goes to the account's own address, and nothing is made.
+ * `scopes` names every scope the session should hold while the approval
+ * lasts. The token is never changed.
+ */
+export async function dispatchStepUpTool(
+  deps: AgentSignInCompletionDeps,
+  call: {
+    readonly name: string;
+    readonly input: unknown;
+    /** The session identifier, raw, which the step-up widens. */
+    readonly holder: string;
+    readonly principal: {
+      readonly workspaceId: string;
+      readonly userId: string;
+      /** The token's own scopes, not the session's widened ones. */
+      readonly tokenScopes: readonly string[];
+    };
+    readonly callerAddress: string;
+    readonly clientName: string | null;
+  },
+): Promise<SignInToolOutcome> {
+  if (!SIGN_IN_TOOL_NAMES.has(call.name)) {
+    return failure(`There is no tool called ${call.name}.`);
+  }
+  try {
+    if (call.name === "account.startSignIn") {
+      const input = START_INPUT.parse(call.input ?? {});
+      if (!input.scopes) {
+        return failure(
+          "That input is not valid: scopes: name every scope this session should hold, such as read, write, destructive.",
+        );
+      }
+      return success(
+        await startAgentStepUp(deps, {
+          holder: call.holder,
+          principal: {
+            workspaceId: call.principal.workspaceId,
+            userId: call.principal.userId,
+            tokenScopes: [...call.principal.tokenScopes],
+          },
+          scopes: input.scopes,
+          clientName: call.clientName ?? "",
+          callerAddress: call.callerAddress,
+          ...(input.language ? { language: input.language } : {}),
+        }),
+      );
+    }
+    const { requestId } = REQUEST_INPUT.parse(call.input ?? {});
+    const status =
+      call.name === "account.cancelSignIn"
+        ? await cancelAgentSignIn(deps, { holder: call.holder, requestId })
+        : await agentSignInStatus(deps, { holder: call.holder, requestId });
+    // A signed-in session never collects a sign-in: an approved one is not
+    // this session's to finish.
+    return success(status.state === "approved" ? { state: "expired" } : status);
   } catch (error) {
     if (error instanceof AgentSignInRefused) {
       return failure(error.message);

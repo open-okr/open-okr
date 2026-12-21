@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getInstanceName } from "../../../lib/instance-name";
 import { pageTitle } from "../../../lib/page-title.ts";
 import { getPool } from "../../../lib/pool";
+import { stamper } from "../../../lib/stamper";
 import { getTranslations } from "../../../lib/translations";
 import { requireWorkspace } from "../../../lib/workspace";
 import { endConnection } from "./actions.ts";
@@ -42,15 +43,22 @@ export default async function AdminConnectionsPage({
   const page = Math.max(0, Number.parseInt(params.page ?? "0", 10) || 0);
   const { t } = await getTranslations();
   const { session, workspace } = await requireWorkspace();
-  const { items, hasMore } = await callAction(
-    {
-      pool: getPool(),
-      workspaceId: workspace.workspaceId,
-      actor: { kind: "human", userId: session.user.id },
-      instanceName: await getInstanceName(),
-    },
-    "connections.list",
-    { state, page },
+  const context = {
+    pool: getPool(),
+    workspaceId: workspace.workspaceId,
+    actor: { kind: "human" as const, userId: session.user.id },
+    instanceName: await getInstanceName(),
+  };
+  const { items, hasMore } = await callAction(context, "connections.list", {
+    state,
+    page,
+  });
+  // A step-up's end, as a time of day in the reader's own zone (T5).
+  const { stamp } = stamper(
+    String(
+      (await callAction(context, "settings.readForMember", {})).settings
+        .timezone ?? "UTC",
+    ),
   );
 
   return (
@@ -132,6 +140,13 @@ export default async function AdminConnectionsPage({
                         {scope}
                       </Chip>
                     ))}
+                    {item.stepUpUntil ? (
+                      <Chip tone="warn" data-testid="admin-connection-step-up">
+                        {t("admin.connections.mayDeleteUntil", {
+                          time: stamp(item.stepUpUntil).slice(11, 16),
+                        })}
+                      </Chip>
+                    ) : null}
                   </span>
                   <span className="text-xs text-ink-3">
                     {item.lastUsedAt

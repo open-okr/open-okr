@@ -17,6 +17,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   activeOnly,
   mcpSessions,
+  type TokenScope,
   type WorkspaceTx,
   withOAuthSecret,
   withWorkspace,
@@ -190,14 +191,21 @@ export async function closeSessionFor(
 }
 
 export interface SessionRecord {
+  /** The row's own id, which a step-up request names (T5). */
+  readonly id: string;
   readonly workspaceId: string;
   /** Null for a session bound to an agent token (migration 0178, D13). */
   readonly grantId: string | null;
   /** The agent token the session is bound to, or null for a grant's. */
   readonly apiTokenId: string | null;
   readonly protocolVersion: string;
+  /** What the client called itself at `initialize`. */
+  readonly clientName: string | null;
   readonly lastSeenAt: Date;
   readonly closedAt: Date | null;
+  /** What a person approved beyond the token, and until when (T5). */
+  readonly stepUpScopes: readonly TokenScope[] | null;
+  readonly stepUpUntil: Date | null;
 }
 
 /**
@@ -215,12 +223,16 @@ export async function sessionFor(
   const row = await withOAuthSecret(drizzle(pool), hash, async (tx) => {
     const [found] = await tx
       .select({
+        id: mcpSessions.id,
         workspaceId: mcpSessions.workspaceId,
         grantId: mcpSessions.grantId,
         apiTokenId: mcpSessions.apiTokenId,
         protocolVersion: mcpSessions.protocolVersion,
+        clientName: mcpSessions.clientName,
         lastSeenAt: mcpSessions.lastSeenAt,
         closedAt: mcpSessions.closedAt,
+        stepUpScopes: mcpSessions.stepUpScopes,
+        stepUpUntil: mcpSessions.stepUpUntil,
       })
       .from(mcpSessions)
       .where(activeOnly(mcpSessions, eq(mcpSessions.sessionHash, hash)))
@@ -228,6 +240,25 @@ export async function sessionFor(
     return found;
   });
   return row ?? null;
+}
+
+/**
+ * The scopes a step-up still gives this session at `now`, or none (T5,
+ * agent-sign-up.md §14). Read on every request, so the moment `until` passes
+ * the session is back to its token's scopes.
+ */
+export function stepUpScopesHeld(
+  session: Pick<SessionRecord, "stepUpScopes" | "stepUpUntil">,
+  now: Date,
+): readonly TokenScope[] {
+  if (
+    !session.stepUpScopes ||
+    !session.stepUpUntil ||
+    session.stepUpUntil.getTime() <= now.getTime()
+  ) {
+    return [];
+  }
+  return session.stepUpScopes;
 }
 
 /**

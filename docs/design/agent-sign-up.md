@@ -444,6 +444,21 @@ On a cloud every one of these stays the operator's and off the agent surface. Th
 - **The ceiling.** `token-scope-ceiling.md` holds: every call, nested ones included, is checked against the scopes the session holds at that moment. Step-up changes what the session holds for a bounded time after a person approved it; it never changes a token, a grant, or what `can()` allows. Nothing in `irreversible-scope.md` changes.
 - **Visible.** Admin > Connections shows "May delete until 14:20" on a stepped-up session, and ending the connection ends it.
 
+**As built (T5).** No migration: 0178 already added `step_up_scopes` and `step_up_until`.
+
+| Point | As built |
+|---|---|
+| Who can step up | A session bound to an agent token: one signed in through a request, or a header token with its session id (D14). The route widens both through `withSessionScopes` (`packages/core/src/api/mcp/principal.ts`). Not offered while `auth.agentSignIn` is `off`, or when the token already holds all three scopes |
+| The scopes held | The token's scopes plus `step_up_scopes` while `step_up_until` is in the future, computed per request. The dispatch passes them to `callAction`, so the scope ceiling checks nested calls against the same set |
+| Listing | `account.startSignIn`, `account.signInStatus` and `account.cancelSignIn`, then every tool of the chosen toolsets; a tool above the held scopes has "Needs your approval first." in front of its description (`offeredWithStepUp`). This covers every scope a session lacks, not only `destructive` |
+| `account.startSignIn` signed in | `startAgentStepUp` in `packages/core/src/auth/agent-sign-in.ts`. `scopes` is required and names every scope the session should hold; `email` and the rest are ignored. Asking only for scopes already held is refused. `email` became optional in the tool's schema, so a signed-in agent need not know the address; a sign-in without one is refused at the boundary |
+| The mail | A new case, `step_up`, to the account's own address, naming the workspace and how many minutes. A suspended or moved account gets the `cannot` mail with no link; a second factor or single sign-on gets the link, and the page shows D18 |
+| The request row | `purpose` `step_up`, `workspace_id` and `target_session_id` set at start. Approval sets `approved_at` and moves `expires_at` to `step_up_until`, so `account.signInStatus` answers `stepped_up` with `scopes` and `until`, then `expired` |
+| Approval | In the page's own transaction, as completion writes its rows (S3b): decided again, the session's member must still be active and the same account, then `mcp_sessions` is widened and `agent_sign_in.stepped_up` written to the workspace chain with `channel: mcp`. Not through the Operation pipeline, for the reason S3b gives |
+| The page | "Your agent is already connected to {workspace} and asks for more. Only this connection gets it, for {minutes} minutes." No fields and no picker |
+| OAuth grant | The route checks a `tools/call` before the protocol runs (`scopeShortfall`) and answers 403 with `error="insufficient_scope"`, `scope` (held plus needed) and `resource_metadata`. The refusal is recorded as the dispatch records its own. A destructive action nested inside a write tool, such as `proposals.apply`, is still a tool result for a grant, because the route cannot see it before the call runs |
+| Admin > Connections | `connections.list` returns `stepUpUntil` for an agent token with an open session whose step-up includes `destructive` and has not ended. Ending the token ends every session's step-up, because each session resolves through the token |
+
 ## 15. Self-hosted without mail (N6)
 
 | Request | Answer |

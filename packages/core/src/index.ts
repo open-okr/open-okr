@@ -317,7 +317,12 @@ export {
   type DispatchResult,
   dispatchResource,
   dispatchTool,
+  holdsEveryScope,
   matchTemplate,
+  recordScopeRefusal,
+  scopeShortfall,
+  scopesToAsk,
+  stepUpRefusal,
 } from "./api/mcp/dispatch.ts";
 export {
   agentInstructions,
@@ -332,6 +337,7 @@ export {
   resolveAgentPrincipal,
   resolveSessionPrincipal,
   type SessionPrincipal,
+  withSessionScopes,
 } from "./api/mcp/principal.ts";
 export {
   canonicalAddress,
@@ -362,9 +368,11 @@ export {
   sessionFor,
   sessionIdIssued,
   stampSessionUse,
+  stepUpScopesHeld,
 } from "./api/mcp/sessions.ts";
 export {
   dispatchSignInTool,
+  dispatchStepUpTool,
   type SignInToolOutcome,
   signInInstructions,
   tokenlessAllowed,
@@ -378,7 +386,9 @@ export {
   type ToolsetName,
 } from "./api/mcp/toolset-data.ts";
 export {
+  NEEDS_APPROVAL_PREFIX,
   offeredTools,
+  offeredWithStepUp,
   parseToolsets,
   type ToolsetChoice,
   toolsetOf,
@@ -585,6 +595,7 @@ export {
   type AgentSignInSettings,
   type AgentSignInStatus,
   type AgentSignInView,
+  agentSignInEnabled,
   agentSignInStatus,
   cancelAgentSignIn,
   completeAgentSignIn,
@@ -593,6 +604,7 @@ export {
   readAgentSignInSettings,
   type StartedAgentSignIn,
   startAgentSignIn,
+  startAgentStepUp,
   viewAgentSignInRequest,
 } from "./auth/agent-sign-in.ts";
 export { purgeFinishedAgentSignInRequests } from "./auth/agent-sign-in-purge.ts";
