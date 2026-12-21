@@ -145,6 +145,9 @@ describe("the run table", () => {
   // `auth.purgeSignInAttempts` since plan 0.7.0 P10 (docs/design/
   // account-lockout.md D16): sign-in counters belong to no workspace and no
   // member, and letting a caller empty them would be a way to lift a hold.
+  // `auth.purgeAgentSignInRequests` since plan 0.12.0 S2 (agent-sign-up.md
+  // §3.2): a request has no workspace until it completes, and letting a caller
+  // empty the table would be a way to end somebody's sign-in.
   // `alignment.fillScores` since plan 0.7.0 D2 (alignment-engine.md §10): it
   // walks every workspace storing the scores no write has stored yet, as the
   // system, and a reader already gets the same answer from `alignment.score`.
@@ -166,6 +169,7 @@ describe("the run table", () => {
     "cloud.remindErasure",
     "support.sweepExpired",
     "auth.purgeSignInAttempts",
+    "auth.purgeAgentSignInRequests",
     "cloud.sweepTrials",
     "cycles.sweepEnded",
     "alignment.fillScores",
@@ -201,6 +205,7 @@ describe("the run table", () => {
       "cloud.remindErasure",
       "support.sweepExpired",
       "auth.purgeSignInAttempts",
+      "auth.purgeAgentSignInRequests",
       "cloud.sweepTrials",
       "cycles.sweepEnded",
       "alignment.fillScores",
@@ -216,6 +221,7 @@ describe("the run table", () => {
       "account.runDeletions",
       "alignment.fillScores",
       "audit.chain",
+      "auth.purgeAgentSignInRequests",
       "auth.purgeSignInAttempts",
       "cloud.measureUsage",
       "cloud.remindErasure",
@@ -281,6 +287,14 @@ describe("the run table", () => {
     );
     expect(fill?.instance).toBe(true);
     expect(fill?.cron).toBe("35 * * * *");
+  });
+
+  test("purges finished agent sign-in requests for the instance, hourly", () => {
+    const purge = SCHEDULED_RUNS.find(
+      (run) => run.action === "auth.purgeAgentSignInRequests",
+    );
+    expect(purge?.instance).toBe(true);
+    expect(purge?.cron).toBe("15 * * * *");
   });
 
   test("purges stale sign-in counters for the instance, once a day", () => {

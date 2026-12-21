@@ -258,6 +258,12 @@ export const TABLE_POLICY: readonly TablePolicy[] = [
     reason: "A device login in progress. Short-lived and instance-bound.",
   },
   {
+    table: "agent_sign_in_requests",
+    decision: "exclude",
+    reason:
+      "A sign-in in progress. Short-lived, instance-bound, holds an encrypted address.",
+  },
+  {
     table: "sso_connections",
     decision: "exclude",
     reason:

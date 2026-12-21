@@ -66,6 +66,16 @@ export {
   accountDeletions,
 } from "./schema/account-deletions.ts";
 export {
+  AGENT_SIGN_IN_ORIGINS,
+  AGENT_SIGN_IN_PURPOSES,
+  AGENT_SIGN_IN_REFUSALS,
+  type AgentSignInOrigin,
+  type AgentSignInPurpose,
+  type AgentSignInRefusal,
+  type AgentSignInRequest,
+  agentSignInRequests,
+} from "./schema/agent-sign-in-requests.ts";
+export {
   AGENT_AUTONOMIES,
   AGENT_KINDS,
   AGENT_RUN_LOG_CODES,
@@ -667,6 +677,7 @@ export {
   withDirectoryToken,
   withInstanceAdmin,
   withInviteToken,
+  withAgentRequest,
   withOAuthSecret,
   withOperator,
   withProviderTeam,

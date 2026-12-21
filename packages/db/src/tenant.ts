@@ -117,6 +117,18 @@ const API_TOKEN_HASH_SETTING = "app.api_token_hash";
 const DEVICE_CODE_HASH_SETTING = "app.device_code_hash";
 
 /**
+ * Names one secret's digest, for an agent sign-in request only
+ * (docs/design/agent-sign-up.md §3.2, migration 0178).
+ *
+ * An agent asking to sign somebody in has no workspace, and for a new person
+ * there is none until the request completes. `agent_sign_in_requests` admits
+ * a row through the ordinary tenant setting or through this one matching its
+ * link digest (the approval page) or its holder digest (the MCP session that
+ * started it), so a caller reaches exactly the request whose secret it holds.
+ */
+const AGENT_REQUEST_HASH_SETTING = "app.agent_request_hash";
+
+/**
  * The fourth pre-tenant key, and the only one three tables share (P5-T08a).
  *
  * An OAuth authorisation code, access token and refresh token are all secrets a
@@ -275,6 +287,13 @@ export interface TenantContext {
    */
   readonly deviceCodeHash?: string;
   /**
+   * Names one agent sign-in secret's digest, for the sign-in request only.
+   *
+   * Reveals exactly the `agent_sign_in_requests` rows whose link or holder
+   * digest equals it, and nothing else in the database.
+   */
+  readonly agentRequestHash?: string;
+  /**
    * Names one OAuth secret's hash, for the authorisation server only
    * (P5-T08a).
    *
@@ -367,6 +386,24 @@ export async function withApiToken<
  * request, which is what lets the terminal poll with one and the browser look
  * up with the other.
  */
+/**
+ * Opens a transaction that can read and write the agent sign-in requests one
+ * secret's digest names (docs/design/agent-sign-up.md §3.2).
+ *
+ * Use it for the agent sign-in and nothing else. The link digest reaches one
+ * request; the holder digest reaches every request that session started.
+ */
+export async function withAgentRequest<
+  T,
+  TSchema extends Record<string, unknown> = Record<string, never>,
+>(
+  db: NodePgDatabase<TSchema>,
+  secretHash: string,
+  fn: (tx: WorkspaceTx<TSchema>) => Promise<T> | T,
+): Promise<T> {
+  return withContext(db, { agentRequestHash: secretHash }, fn);
+}
+
 export async function withDeviceCode<
   T,
   TSchema extends Record<string, unknown> = Record<string, never>,
@@ -542,6 +579,7 @@ export async function withContext<
     channelTeamId,
     apiTokenHash,
     deviceCodeHash,
+    agentRequestHash,
     oauthSecretHash,
     inviteTokenHash,
     operatorUserId,
@@ -571,6 +609,14 @@ export async function withContext<
   // check is a shape check rather than a bound on a secret.
   if (deviceCodeHash !== undefined && !/^[0-9a-f]{64}$/.test(deviceCodeHash)) {
     throw new Error("Invalid device code hash: expected a SHA-256 hex digest.");
+  }
+  if (
+    agentRequestHash !== undefined &&
+    !/^[0-9a-f]{64}$/.test(agentRequestHash)
+  ) {
+    throw new Error(
+      "Invalid agent request hash: expected a SHA-256 hex digest.",
+    );
   }
   if (apiTokenHash !== undefined && !/^[0-9a-f]{64}$/.test(apiTokenHash)) {
     throw new Error("Invalid token hash: expected a SHA-256 hex digest.");
@@ -620,6 +666,7 @@ export async function withContext<
     channelTeamId === undefined &&
     apiTokenHash === undefined &&
     deviceCodeHash === undefined &&
+    agentRequestHash === undefined &&
     oauthSecretHash === undefined &&
     inviteTokenHash === undefined &&
     operatorUserId === undefined &&
@@ -630,7 +677,7 @@ export async function withContext<
     !systemScan
   ) {
     throw new Error(
-      "A tenant context needs a workspace id, a user id, a provider team id, a token hash, a device code hash, an OAuth secret hash, an invitation token hash, an operator id, a directory token hash, an email domain, the SSO provider list, instance admin, or a system scan.",
+      "A tenant context needs a workspace id, a user id, a provider team id, a token hash, a device code hash, an agent request hash, an OAuth secret hash, an invitation token hash, an operator id, a directory token hash, an email domain, the SSO provider list, instance admin, or a system scan.",
     );
   }
 
@@ -670,6 +717,11 @@ export async function withContext<
     if (deviceCodeHash !== undefined) {
       await tx.execute(
         sql`select set_config(${DEVICE_CODE_HASH_SETTING}, ${deviceCodeHash}, true)`,
+      );
+    }
+    if (agentRequestHash !== undefined) {
+      await tx.execute(
+        sql`select set_config(${AGENT_REQUEST_HASH_SETTING}, ${agentRequestHash}, true)`,
       );
     }
     if (oauthSecretHash !== undefined) {

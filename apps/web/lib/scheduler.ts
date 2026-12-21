@@ -54,6 +54,7 @@ import {
   METRIC,
   measureAllWorkspaces,
   outboxRetentionDays,
+  purgeFinishedAgentSignInRequests,
   purgeStaleSignInAttempts,
   purgeWebhookDeliveries,
   recheckSSODomains,
@@ -137,6 +138,11 @@ export interface SchedulableWorkspace {
  * - `webhooks.purgeDeliveries`: a direct retention delete of delivery
  *   bookkeeping, no Operation. Retention does not pause with a freeze.
  *
+ * Not listed, because they are instance runs and never reach the workspace
+ * loop this set guards: `auth.purgeSignInAttempts`,
+ * `auth.purgeAgentSignInRequests` (a request has no workspace to be frozen
+ * until it completes), and the other `instance: true` runs.
+ *
  * Skipped, because they write through an Operation the overlay refuses
  * (none of these names is a recovery action in `freeze.ts`): the agents,
  * `notifications.drainBatches`, `blobs.reapOrphans`,
@@ -181,6 +187,9 @@ export interface ScheduledRun {
     | "outbox.purge"
     // Sign-in counters nobody touched for 30 days (account-lockout.md D16).
     | "auth.purgeSignInAttempts"
+    // Agent sign-in requests finished more than an hour ago (agent-sign-up.md
+    // §3.2). They hold an encrypted address and nothing reads them after.
+    | "auth.purgeAgentSignInRequests"
     // Instance housekeeping too, and each does nothing with the cloud flag off:
     // giving workspaces from before the flag a tenant record, and refreshing the
     // usage figures the console and the plan screen read.
@@ -309,6 +318,17 @@ const OUTBOX_PURGE_CRON = "0 4 * * *";
  */
 const SIGN_IN_PURGE_JOB = "auth.purgeSignInAttempts";
 const SIGN_IN_PURGE_CRON = "30 4 * * *";
+
+/**
+ * The agent sign-in requests' purge (agent-sign-up.md §3.2, plan 0.12.0 S2).
+ * Hourly at a quarter past, a minute no other hourly job takes. Hourly rather
+ * than daily because a request lives fifteen minutes and holds an encrypted
+ * address: a finished one should be gone within about two hours, not a day.
+ * Instance-level: a request has no workspace until it completes, and the
+ * migration's purge key, not a tenant setting, decides which rows go.
+ */
+const AGENT_SIGN_IN_PURGE_JOB = "auth.purgeAgentSignInRequests";
+const AGENT_SIGN_IN_PURGE_CRON = "15 * * * *";
 
 /**
  * The agent tool call record's retention (agent-tool-calls.md D12, plan 0.7.0
@@ -492,6 +512,12 @@ export const SCHEDULED_RUNS: readonly ScheduledRun[] = [
     job: SIGN_IN_PURGE_JOB,
     action: "auth.purgeSignInAttempts",
     cron: SIGN_IN_PURGE_CRON,
+    instance: true,
+  },
+  {
+    job: AGENT_SIGN_IN_PURGE_JOB,
+    action: "auth.purgeAgentSignInRequests",
+    cron: AGENT_SIGN_IN_PURGE_CRON,
     instance: true,
   },
   {
@@ -733,6 +759,15 @@ async function runInstance(run: ScheduledRun): Promise<void> {
     const { filled } = await fillAlignmentScores(getPool());
     if (filled > 0) {
       log(`alignment.fillScores stored ${filled} alignment score(s)`);
+    }
+    return;
+  }
+  if (run.action === "auth.purgeAgentSignInRequests") {
+    const purged = await purgeFinishedAgentSignInRequests(getPool());
+    if (purged > 0) {
+      log(
+        `auth.purgeAgentSignInRequests removed ${purged} agent sign-in request(s)`,
+      );
     }
     return;
   }

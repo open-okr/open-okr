@@ -93,6 +93,7 @@ The detail of each row, with its files, tests and documents, is in [release-0.11
 | W3 | Nothing visible. Looking at a check-in again is not an audited write | `goals.startCheckIn` records nothing when it reopened a draft that already exists | No | S | D1 |
 | W4 | A person who opens the check-in composer can finish | Find out why opened check-ins are not published, report it, then fix what the report names | Not for the finding | S to find | None |
 | W5 | The composer says what it needs before Publish, and a goal with no key results points to adding one | The narrative is marked required and checked before submit. The no-key-results note links to adding a key result | No | S | W4 |
+| W6 | Nothing visible. Spent device requests are never removed | A purge for spent and expired `device_authorisations` rows, found while designing S1 (agent-sign-up.md §0). Follow-up, not decided | Not decided | S | None |
 
 ### 3c. Sign-up and sign-in from an agent
 

@@ -184,7 +184,8 @@ export async function closeSessionFor(
 
 export interface SessionRecord {
   readonly workspaceId: string;
-  readonly grantId: string;
+  /** Null for a session bound to an agent token (migration 0178, D13). */
+  readonly grantId: string | null;
   readonly protocolVersion: string;
   readonly closedAt: Date | null;
 }
