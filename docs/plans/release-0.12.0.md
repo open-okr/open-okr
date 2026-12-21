@@ -92,6 +92,7 @@ The detail of each row, with its files, tests and documents, is in [release-0.11
 | W2 | `okr login` can give `okr mcp` its token. Nobody copies a token by hand | The device login can ask for an agent token as well as a script token | Yes, short. It changes what a device approval may mint | S to M | None |
 | W3 | Nothing visible. Looking at a check-in again is not an audited write | `goals.startCheckIn` records nothing when it reopened a draft that already exists | No | S | D1 |
 | W4 | A person who opens the check-in composer can finish | Find out why opened check-ins are not published, report it, then fix what the report names | Not for the finding | S to find | None |
+| W5 | The composer says what it needs before Publish, and a goal with no key results points to adding one | The narrative is marked required and checked before submit. The no-key-results note links to adding a key result | No | S | W4 |
 
 ### 3c. Sign-up and sign-in from an agent
 
@@ -192,6 +193,17 @@ Each row is built from its own table in [release-0.11.1.md](release-0.11.1.md) �
 | Find out first | Run `./lean-dev.sh start`, seed with `pnpm db:seed --quarter`, and walk `/check-in` as a member who champions: an objective with key results, an objective with none, and an objective whose key results are all binary. Write down, for each, what the composer asks for and what "Publish" answers. Read `apps/web/app/check-in/composer.tsx` and `goals.publishCheckIn` beside it |
 | Report | What a person with no key results is shown, whether they can publish, and what the screen says if they cannot. **Stop and report.** The fix is a second row, sized after the report |
 | Not this row | Changing a publish gate. The gates are METHOD.md's |
+
+### W5. The composer says what it needs
+
+| | |
+|---|---|
+| Branch | `fix/check-in-composer-finishable` |
+| The W4 finding, 21 December 2026, read from code | `goals.publishCheckIn` refuses only an empty narrative or a check-in already published. No METHOD.md gate refuses a goal with no key results. The narrative is the only field a person must write, its label does not say so, and its error appears only after Publish. A goal with no key results shows a note that sounds finished and names no next step. Opening the composer creates a draft on render (`check-in/page.tsx`, `goals.startCheckIn`), so "opened" counts page views, not attempts |
+| Change | The narrative field is marked required and Publish says what is missing before it submits, through the kit's field error. The no-key-results note links to adding a key result to that goal. Copy through the catalogue |
+| Not this row | Drafts made on render: W3, after D1. Per-key-result confidence posted at 0.5 when untouched: changes what a check-in records, so it is W-Q1 in section 6.2. Any publish gate: METHOD.md's |
+| Tests | A component or unit test for the empty-narrative message before submit. `e2e` spec that reads the composer, if one exists, updated for the new copy |
+| Changeset | Patch, `@openokr/web` |
 
 ### S1. The design
 
@@ -476,6 +488,7 @@ The full context of each is in [release-0.11.1.md](release-0.11.1.md) §4. Write
 | D4 | Should an escalation step count only when it reaches somebody new? | **a) Yes.** METHOD.md's days and steps do not change, only who a step is recorded for | Q8 | |
 | D5 | Hold mail and chat for a member with no activity for some days? | **a) After 14 days**, every channel but the inbox, until they do anything. A new METHOD.md §11 threshold | Q9 | |
 | D6 | May publishing a check-in settle its reminders? And may a data change mark the existing duplicate unread items read, keeping the newest for each subject? | **a) Yes to both.** The data change touches stored user data, so it also needs a short design | Q10, and the follow-up to Q3 | |
+| W-Q1 | A key result's confidence slider left untouched is posted as 0.5 and written on publish (W4). Should an untouched slider record nothing, so the key result keeps its last confidence? | **a) Record nothing when untouched.** 0.5 reads as a judgement nobody made | A row after W5 | |
 
 ## 7. Suggested order
 
