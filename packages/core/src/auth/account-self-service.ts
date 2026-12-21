@@ -20,9 +20,10 @@
  * `auth.api.changeEmail`. The link and its completion are in `createAuth`'s
  * hooks and `email-change.ts`.
  */
-import { APIError } from "better-auth/api";
+
 import type { Pool } from "pg";
 import { isDemoAccount } from "../demo/persona-list.ts";
+import { apiErrorBody } from "./api-error-body.ts";
 import type { Auth } from "./auth.ts";
 import { callerAddress } from "./caller-address.ts";
 import {
@@ -197,11 +198,7 @@ export async function setOwnPassword(
       body: { newPassword: input.newPassword },
     });
   } catch (error) {
-    if (
-      error instanceof APIError &&
-      (error.body as { code?: unknown } | undefined)?.code ===
-        "PASSWORD_ALREADY_SET"
-    ) {
+    if (apiErrorBody(error)?.code === "PASSWORD_ALREADY_SET") {
       return { ok: false, reason: "already_set" };
     }
     throw error;
@@ -409,9 +406,7 @@ export async function changeOwnEmail(
         body: { password: input.password },
       });
     } catch (error) {
-      const body = (error instanceof APIError ? error.body : undefined) as
-        | { code?: unknown; retryAfterSeconds?: unknown }
-        | undefined;
+      const body = apiErrorBody(error);
       if (body?.code === "SIGN_IN_HELD") {
         const seconds = Number(body.retryAfterSeconds);
         return {
