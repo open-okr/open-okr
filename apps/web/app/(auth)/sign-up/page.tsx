@@ -1,4 +1,5 @@
 import {
+  agentSignInEnabled,
   COMPANY_EMAIL_MESSAGE,
   EMAIL_VERIFICATION_LINK_SECONDS,
   inviteTokenFromCookies,
@@ -90,6 +91,9 @@ export default async function SignUpPage({
   return (
     <SignUpForm
       companyOnly={companyOnly}
+      // Offered only while the instance takes sign-ins from agents
+      // (agent-sign-up.md S9). The switch is read here, on the server.
+      agentSignUp={await agentSignInEnabled(getPool())}
       legal={await resolveLegalLinks(getPool())}
       linkHours={EMAIL_VERIFICATION_LINK_SECONDS / 3600}
       instanceName={await getInstanceName()}

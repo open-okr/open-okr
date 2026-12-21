@@ -1871,6 +1871,8 @@
   "auth.signUp.created.body": "أُنشئ حسابك. يمكنك استخدامه فورًا.",
   "auth.signUp.created.getStarted": "ابدأ",
   "auth.signUp.registrationIsClosed": "التسجيل مغلق",
+  "auth.signUp.signUpForm.agentHint": "أعطِ وكيلك هذه الصفحة. سيسأل عن عنوان بريدك الإلكتروني، وتؤكده من الرسالة التي نرسلها.",
+  "auth.signUp.signUpForm.agentLink": "سجّل من وكيل الذكاء الاصطناعي الخاص بك",
   "auth.signUp.signUpForm.agreement": "بإنشاء حساب، فإنك توافق على ما يلي:",
   "auth.signUp.signUpForm.alreadyHaveAnAccount": "لديك حساب بالفعل؟ سجّل الدخول",
   "auth.signUp.signUpForm.atLeast12Characters": "12 حرفًا على الأقل. عبارة يسهل تذكّرها أفضل من كلمة مرور قصيرة يصعب تذكّرها.",

@@ -1814,6 +1814,8 @@
   "auth.signUp.created.body": "Sua conta foi criada. Você já pode usá-la.",
   "auth.signUp.created.getStarted": "Começar",
   "auth.signUp.registrationIsClosed": "As inscrições estão encerradas",
+  "auth.signUp.signUpForm.agentHint": "Give your agent this page. It asks for your email address, and you confirm it from the mail we send.",
+  "auth.signUp.signUpForm.agentLink": "Sign up from your AI agent",
   "auth.signUp.signUpForm.agreement": "Ao criar uma conta, você concorda com estes documentos:",
   "auth.signUp.signUpForm.alreadyHaveAnAccount": "Já tem uma conta? Entre",
   "auth.signUp.signUpForm.atLeast12Characters": "Pelo menos 12 caracteres. Uma frase fácil de lembrar é melhor do que uma senha curta\n            que você não consegue memorizar.",

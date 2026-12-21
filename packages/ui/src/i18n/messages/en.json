@@ -1795,6 +1795,8 @@
   "auth.signUp.created.body": "Your account has been created. You can use it right away.",
   "auth.signUp.created.getStarted": "Get started",
   "auth.signUp.registrationIsClosed": "Registration is closed",
+  "auth.signUp.signUpForm.agentHint": "Give your agent this page. It asks for your email address, and you confirm it from the mail we send.",
+  "auth.signUp.signUpForm.agentLink": "Sign up from your AI agent",
   "auth.signUp.signUpForm.agreement": "By creating an account you agree to these:",
   "auth.signUp.signUpForm.alreadyHaveAnAccount": "Already have an account? Sign in",
   "auth.signUp.signUpForm.atLeast12Characters": "At least 12 characters. A phrase you can remember beats a short\n            password you cannot.",

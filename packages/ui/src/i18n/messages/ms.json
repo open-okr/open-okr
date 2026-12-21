@@ -1795,6 +1795,8 @@
   "auth.signUp.created.body": "Akaun anda telah dicipta. Anda boleh menggunakannya serta-merta.",
   "auth.signUp.created.getStarted": "Mula",
   "auth.signUp.registrationIsClosed": "Pendaftaran ditutup",
+  "auth.signUp.signUpForm.agentHint": "Berikan halaman ini kepada ejen anda. Ejen akan bertanya alamat e-mel anda, dan anda mengesahkannya daripada e-mel yang kami hantar.",
+  "auth.signUp.signUpForm.agentLink": "Daftar daripada ejen AI anda",
   "auth.signUp.signUpForm.agreement": "Dengan membuat akaun, anda bersetuju dengan yang berikut:",
   "auth.signUp.signUpForm.alreadyHaveAnAccount": "Sudah mempunyai akaun? Log masuk",
   "auth.signUp.signUpForm.atLeast12Characters": "Sekurang-kurangnya 12 aksara. Frasa yang anda boleh ingat lebih baik daripada kata laluan pendek yang anda tidak ingat.",

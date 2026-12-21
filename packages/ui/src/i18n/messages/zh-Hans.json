@@ -1795,6 +1795,8 @@
   "auth.signUp.created.body": "账户已创建，可立即使用。",
   "auth.signUp.created.getStarted": "开始使用",
   "auth.signUp.registrationIsClosed": "注册已关闭",
+  "auth.signUp.signUpForm.agentHint": "把此页面交给你的智能体。它会询问你的邮箱地址，你再通过我们发送的邮件确认。",
+  "auth.signUp.signUpForm.agentLink": "通过你的 AI 智能体注册",
   "auth.signUp.signUpForm.agreement": "创建账户即表示你同意以下内容：",
   "auth.signUp.signUpForm.alreadyHaveAnAccount": "已有账户？登录",
   "auth.signUp.signUpForm.atLeast12Characters": "至少 12 个字符。容易记住的短语，比难以记住的短密码更好。\n            ",

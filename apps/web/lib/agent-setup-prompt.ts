@@ -59,10 +59,17 @@ export function agentSetupMarkdown({
   instanceName,
   origin,
   endpoint,
+  agentSignIn = true,
 }: {
   readonly instanceName: string;
   readonly origin: string;
   readonly endpoint: string;
+  /**
+   * Whether the instance signs people in from an agent (`auth.agentSignIn`).
+   * Off, the file keeps to OAuth and tokens: an address that answers nothing
+   * would only send the agent to a dead end.
+   */
+  readonly agentSignIn?: boolean;
 }): string {
   const base = withoutTrailingSlashes(origin);
   const bearer = "Bearer <token>";
@@ -70,10 +77,29 @@ export function agentSetupMarkdown({
   const width = Math.max(title.length + 6, 48);
   const row = (text: string) => `│  ${text.padEnd(width - 2)}│`;
 
+  const intro = `These are the setup instructions from ${instanceName}, an OpenOKR instance at ${base}. They connect you to the user's OKR workspace through MCP (Model Context Protocol).`;
+  const signInSection: string[] = [
+    intro,
+    "",
+    "## Sign the user in by email (try this first)",
+    "",
+    "If the user has no account here yet, or you cannot open a browser for them, sign them in by email. Use this address as the server URL instead of the plain one:",
+    "",
+    ...fence([`${endpoint}?signin=email`]),
+    "",
+    "1. Call `initialize` at that address with no token. Keep the `Mcp-Session-Id` it returns and send it on every later call.",
+    "2. Ask the user for their email address. A new user may also give a name and a workspace name. Ask for nothing else.",
+    "3. Call `account.startSignIn` with the email address (and the name or workspace name, if given).",
+    "4. Tell the user: open the email from this instance and enter the number you give them.",
+    "5. Call `account.signInStatus` every few seconds, in the same session, until it answers `signed_in`. The answer carries the token once. Keep it as a secret, never repeat it back and never commit it.",
+    "",
+    "If it answers `refused` or `expired`, tell the user and stop. If the instance cannot send mail it says so: use the steps below instead.",
+  ];
+
   const sections: string[][] = [
+    ...(agentSignIn ? [signInSection] : []),
     [
-      `These are the setup instructions from ${instanceName}, an OpenOKR instance at ${base}. They connect you to the user's OKR workspace through MCP (Model Context Protocol).`,
-      "",
+      ...(agentSignIn ? ["## Connect with OAuth or a token", ""] : [intro, ""]),
       "Complete the steps for your agent yourself by running the commands directly. Ask the user only for what you cannot do, such as approving the sign-in in their browser.",
       "",
       `- Server name: \`${SERVER_NAME}\``,

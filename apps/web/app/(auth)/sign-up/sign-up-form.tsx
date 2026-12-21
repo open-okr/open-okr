@@ -17,6 +17,7 @@ import { VisitorLanguageMenu } from "../visitor-language-menu";
  * free mail address either way; the line saves somebody a wasted try.
  */
 export function SignUpForm({
+  agentSignUp = false,
   companyOnly = false,
   legal,
   linkHours = 1,
@@ -24,6 +25,11 @@ export function SignUpForm({
   next = null,
 }: {
   readonly companyOnly?: boolean;
+  /**
+   * Whether to point at the agent setup instructions. The page passes
+   * `auth.agentSignIn`, so an instance that switched it off shows nothing.
+   */
+  readonly agentSignUp?: boolean;
   /**
    * The provider's legal pages, when it has any. A self-hosted instance
    * usually has none, and then the form says nothing rather than pointing at a
@@ -256,6 +262,19 @@ export function SignUpForm({
               {t("auth.signUp.signUpForm.privacy")}
             </a>
           ) : null}
+        </p>
+      ) : null}
+      {agentSignUp ? (
+        <p className="mt-3 text-ink-3 text-xs" data-testid="agent-sign-up">
+          <a
+            className="font-medium text-brand-text hover:underline"
+            href="/agent-setup/prompt.md"
+          >
+            {t("auth.signUp.signUpForm.agentLink")}
+          </a>
+          <span className="mt-0.5 block">
+            {t("auth.signUp.signUpForm.agentHint")}
+          </span>
         </p>
       ) : null}
       <FormError>{error}</FormError>

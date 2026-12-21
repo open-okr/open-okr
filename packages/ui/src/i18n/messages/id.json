@@ -1795,6 +1795,8 @@
   "auth.signUp.created.body": "Akun Anda telah dibuat. Anda bisa langsung menggunakannya.",
   "auth.signUp.created.getStarted": "Mulai",
   "auth.signUp.registrationIsClosed": "Pendaftaran ditutup",
+  "auth.signUp.signUpForm.agentHint": "Berikan halaman ini ke agen Anda. Agen akan menanyakan alamat email Anda, dan Anda mengonfirmasinya dari email yang kami kirim.",
+  "auth.signUp.signUpForm.agentLink": "Daftar dari agen AI Anda",
   "auth.signUp.signUpForm.agreement": "Dengan membuat akun, Anda menyetujui:",
   "auth.signUp.signUpForm.alreadyHaveAnAccount": "Sudah punya akun? Masuk",
   "auth.signUp.signUpForm.atLeast12Characters": "Minimal 12 karakter. Frasa yang mudah diingat lebih baik daripada kata sandi pendek\n            yang sulit Anda ingat.",
