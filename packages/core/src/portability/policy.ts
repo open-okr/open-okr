@@ -2,7 +2,7 @@
  * What a workspace archive holds, and what it must never hold
  * (TECHNICAL-PLAN §7.3, P6-T05a).
  *
- * **The list is the deliverable, not a detail of it.** There are 127 tables.
+ * **The list is the deliverable, not a detail of it.** There are 160 tables.
  * §7.3 says an archive carries every workspace row in dependency order with
  * "secrets, sessions, tokens, channel credentials and the audit chain excluded
  * by a policy list", and every one of those exclusions is there for a reason a
@@ -982,6 +982,12 @@ export const TABLE_POLICY: readonly TablePolicy[] = [
     table: "learnings",
     decision: "export",
     reason: "What a cycle taught, recorded where the next one will read it.",
+  },
+  {
+    table: "sample_records",
+    decision: "export",
+    reason:
+      "Which rows came from the sample company, so the moved workspace can still remove it. Every id it names is rewritten with the rows it names.",
   },
 ];
 

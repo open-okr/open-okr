@@ -151,6 +151,7 @@ Two migrations drop tables nothing reads any more: **0176** drops `kpi_shares` a
 |---|---|
 | `kpi_shares` dropped (0176) | Nothing. KPI shares have been access bindings since 0.10 |
 | `cycle_calibrations` dropped (0177), `workflow.read` | The response no longer has the `calibration` key, which was always `null` since 0.11. A client that reads it gets `undefined`. During a rolling upgrade, a person export answered by a 0.11 pod after 0177 ran fails with "relation cycle_calibrations does not exist". It writes nothing, so nothing is lost: ask again once every pod is on 0.12 |
+| `sample_records` added (0180), data change 0039 | Nothing. A workspace that loaded the sample company from the setup wizard before 0.12.0 gets a Sample company card on Admin, General, which removes it after a preview. 0039 records the sample from the audit trail, only what it can prove, and reports what it left out as skipped rows. It deletes nothing, so it runs with the other data changes after the upgrade |
 
 ## 0.10 to 0.11
 

@@ -540,6 +540,12 @@ export {
 } from "./schema/review-reset.ts";
 export { type ReviewScore, reviewScores } from "./schema/review-scores.ts";
 export {
+  SAMPLE_SUBJECT_TYPES,
+  type SampleRecord,
+  type SampleSubjectType,
+  sampleRecords,
+} from "./schema/sample-records.ts";
+export {
   type PerformanceSnapshotRow,
   PORTFOLIO_VERDICTS,
   type PortfolioVerdictValue,
@@ -671,13 +677,13 @@ export {
   USER_SETTING,
   WORKSPACE_SETTING,
   type WorkspaceTx,
+  withAgentRequest,
   withApiToken,
   withContext,
   withDeviceCode,
   withDirectoryToken,
   withInstanceAdmin,
   withInviteToken,
-  withAgentRequest,
   withOAuthSecret,
   withOperator,
   withProviderTeam,

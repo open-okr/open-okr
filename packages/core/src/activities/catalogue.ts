@@ -34,6 +34,12 @@ export const ACTIVITY_PAYLOAD_SCHEMAS = {
   // audit row beside it names the region.
   "workspace.adopted": z.object({}),
   "workspace.renamed": z.object({ from: z.string(), to: z.string() }),
+  // docs/design/sample-data-removal.md S9. The counts, for the sentence; the
+  // audit row beside it carries the rest.
+  "workspace.sample_removed": z.object({
+    goals: z.number(),
+    members: z.number(),
+  }),
   // P6-G26. No payload: the fact is the event, and who did it is on the
   // audit row beside it.
   "workspace.onboarded": z.object({}),

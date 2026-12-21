@@ -48,6 +48,8 @@ import {
   checkIns,
   goals,
   newId,
+  type SampleSubjectType,
+  sampleRecords,
   workspaceMembers,
 } from "@openokr/db";
 import { eq } from "drizzle-orm";
@@ -98,9 +100,76 @@ export interface DemoContext {
    * is no other real user on the instance.
    */
   readonly adminUserId: string;
+  /**
+   * Write the sample ledger for this load, so the owner can remove it later
+   * (docs/design/sample-data-removal.md S1). The setup wizard sets it. The
+   * operator seeds do not: an operator built that workspace on purpose (§7,
+   * Q5).
+   */
+  readonly recordSample?: boolean;
 }
 
 type Ctx = ReturnType<typeof contextFor>;
+
+/**
+ * The roots one load created, in order (docs/design/sample-data-removal.md
+ * S1, S2). Keyed by the call context so no chapter's signature changes, and
+ * only ever filled for a load that asked to be recorded.
+ */
+const ROOTS = new WeakMap<Ctx, { type: SampleSubjectType; id: string }[]>();
+
+/** Notes one root this load created. A no-op when the load is not recorded. */
+function noteRoot(context: Ctx, type: SampleSubjectType, id: string): void {
+  ROOTS.get(context)?.push({ type, id });
+}
+
+/**
+ * Writes the sample ledger for one load, in one operation (design S1 as
+ * built). A root's own write runs in its action's transaction, which this
+ * file cannot join, so the ledger is written once at the end instead, and
+ * also when the load fails partway, so a half-built sample can still be
+ * removed. Its `created_at` is the load's cutoff: a child written after it is
+ * somebody's real work (design S5 as built).
+ */
+async function recordSampleLoad(
+  demo: DemoContext,
+  roots: readonly { type: SampleSubjectType; id: string }[],
+): Promise<void> {
+  if (roots.length === 0) {
+    return;
+  }
+  const loadId = newId();
+  await runOperation(
+    { pool: demo.pool },
+    {
+      action: "demo.recordSample",
+      workspaceId: demo.workspaceId,
+      actor: { kind: "human", userId: demo.adminUserId },
+      async execute({ tx, workspaceId }) {
+        await tx
+          .insert(sampleRecords)
+          .values(
+            roots.map((root) => ({
+              workspaceId,
+              loadId,
+              subjectType: root.type,
+              subjectId: root.id,
+            })),
+          )
+          .onConflictDoNothing();
+        return {
+          result: undefined,
+          audit: {
+            action: "demo.recordSample",
+            targetType: "workspace",
+            targetId: workspaceId,
+            payload: { loadId, roots: roots.length },
+          },
+        };
+      },
+    },
+  );
+}
 
 function contextFor(demo: DemoContext) {
   return {
@@ -241,6 +310,7 @@ async function createCast(
       },
     );
     byKey.set(person.key, memberId);
+    noteRoot(context, "member", memberId);
   }
 
   // The manager chain, once every member exists. Done as a second pass because
@@ -292,6 +362,7 @@ async function createSpaces(
       ...(managerId ? { managerMemberId: managerId } : {}),
     });
     byKey.set(space.key, created.id);
+    noteRoot(context, "space", created.id);
 
     for (const key of space.memberKeys) {
       const memberId = cast.get(key);
@@ -436,17 +507,19 @@ async function runCycleWorkflow(
       source: "manual",
     });
     issueIds.set(issue.key, created.id);
+    noteRoot(context, "workflow_issue", created.id);
   }
 
   // Phase 3: two issues promoted into priorities, two deliberately not.
   for (const priority of PRIORITIES) {
     const fromIssueId = issueIds.get(priority.fromIssueKey);
-    await callAction(context, "workflow.addPriority", {
+    const added = await callAction(context, "workflow.addPriority", {
       cycleId: cycle.id,
       text: priority.text,
       successStatement: priority.successStatement,
       ...(fromIssueId ? { fromIssueId } : {}),
     });
+    noteRoot(context, "workflow_priority", added.id);
   }
   await callAction(context, "workflow.setRevalidation", {
     cycleId: cycle.id,
@@ -500,6 +573,7 @@ async function createMetrics(context: Ctx, now: Date): Promise<MetricsResult> {
       name: category.name,
     });
     categories.set(category.key, created.id);
+    noteRoot(context, "kpi_category", created.id);
   }
 
   const ids = new Map<KpiKey, string>();
@@ -524,6 +598,7 @@ async function createMetrics(context: Ctx, now: Date): Promise<MetricsResult> {
       watchPct: kpi.watchPct,
     });
     ids.set(kpi.key, created.id);
+    noteRoot(context, "kpi", created.id);
 
     // Six months of readings, oldest first, on real month starts.
     const values = kpi.records ?? [];
@@ -571,6 +646,7 @@ async function createMetrics(context: Ctx, now: Date): Promise<MetricsResult> {
       ...(rootKpiId ? { rootKpiId } : {}),
     });
     treeIds.set(tree.rootKey, created.id);
+    noteRoot(context, "kpi_tree", created.id);
   }
 
   const parentOf = new Map<KpiKey, KpiKey | undefined>(
@@ -661,6 +737,7 @@ async function createOkrs(
         : {}),
     });
     goalIds.set(goal.key, created.id);
+    noteRoot(context, "goal", created.id);
 
     for (const keyResult of goal.keyResults) {
       const ownerId = keyResult.ownerKey
@@ -824,6 +901,7 @@ async function launchRecovery(
     kpiId,
     cycleId,
   });
+  noteRoot(context, "goal", launched.goalId);
   await callAction(context, "goals.update", {
     id: launched.goalId,
     // Why it stands alone, which METHOD v2 §5.2 counts as aligned
@@ -934,6 +1012,7 @@ async function runLastQuarter(
     sponsorId: facilitatorId,
     facilitatorId,
   });
+  noteRoot(context, "cycle", cycle.id);
 
   let objectivesCreated = 0;
   const keyResultIds: string[] = [];
@@ -957,6 +1036,7 @@ async function runLastQuarter(
       weight: 1,
     });
     goalIds.push(goal.id);
+    noteRoot(context, "goal", goal.id);
     objectivesCreated += 1;
 
     for (const keyResult of objective.keyResults) {
@@ -1077,6 +1157,7 @@ async function runLastQuarter(
     scheduledFor: new Date(`${cycle.endsOn}T09:00:00.000Z`).toISOString(),
     facilitatorId,
   });
+  noteRoot(context, "session", session.id);
   await callAction(context, "sessions.open", { id: session.id });
 
   let index = 0;
@@ -1168,6 +1249,31 @@ export async function buildDemoWorkspace(
     return EMPTY;
   }
 
+  if (!demo.recordSample) {
+    return buildChapters(demo, context, now);
+  }
+  const roots: { type: SampleSubjectType; id: string }[] = [];
+  ROOTS.set(context, roots);
+  let built: BuildDemoResult;
+  try {
+    built = await buildChapters(demo, context, now);
+  } catch (error) {
+    // A load that failed partway still left rows behind. Recording them is
+    // what lets the owner remove them; failing to record must not hide why
+    // the load failed, so that error is the one thrown.
+    await recordSampleLoad(demo, roots).catch(() => undefined);
+    throw error;
+  }
+  await recordSampleLoad(demo, roots);
+  return built;
+}
+
+/** Every chapter, in order. `buildDemoWorkspace` decides whether to record. */
+async function buildChapters(
+  demo: DemoContext,
+  context: Ctx,
+  now: Date,
+): Promise<BuildDemoResult> {
   const cast = await createCast(demo, context);
   const spaces = await createSpaces(context, cast);
   await setFrame(context);

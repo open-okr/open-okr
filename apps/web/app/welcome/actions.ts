@@ -139,6 +139,9 @@ export async function buildDemo(): Promise<StepResult> {
       pool: ctx.pool,
       workspaceId: ctx.workspaceId,
       adminUserId: userId,
+      // So the owner can remove it again from Settings, General
+      // (docs/design/sample-data-removal.md S1, S13).
+      recordSample: true,
     });
   } catch (error) {
     return refusal(error);

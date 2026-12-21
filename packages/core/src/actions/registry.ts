@@ -436,6 +436,7 @@ import {
   listRoles,
   setRolePermission,
 } from "./roles.ts";
+import { removeSample, sampleRemovalPreview } from "./sample-removal.ts";
 import {
   currentCeiling,
   ScopeCeilingRefused,
@@ -604,6 +605,8 @@ export const ACTION_MAP = {
   "workspace.rename": renameWorkspace,
   "workspace.finishOnboarding": finishOnboarding,
   "workspace.applyStartingTemplate": applyStartingTemplate,
+  "workspace.sampleRemovalPreview": sampleRemovalPreview,
+  "workspace.removeSample": removeSample,
   "workspace.setupChecklist": setupChecklist,
   "workspace.reopenOnboarding": reopenOnboarding,
   "workspace.changePlan": changeWorkspacePlan,

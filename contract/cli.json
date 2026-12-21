@@ -72,6 +72,33 @@
       "pages": false
     },
     {
+      "name": "workspace sampleRemovalPreview",
+      "action": "workspace.sampleRemovalPreview",
+      "method": "GET",
+      "path": "/workspace/sampleRemovalPreview",
+      "scope": "read",
+      "summary": "What removing the sample company would remove, keep and change, counted per kind. Empty when there is no sample to remove.",
+      "flags": [],
+      "pages": false
+    },
+    {
+      "name": "workspace removeSample",
+      "action": "workspace.removeSample",
+      "method": "POST",
+      "path": "/workspace/removeSample",
+      "scope": "destructive",
+      "summary": "Removes the sample company the setup wizard loaded: its people, spaces, goals, KPIs and sessions, in one step. Real goals are kept.",
+      "flags": [
+        {
+          "name": "expected",
+          "field": "expected",
+          "type": "object",
+          "required": true
+        }
+      ],
+      "pages": false
+    },
+    {
       "name": "workspace setupChecklist",
       "action": "workspace.setupChecklist",
       "method": "GET",

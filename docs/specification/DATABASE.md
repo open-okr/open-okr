@@ -737,6 +737,12 @@ Both codes are hashed with the same function, which upper-cases and trims,
 because a person retypes the short one. The alphabet has no 0/O and no 1/I/L for
 the same reason.
 
+**One approval may mint two tokens** (migration 0179, 0.12.0 W2).
+`requested_audiences` lists `rest`, `mcp` or both, defaults to `{rest}` and is
+checked to be non-empty and drawn from those two. The poll mints one token per
+entry inside the claiming transaction, with the same scopes and member, so
+`okr login --mcp` collects an agent token beside the script token.
+
 State is the timestamps rather than a `state` column beside them. Pending is
 `approved_at` and `denied_at` both null; granted and collected is `consumed_at`
 set. A column carrying the same facts is a second answer that can disagree.
@@ -754,12 +760,6 @@ what Meta no longer lists is marked withdrawn. Withdrawn rather than removed, an
 the unique index is deliberately **not** partial on `deleted_at`, so one template
 is one row for the life of the workspace and a mapping that referred to a
 withdrawn one can still say which it meant. A template Meta lists again is the
-**One approval may mint two tokens** (migration 0179, 0.12.0 W2).
-`requested_audiences` lists `rest`, `mcp` or both, defaults to `{rest}` and is
-checked to be non-empty and drawn from those two. The poll mints one token per
-entry inside the claiming transaction, with the same scopes and member, so
-`okr login --mcp` collects an agent token beside the script token.
-
 same row, back.
 
 `variables` is the highest `{{n}}` in the body rather than how many times a
@@ -932,6 +932,11 @@ One row per asked-for file (P5-T15). The blob is nullable until the worker has o
 
 ### workspace_imports
 Archive manifest, checksum, status, progress.
+
+### sample_records *(migration 0180)*
+`load_id`, `subject_type` (`member` / `space` / `cycle` / `goal` / `kpi_category` / `kpi_tree` / `kpi` / `session` / `workflow_issue` / `workflow_priority`), `subject_id`, timestamps, `removed_at?`, `deleted_at?`.
+
+Design: `docs/design/sample-data-removal.md` S1, S2. The sample ledger. A row is sample when this table names it: titles can be edited and every sample row names the person who loaded it, so nothing else can tell. Only roots are recorded; key results, check-ins, KPI readings, comments and the rest go with their root. `subject_id` has no foreign key because it names nine tables. `load_id` groups one load, so a reload after a removal is a new load. `removed_at` is set by `workspace.removeSample`, and the row stays so the audit row's counts can be traced to ids. Unique on `(workspace_id, subject_type, subject_id)`, indexed on `(workspace_id, removed_at)`. Row-level security on `workspace_id` in the same migration. Carried by workspace archives; no legacy source.
 
 ### ai_credit_balances *(cloud only)*
 `workspace_id` to workspaces (**and it is the primary key**), `period_start`, `used_usd`, `agent_used_usd`, timestamps.
