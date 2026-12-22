@@ -68,6 +68,7 @@ import {
   sweepTrials,
 } from "@openokr/core";
 import { schedulerMode } from "./background-work";
+import { getCache } from "./cache";
 import { getDns } from "./dns";
 import { drafterForAgent } from "./drafter";
 import { runFlowyteamImportFromJob } from "./flowyteam";
@@ -190,6 +191,10 @@ export interface ScheduledRun {
     // Agent sign-in requests finished more than an hour ago (agent-sign-up.md
     // §3.2). They hold an encrypted address and nothing reads them after.
     | "auth.purgeAgentSignInRequests"
+    // Cache rows past their lifetime: one for each address that ever called a
+    // rate-limited door, and one for each agent that said hello and never
+    // signed in (agent-sign-up.md §7.2).
+    | "cache.sweep"
     // Instance housekeeping too, and each does nothing with the cloud flag off:
     // giving workspaces from before the flag a tenant record, and refreshing the
     // usage figures the console and the plan screen read.
@@ -329,6 +334,15 @@ const SIGN_IN_PURGE_CRON = "30 4 * * *";
  */
 const AGENT_SIGN_IN_PURGE_JOB = "auth.purgeAgentSignInRequests";
 const AGENT_SIGN_IN_PURGE_CRON = "15 * * * *";
+
+/**
+ * Expired cache rows (plan 0.12.0 S5). Hourly at five to, a minute no other
+ * hourly job takes. Reads skip an expired row, so a missed sweep costs space
+ * and nothing else. Hourly because a caller with no account can write one with
+ * every `initialize`, and those should not wait for the night.
+ */
+const CACHE_SWEEP_JOB = "cache.sweep";
+const CACHE_SWEEP_CRON = "55 * * * *";
 
 /**
  * The agent tool call record's retention (agent-tool-calls.md D12, plan 0.7.0
@@ -518,6 +532,12 @@ export const SCHEDULED_RUNS: readonly ScheduledRun[] = [
     job: AGENT_SIGN_IN_PURGE_JOB,
     action: "auth.purgeAgentSignInRequests",
     cron: AGENT_SIGN_IN_PURGE_CRON,
+    instance: true,
+  },
+  {
+    job: CACHE_SWEEP_JOB,
+    action: "cache.sweep",
+    cron: CACHE_SWEEP_CRON,
     instance: true,
   },
   {
@@ -768,6 +788,13 @@ async function runInstance(run: ScheduledRun): Promise<void> {
       log(
         `auth.purgeAgentSignInRequests removed ${purged} agent sign-in request(s)`,
       );
+    }
+    return;
+  }
+  if (run.action === "cache.sweep") {
+    const swept = await getCache().sweep();
+    if (swept > 0) {
+      log(`cache.sweep removed ${swept} expired cache row(s)`);
     }
     return;
   }

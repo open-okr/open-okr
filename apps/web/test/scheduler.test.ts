@@ -148,6 +148,8 @@ describe("the run table", () => {
   // `auth.purgeAgentSignInRequests` since plan 0.12.0 S2 (agent-sign-up.md
   // §3.2): a request has no workspace until it completes, and letting a caller
   // empty the table would be a way to end somebody's sign-in.
+  // `cache.sweep` since plan 0.12.0: it deletes cache rows past their
+  // lifetime, which belong to no workspace and which nothing can read.
   // `alignment.fillScores` since plan 0.7.0 D2 (alignment-engine.md §10): it
   // walks every workspace storing the scores no write has stored yet, as the
   // system, and a reader already gets the same answer from `alignment.score`.
@@ -170,6 +172,7 @@ describe("the run table", () => {
     "support.sweepExpired",
     "auth.purgeSignInAttempts",
     "auth.purgeAgentSignInRequests",
+    "cache.sweep",
     "cloud.sweepTrials",
     "cycles.sweepEnded",
     "alignment.fillScores",
@@ -206,6 +209,7 @@ describe("the run table", () => {
       "support.sweepExpired",
       "auth.purgeSignInAttempts",
       "auth.purgeAgentSignInRequests",
+      "cache.sweep",
       "cloud.sweepTrials",
       "cycles.sweepEnded",
       "alignment.fillScores",
@@ -223,6 +227,7 @@ describe("the run table", () => {
       "audit.chain",
       "auth.purgeAgentSignInRequests",
       "auth.purgeSignInAttempts",
+      "cache.sweep",
       "cloud.measureUsage",
       "cloud.remindErasure",
       "cloud.sweepTrials",
@@ -295,6 +300,14 @@ describe("the run table", () => {
     );
     expect(purge?.instance).toBe(true);
     expect(purge?.cron).toBe("15 * * * *");
+  });
+
+  // A caller with no account can write one with every `initialize`, and reads
+  // only skip an expired row (agent-sign-up.md §7.2).
+  test("sweeps expired cache rows for the instance, every hour", () => {
+    const sweep = SCHEDULED_RUNS.find((run) => run.action === "cache.sweep");
+    expect(sweep?.instance).toBe(true);
+    expect(sweep?.cron).toBe("55 * * * *");
   });
 
   test("purges stale sign-in counters for the instance, once a day", () => {
