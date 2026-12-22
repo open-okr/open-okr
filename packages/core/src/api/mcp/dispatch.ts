@@ -31,6 +31,7 @@ import { ZodError } from "zod";
 import { ACCESS_LEVELS } from "../../access/levels.ts";
 import { type ActionName, callAction } from "../../actions/registry.ts";
 import { ScopeCeilingRefused } from "../../actions/scope-ceiling.ts";
+import type { BillingGateway } from "../../billing/gateway.ts";
 import { OperationError } from "../../operations/errors.ts";
 import { runOperation } from "../../operations/operation.ts";
 import { richTextFromPlainText } from "../../rich-text/from-text.ts";
@@ -51,10 +52,17 @@ export interface DispatchPrincipal {
   /**
    * The instance's own base URL, when the transport knows it (P5-T09c).
    *
-   * Only `fetch` and `search` read it, and only to build a citation somebody can
-   * open. Absent is correct and the address falls back to the `openokr://` form.
+   * `fetch` and `search` build a citation somebody can open from it, and fall
+   * back to the `openokr://` form without it. Every other tool gets it as the
+   * action context's `baseUrl`, for a link in what the action sends and for the
+   * page a payment comes back to.
    */
   readonly instanceUrl?: string;
+  /**
+   * The payment provider, when this instance has one (docs/design/billing.md).
+   * Absent is every self-hosted instance, and the billing tools refuse in words.
+   */
+  readonly billing?: BillingGateway;
   /**
    * The toolsets the connection chose (docs/design/mcp-toolsets.md). Absent
    * means every toolset, which is what a caller other than the transport,
@@ -473,6 +481,8 @@ async function runTool(
         // The connection's scopes, as a ceiling for every action the tool
         // causes (token-scope-ceiling.md).
         scopes: principal.scopes,
+        ...(principal.instanceUrl ? { baseUrl: principal.instanceUrl } : {}),
+        ...(principal.billing ? { billing: principal.billing } : {}),
         ...(ring ? { ring } : {}),
       },
       name as ActionName,

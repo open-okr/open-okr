@@ -123,6 +123,7 @@ export const startCheckout = {
     await recordBillingRequest(context.pool, {
       workspaceId: context.workspaceId,
       actor: context.actor,
+      ...(context.channel ? { channel: context.channel } : {}),
       action: "billing.startCheckout",
       payload: input,
     });
@@ -153,6 +154,7 @@ export const buyCredits = {
     await recordBillingRequest(context.pool, {
       workspaceId: context.workspaceId,
       actor: context.actor,
+      ...(context.channel ? { channel: context.channel } : {}),
       action: "billing.buyCredits",
       payload: {},
     });
@@ -182,6 +184,7 @@ export const openPortal = {
     await recordBillingRequest(context.pool, {
       workspaceId: context.workspaceId,
       actor: context.actor,
+      ...(context.channel ? { channel: context.channel } : {}),
       action: "billing.openPortal",
       payload: {},
     });
@@ -214,6 +217,7 @@ export const changeBillingPlan = {
     await recordBillingRequest(context.pool, {
       workspaceId: context.workspaceId,
       actor: context.actor,
+      ...(context.channel ? { channel: context.channel } : {}),
       action: "billing.changePlan",
       payload: { ...input, when: answer.when },
     });

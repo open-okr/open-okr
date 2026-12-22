@@ -353,6 +353,27 @@ describe("/api/mcp?signin=email with no token", () => {
     expect((await response.json()).id).toBe(8);
     expect(handle).not.toHaveBeenCalled();
   });
+
+  it("counts a refused tool and an ended session too", async () => {
+    rateLimit.mockResolvedValue({
+      allowed: false,
+      remaining: 0,
+      resetSeconds: 12,
+    });
+    const refused = await mcp.POST(rpc(call("goals.create", { title: "x" })));
+    expect(refused.status).toBe(429);
+    const ended = await mcp.DELETE(
+      new Request(`${ISSUER}/api/mcp?signin=email`, {
+        method: "DELETE",
+        headers: {
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": core.newSessionId(SECRET),
+        },
+      }) as never,
+    );
+    expect(ended.status).toBe(429);
+    expect(cacheDelete).not.toHaveBeenCalled();
+  });
 });
 
 describe("a session signed in through a request", () => {

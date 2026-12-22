@@ -25,6 +25,7 @@ const pool = { fake: "pool" };
 
 const resolveAgentPrincipal = vi.fn();
 const agentSignInEnabled = vi.fn();
+const resolveCanSendMail = vi.fn();
 const recordScopeRefusal = vi.fn();
 const dispatchStepUpTool = vi.fn();
 const dispatchTool = vi.fn();
@@ -91,6 +92,7 @@ vi.mock("@openokr/core", async (importOriginal) => ({
   resolveSessionPrincipal,
   readAgentSignInSettings,
   agentSignInEnabled,
+  resolveCanSendMail,
   recordScopeRefusal,
   dispatchStepUpTool,
   dispatchTool,
@@ -210,6 +212,7 @@ beforeEach(() => {
     resolveSessionPrincipal,
     readAgentSignInSettings,
     agentSignInEnabled,
+    resolveCanSendMail,
     recordScopeRefusal,
     dispatchStepUpTool,
     dispatchTool,
@@ -225,6 +228,7 @@ beforeEach(() => {
   rateLimit.mockResolvedValue(ALLOWED);
   readAgentSignInSettings.mockResolvedValue(SETTINGS);
   agentSignInEnabled.mockResolvedValue(true);
+  resolveCanSendMail.mockResolvedValue(true);
   resolveSessionPrincipal.mockResolvedValue(SIGNED_IN);
   handle.mockImplementation(
     async () =>
@@ -282,6 +286,15 @@ describe("a session bound to an agent token", () => {
 
   it("is not offered step-up when agent sign-in is off", async () => {
     agentSignInEnabled.mockResolvedValue(false);
+    await mcp.POST(
+      rpc(list, { headers: { "mcp-session-id": core.newSessionId(SECRET) } }),
+    );
+    expect(tools().has("account.startSignIn")).toBe(false);
+    expect(tools().has("goals.delete")).toBe(false);
+  });
+
+  it("is not offered step-up when this instance cannot send the mail", async () => {
+    resolveCanSendMail.mockResolvedValue(false);
     await mcp.POST(
       rpc(list, { headers: { "mcp-session-id": core.newSessionId(SECRET) } }),
     );

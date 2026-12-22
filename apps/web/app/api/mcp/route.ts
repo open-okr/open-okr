@@ -87,6 +87,7 @@ import {
   recordScopeRefusal,
   recordSessionFor,
   resolveAgentPrincipal,
+  resolveCanSendMail,
   resolveSessionPrincipal,
   resourceIdentifier,
   SIGN_IN_TOOLS,
@@ -103,6 +104,7 @@ import {
 import type { NextRequest } from "next/server";
 import { agentSignInDeps } from "../../../lib/agent-sign-in-deps";
 import { getAuth } from "../../../lib/auth";
+import { getBilling } from "../../../lib/billing";
 import { getCache } from "../../../lib/cache";
 import { getInstanceName } from "../../../lib/instance-name";
 import { instanceIssuer } from "../../../lib/issuer";
@@ -370,21 +372,9 @@ async function answerSignedOut(
   }
   const { body } = read;
 
-  if (request.method === "DELETE" && presented) {
-    // Nothing was recorded for a session nobody signed in through, so ending
-    // it is only forgetting what initialize said.
-    await getCache().delete(signedOutClientKey(presented));
-    return new Response(null, { status: 204 });
-  }
-  if (!tokenlessAllowed(body)) {
-    return unauthorized(
-      issuer,
-      "Sign in first with account.startSignIn, or connect with an access token.",
-    );
-  }
-
   // Counted per caller address, because there is nobody else to count it
-  // against yet.
+  // against yet. Before anything else is answered, so a refused request and an
+  // ended session count too.
   const address = callerAddress(request.headers);
   const cache = getCache();
   const limit = settings.anonymousCallsPerMinute;
@@ -394,6 +384,19 @@ async function answerSignedOut(
       body,
       `That is more than ${limit} requests a minute before sign-in. Try again in {wait} seconds.`,
       limited.resetSeconds,
+    );
+  }
+
+  if (request.method === "DELETE" && presented) {
+    // Nothing was recorded for a session nobody signed in through, so ending
+    // it is only forgetting what initialize said.
+    await cache.delete(signedOutClientKey(presented));
+    return new Response(null, { status: 204 });
+  }
+  if (!tokenlessAllowed(body)) {
+    return unauthorized(
+      issuer,
+      "Sign in first with account.startSignIn, or connect with an access token.",
     );
   }
 
@@ -619,8 +622,9 @@ async function answer(request: NextRequest): Promise<Response> {
   }
 
   // T5: a session bound to an agent token may ask the person for more, while
-  // the switch is on and its token does not already hold everything. A bare
-  // agent token with no session and an OAuth grant are never offered it.
+  // the switch is on, its token does not already hold everything, and this
+  // instance can send the mail the person approves from. A bare agent token
+  // with no session and an OAuth grant are never offered it.
   const stepUp =
     presented !== null && resolved.via === "token" && resolved.session
       ? resolved.session
@@ -628,7 +632,8 @@ async function answer(request: NextRequest): Promise<Response> {
   const canStepUp =
     stepUp !== null &&
     !holdsEveryScope(stepUp.tokenScopes) &&
-    (await agentSignInEnabled(pool));
+    (await agentSignInEnabled(pool)) &&
+    (await resolveCanSendMail(pool));
 
   const principal = {
     workspaceId: resolved.workspaceId,
@@ -646,6 +651,13 @@ async function answer(request: NextRequest): Promise<Response> {
     // Only the transport knows which instance it is serving, and a citation
     // worth quoting is one a person can open (P5-T09c).
     instanceUrl: issuer,
+  };
+  // The payment provider, read only when a tool runs: the billing tools and
+  // the setup checklist's plan step need it (plan 0.12.0 T4). An instance
+  // without one is the ordinary case, and those tools then say so.
+  const withBilling = async () => {
+    const billing = await getBilling().catch(() => null);
+    return billing ? { ...principal, billing } : principal;
   };
   // An OAuth grant calling a tool above its scopes is a 403 with
   // `insufficient_scope` (§14), which is what makes a hosted client run
@@ -756,12 +768,14 @@ async function answer(request: NextRequest): Promise<Response> {
               clientName,
             },
           )
-        : dispatchTool(pool, principal, name, input, ring).then((result) => {
-            if (resolved.via === "grant" && called && result.scopeShortfall) {
-              nested.shortfall = { tool: name, ...result.scopeShortfall };
-            }
-            return result;
-          }),
+        : withBilling()
+            .then((caller) => dispatchTool(pool, caller, name, input, ring))
+            .then((result) => {
+              if (resolved.via === "grant" && called && result.scopeShortfall) {
+                nested.shortfall = { tool: name, ...result.scopeShortfall };
+              }
+              return result;
+            }),
     readResource: (uri) =>
       dispatchResource(pool, principal, uri, MCP_RESOURCES, ring),
   });

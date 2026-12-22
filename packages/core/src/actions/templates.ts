@@ -65,6 +65,8 @@ export const applyStartingTemplate = {
       workspaceId: context.workspaceId,
       adminUserId: context.actor.userId ?? "",
       template: input.template,
+      ...(context.channel ? { channel: context.channel } : {}),
+      ...(context.scopes ? { scopes: context.scopes } : {}),
     });
     return { ...result };
   },
