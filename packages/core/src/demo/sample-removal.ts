@@ -116,13 +116,25 @@ const realKpi = (w: string, alias: string): SQL =>
       and ${sql.raw(alias)}.deleted_at is null
       and not ${named(w, "kpi", `${alias}.id`)}`;
 
-/** A sample container that holds a real row, so it is kept (S6). */
+/**
+ * A sample container that holds a real row, so it is kept (S6).
+ *
+ * The wizard's sample writes no task and no initiative, so every live one in a
+ * sample space is somebody's own. A removed space takes both off every screen.
+ */
 const kept = (w: string, type: KeptContainerType, column: string): SQL => {
   const id = sql.raw(column);
   switch (type) {
     case "space":
       return sql`(exists (select 1 from goals g where ${realGoal(w, "g")} and g.space_id = ${id})
-        or exists (select 1 from kpis k where ${realKpi(w, "k")} and k.space_id = ${id}))`;
+        or exists (select 1 from kpis k where ${realKpi(w, "k")} and k.space_id = ${id})
+        or exists (select 1 from tasks x
+          where x.workspace_id = ${w} and x.deleted_at is null and x.space_id = ${id})
+        or exists (select 1 from initiatives x
+          where x.workspace_id = ${w} and x.deleted_at is null and x.space_id = ${id})
+        or exists (select 1 from okr_sessions s
+          where s.workspace_id = ${w} and s.deleted_at is null and s.space_id = ${id}
+            and not ${named(w, "session", "s.id")}))`;
     case "cycle":
       return sql`(exists (select 1 from goals g where ${realGoal(w, "g")} and g.cycle_id = ${id})
         or exists (select 1 from okr_sessions s

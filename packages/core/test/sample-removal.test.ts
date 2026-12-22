@@ -274,6 +274,64 @@ describe("removing the sample company", () => {
     });
   });
 
+  // A space is where people put their work, so any of it keeps the space: a
+  // removed space takes its tasks, initiatives and sessions off every screen.
+  it.each([
+    [
+      "task",
+      async (spaceId: string) => {
+        await callAction(await ctx(), "tasks.create", {
+          spaceId,
+          title: "Call the first ten customers",
+        });
+      },
+    ],
+    [
+      "initiative",
+      async (spaceId: string) => {
+        await callAction(await ctx(), "initiatives.create", {
+          spaceId,
+          title: "Customer calls",
+          ownerId: await founderMemberId(),
+        });
+      },
+    ],
+    [
+      "session",
+      async (spaceId: string) => {
+        await callAction(await ctx(), "sessions.create", {
+          spaceId,
+          kind: "weekly",
+          title: "Our own weekly",
+          scheduledFor: "2027-01-04T09:00:00.000Z",
+          facilitatorId: await founderMemberId(),
+        });
+      },
+    ],
+  ] as const)(
+    "keeps a sample space that holds a real %s",
+    async (_kind, work) => {
+      const wb = await workerDb();
+      await load();
+      const spaces = await ledger("and subject_type = 'space'");
+      const spaceId = spaces[0]?.subject_id as string;
+      await work(spaceId);
+
+      const plan = await preview();
+      expect(plan.keptContainers.map((container) => container.id)).toEqual([
+        spaceId,
+      ]);
+      expect(plan.removed.spaces).toBe(spaces.length - 1);
+
+      await remove(plan);
+      const { rows } = await wb.admin.query<{ deleted_at: Date | null }>(
+        "select deleted_at from spaces where id = $1",
+        [spaceId],
+      );
+      expect(rows[0]?.deleted_at).toBeNull();
+    },
+  );
+
   it("counts a real comment on a sample goal before removing it with the goal", async () => {
     await load();
     const facts = await sampleFacts();
