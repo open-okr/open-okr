@@ -922,4 +922,39 @@ describe("every activity announces that the feed moved", () => {
     const runs = feed.filter((row) => row.kind === "agent.run_completed");
     expect(runs).toHaveLength(1);
   });
+
+  it("wakes open screens for a system run that did something, and still hides it", async () => {
+    const wb = await workerDb();
+    await wb.admin.query("delete from outbox where topic = $1", ["feed.added"]);
+    await runOperation(
+      { pool: wb.appPool },
+      {
+        action: "test.feed",
+        workspaceId,
+        actor: { kind: "system" },
+        async execute() {
+          return {
+            result: {},
+            activity: {
+              kind: "agent.run_completed",
+              payload: { recorded: 1 },
+              subjectType: "workspace",
+              subjectId: workspaceId,
+              wakesScreens: true,
+            },
+            audit: { action: "test.feed", targetType: "workspace" },
+          };
+        },
+      },
+    );
+    const pings = await wb.admin.query(
+      "select id from outbox where topic = $1",
+      ["feed.added"],
+    );
+    expect(pings.rows).toHaveLength(1);
+    const feed = await withReadTx((tx) =>
+      queryFeed(tx, { workspaceId, memberId: ownerMemberId }),
+    );
+    expect(feed.some((row) => row.kind === "agent.run_completed")).toBe(false);
+  });
 });

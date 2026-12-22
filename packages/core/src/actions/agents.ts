@@ -1181,6 +1181,11 @@ export const runChampion = defineWriteAction({
             trigger,
             recorded: run.recorded,
           },
+          // The feed hides a scheduled run. A reminder, a proposal, a goal
+          // gone stale or a finding is still news to an open screen.
+          ...(run.recorded + run.proposed + run.staleFlipped + run.reviewed > 0
+            ? { wakesScreens: true }
+            : {}),
         },
         audit: {
           action: "agents.runChampion",
@@ -1382,6 +1387,7 @@ export const runCoach = defineWriteAction({
             trigger: RUN_TRIGGERS.quality,
             recorded: run.recorded,
           },
+          ...(run.recorded + run.reviewed > 0 ? { wakesScreens: true } : {}),
         },
         audit: {
           action: "agents.runCoach",
