@@ -287,6 +287,49 @@ describe("asking for more", () => {
   });
 });
 
+describe("a workspace that requires a second factor", () => {
+  /** The session's workspace asks for one; a second workspace does not. */
+  async function requireFactorHere(): Promise<void> {
+    const wb = await workerDb();
+    await wb.admin.query(
+      `update workspaces set settings = settings || '{"requireSecondFactor": true}'::jsonb where id = $1`,
+      [workspaceId],
+    );
+    await wb.admin.query(
+      `with side as (
+         insert into workspaces (id, name, slug)
+         values (gen_random_uuid(), 'Side', 'side') returning id
+       )
+       insert into workspace_members (id, workspace_id, user_id, name, kind, status)
+       select gen_random_uuid(), id, $1, 'Amara', 'human', 'active' from side`,
+      [OWNER],
+    );
+  }
+
+  it("cannot be stepped up from a mailbox, whatever the person's other workspaces ask", async () => {
+    await requireFactorHere();
+    const started = await stepUp();
+    await expect(
+      decideAgentSignIn(deps(), {
+        link: await linkFromLastMail(),
+        decision: { kind: "approve", number: started.number },
+      }),
+    ).resolves.toEqual({ outcome: "blocked", reason: "second_factor" });
+  });
+
+  it("refuses at approval when the requirement arrived after the mail", async () => {
+    const started = await stepUp();
+    const link = await linkFromLastMail();
+    await requireFactorHere();
+    await expect(
+      decideAgentSignIn(deps(), {
+        link,
+        decision: { kind: "approve", number: started.number },
+      }),
+    ).resolves.toEqual({ outcome: "blocked", reason: "second_factor" });
+  });
+});
+
 describe("after approval", () => {
   it("holds destructive for 60 minutes on that session, deletes, and is refused again after", async () => {
     const requestId = await steppedUp();

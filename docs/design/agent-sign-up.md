@@ -161,10 +161,11 @@ Decided at start, decided again at approval and at completion, because the world
 | Has an account, several | Any | The same, with a workspace picker on the page | Signs in to the one picked |
 | No account, no invitation | Refuses it | "Somebody asked to create an account for this address. {instance} only takes {invited people / company addresses}." No link | Never approvable. The agent sees `pending`, then `expired` |
 | Account suspended in every workspace, or only a placeholder member and no account | Any | "This address cannot be connected. Ask an administrator of your workspace." No link | The same |
-| Account with a second factor, or every active membership is in a workspace requiring one | Any | A link to S-52, which explains and offers the consent screen or the device page | Never approvable this way (D18) |
+| Account with a second factor, or every active membership is in a workspace requiring one. With several workspaces, one that requires a second factor is left out of the picker and cannot be approved | Any | A link to S-52, which explains and offers the consent screen or the device page | Never approvable this way (D18) |
 | Domain under an enforced SSO connection | Any | The same, pointing at single sign-on | The same |
 | Any, with the setup code, on an unclaimed instance | Not yet set | No mail | The first account, verified, as the wizard's claim (S8) |
-| Any, with an invitation token that is personal for this address | Any | No mail | Joins as in row 2. Works with no mail transport (N6) |
+| No account, with an invitation token that is personal for this address | Any | No mail | Joins as in row 2. Works with no mail transport (N6) |
+| Has an account, with such a token | Any | "Join {workspace}", for the invitation the token names | Joins it once the mailbox approved. The token alone never acts for an account that exists (§11) |
 
 **An address with no active membership but an account** (left every workspace) is treated as row 1 under the policy. See Q6.
 
@@ -250,6 +251,8 @@ The header comment of `route.ts` changes: the order protects the data, not the t
 | The session id | `<32 random bytes, base64url>.<HMAC-SHA256, base64url>`, keyed from `BETTER_AUTH_SECRET`, for every new session: a grant's, an agent token's (D14) and a signed-out one. A grant session issued before this change keeps its UUID, which is found by its row as before |
 | `resources/templates/list` | Also answered, empty, beside `resources/list` and `prompts/list` |
 | `DELETE` with a signed-out session | 204, and the cached client details are dropped. Nothing else was recorded |
+| What the caller's allowance counts | Every request with no token, before anything is answered: a refused tool and a `DELETE` count too |
+| Expired cache rows | `cache.sweep`, hourly. Each `initialize` writes a row, and a read only skips an expired one |
 | A session-only request | Resolved only at `?signin=email`. Plain `/api/mcp` with no header stays 401 for everything (D19) |
 | A session bound to a grant, presented with no header | Refused with 401: a grant's access token must be presented itself |
 | `setupCode`, `invitationToken` on `account.startSignIn` | `invitationToken` added by S6 (§11). `setupCode` waits for S8 |
@@ -378,10 +381,13 @@ Expiry writes nothing; the purge removes the row. No mail address in the clear a
 | Finding the invitation by address | Migration 0181 adds one pre-tenant key, `app.invite_email`, set only by `withInviteEmail`. Its `for select` policy on `invite_links` admits live personal rows for exactly that lower-cased address that are not revoked, not used and not expired, and only while no workspace is scoped. A partial index on `lower(email)` serves it |
 | Why not an HMAC | `invite_links.email` already stores the address in the clear, so a keyed digest beside it protects nothing. It would need `BETTER_AUTH_SECRET` in all three writers of the table (none of which has it) and would go stale whenever that secret rotated |
 | Which cases join | No account, or an account with no active membership, and an open personal invitation: `join`, under any policy, newest invitation first. An address with a workspace still connects, unless it presented an invitation token for another workspace. D18 holds: an enforced SSO domain or an inviting workspace that requires a second factor refuses |
+| An approval is for one invitation | The request row carries the invitation the mail named, and approval writes the one the page showed. Completion refuses (`policy`) when that invitation was revoked, used or replaced since, whatever else is open for the address. `classifyAgentSignIn`'s fallback to the newest invitation serves the page only: after approval it would let somebody start with their own invitation, revoke it, and finish in another workspace that had invited the same address |
+| What the token proves | That somebody was invited. `invitations.createPersonalLink` shows it to whoever issues it, so it never proves who reads the mailbox. It approves a request only for an address with no account, at the start and again at completion. An account that exists approves from its mail |
+| Confirming the address | Not on this path. An unconfirmed account accepting here stays unconfirmed, because nobody signed in to it: confirming would switch on a password chosen by whoever made the account |
 | The acceptance | `invitations.acceptLink`'s body is the shared `acceptInviteLinkInTx`. `acceptInvitationByLinkId` runs it by link id through `runOperation` under the same action name, so the activity, audit and outbox rows are the same. It is not a registry action and nothing a caller sends reaches it. No contract change |
 | The after hook | The `agent_sign_in` provisioning authority carries `join: { workspaceId, linkId }`. The hook accepts through `acceptInvitationByLinkId` and makes no workspace of the person's own, even on failure. Completion accepts again itself when no membership exists afterwards, which covers an account that existed before |
 | The seat limit | Checked at completion before the account is made, with the funnel's own count (`seatsHeldInTx`, the person's own invitation left out). A guest invitation is never refused for seats. Full: `refusal = workspace_full` (0181 widens the 0178 check), the agent sees `refused`, and two mails go out: `workspace_full` to the invited person, `workspace_full_inviter` to the member who issued the invitation |
-| `invitationToken` | On `account.startSignIn`. A personal token for this address, on an open invitation, writes the request already approved, with `invite_link_id` set, no outbox row and no page, and is collected on the first poll. Works without a mail transport (N6). A shared link, a token for another address or an unusable one is ignored, and the request goes on as if no token was sent |
+| `invitationToken` | On `account.startSignIn`. A personal token for this address, on an open invitation and with no account for the address, writes the request already approved, with `invite_link_id` set, no outbox row and no page, and is collected on the first poll. Works without a mail transport (N6). A shared link, a token for another address or an unusable one is ignored, and the request goes on as if no token was sent |
 | The page | S-52 shows "You will join {workspace}, which invited you." and only the name field |
 | The invitation mail | One paragraph with `{instance}/api/mcp?signin=email`, only while `auth.agentSignIn` is on |
 
@@ -454,6 +460,7 @@ On a cloud every one of these stays the operator's and off the agent surface. Th
 | Holder cookie | `openokr-consent-holder`, HttpOnly, SameSite=Lax, path `/oauth/authorize`, one hour | Cleared when the code is issued |
 | Pages | `/oauth/authorize` (signed-out branch), `/oauth/authorize/email` (waiting), `/oauth/authorize/email/status` (POST poll) | Exact paths opened in the proxy; `/oauth/authorize/decide` stays behind the gate. The `/oauth` layout draws no shell for a visitor |
 | When the email option is drawn | Mail can be delivered **and** `auth.agentSignIn` is on | Otherwise the visitor is sent to sign in, as before. The switch is read too, because start refuses when it is off |
+| A broken request from a visitor | Sent to sign in, never to the client's `redirect_uri` with an error. Anybody may register a client, so the redirect would let a broken link forward a stranger to any site (RFC 9700 §4.11). After sign-in the member's screen redirects with the error as before |
 | Changed parameters | The poll answers `refused` and writes nothing | The tab holding the real parameters can still finish the request |
 | Enforced SSO | Domain rule only (`verifiedEnforcedProviderForSignUp`), at start | The form starts that provider's sign-in with a return to the consent screen. Account-level SSO and a second factor still reach S-52's D18 sentence through the mail |
 | Audit | `agent_sign_in.completed`, workspace chain, channel `oauth`, target the OAuth grant | §10 lists channel `mcp` for the agent path; this path issues a grant, not a token |
@@ -492,7 +499,7 @@ On a cloud every one of these stays the operator's and off the agent surface. Th
 | Request | Answer |
 |---|---|
 | `setupCode` on an unclaimed instance | Works (§12) |
-| `invitationToken`, personal, for this address | Works (§11) |
+| `invitationToken`, personal, for this address | Works when the address has no account (§11). One that has an account connects through the browser |
 | Anything else | "This instance cannot send mail, so it cannot confirm an address from an agent. Connect through your browser: {instance}/api/mcp (OAuth) or `okr login`." The same for every address |
 
 "Cannot send mail" is `resolveCanSendMail` answering false: the mail transport delivers or it does not (as built in S3a; see §9).
@@ -566,6 +573,8 @@ DATABASE.md, the portability policy entry and the migration are S2's.
 
 - Given an open personal invitation for an address, when its agent signs in and the person approves, then the account joins the inviting workspace with the invitation's role and space, and no other workspace is made.
 - Given the invitation revoked before approval, then the request is handled as any uninvited address under the policy.
+- Given the invitation revoked after approval, then the request is refused, under every policy and even when another workspace has invited the same address.
+- Given an address that has an account, when a request presents its invitation token, then nothing is made until the mailbox approves.
 - Given an instance without mail and a personal invitation token for the address, when the agent starts with it, then the account joins with no mail and no page.
 - Given a shared workspace link as `invitationToken`, then it is ignored.
 - Given a full workspace, then the agent sees `refused`, and the invited person and the inviter each get a mail.

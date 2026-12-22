@@ -351,6 +351,12 @@ export interface RequestDetails {
    * poll, and gone with the row. Present only on a claim.
    */
   readonly setupCode?: string;
+  /**
+   * The invitation's own token approved this request (§11, N6), with no mail
+   * and no page, so nothing has shown who reads the mailbox. Completion makes
+   * a new account from it and never acts for one that exists.
+   */
+  readonly byInvitationToken?: true;
 }
 
 /** A link secret or a session id, digested the way `mcp_sessions` does. */
@@ -425,7 +431,11 @@ interface Classified {
   readonly closedRule?: "invited" | "company";
   /** The account, when one exists. */
   readonly userId?: string;
-  /** The account's active workspaces, for the page and for approval. */
+  /**
+   * The account's active workspaces a mailbox may approve, for the page and
+   * for approval. One that requires a second factor is left out (D18), unless
+   * every one does, which is the `second_factor` refusal.
+   */
   readonly activeWorkspaceIds: readonly string[];
   /** Named in the mail when there is exactly one, or the inviting one. */
   readonly workspaceName?: string;
@@ -675,14 +685,22 @@ export async function classifyAgentSignIn(
       .map((row) => row.workspaceId);
 
     if (active.length > 0) {
+      // **Per workspace, not only when all of them ask** (D18). Anybody can
+      // make a workspace that requires nothing, so a rule that only counted
+      // when every one did would be switched off by making one.
+      const required = await Promise.all(
+        active.map((id) => requiresSecondFactor(pool, id)),
+      );
+      const open = active.filter((_, index) => !required[index]);
+      const offered = open.length > 0 ? open : active;
       const name =
-        active.length === 1
-          ? await workspaceName(pool, active[0] as string)
+        offered.length === 1
+          ? await workspaceName(pool, offered[0] as string)
           : undefined;
       const base = {
         mailCase: "connect" as const,
         userId: account.id,
-        activeWorkspaceIds: active,
+        activeWorkspaceIds: offered,
         ...(name ? { workspaceName: name } : {}),
       };
       // D18: an identity provider or a second factor is not bypassed by a
@@ -693,10 +711,7 @@ export async function classifyAgentSignIn(
       if (account.twoFactorEnabled) {
         return { ...base, refusal: "second_factor" };
       }
-      const required = await Promise.all(
-        active.map((id) => requiresSecondFactor(pool, id)),
-      );
-      if (required.every(Boolean)) {
+      if (open.length === 0) {
         return { ...base, refusal: "second_factor" };
       }
       // An invitation token joins an account that already has a workspace
@@ -715,7 +730,7 @@ export async function classifyAgentSignIn(
             mailCase: "join",
             refusal: null,
             userId: account.id,
-            activeWorkspaceIds: active,
+            activeWorkspaceIds: offered,
             workspaceName: presented.workspaceName,
             invitation: presented,
           };
@@ -786,6 +801,25 @@ export async function classifyAgentSignIn(
     activeWorkspaceIds: [],
     ...(account ? { userId: account.id } : {}),
   };
+}
+
+/**
+ * Whether the invitation offered now is the one this request was approved
+ * for, or neither names one (§11).
+ *
+ * `classifyAgentSignIn` prefers the invitation it is given and falls back to
+ * the newest open one, which is right while the person can still read the page.
+ * After approval it is not: anybody who can issue invitations could start a
+ * request with their own, revoke it, and have the fallback finish the request
+ * in whichever workspace had also invited the address. So completion holds the
+ * request to the invitation on its row and refuses anything else, a vanished
+ * invitation included.
+ */
+export function approvedInvitationStands(
+  row: Pick<AgentSignInRequest, "inviteLinkId">,
+  current: Classified,
+): boolean {
+  return (current.invitation?.linkId ?? null) === row.inviteLinkId;
 }
 
 // ---------------------------------------------------------------------------
@@ -919,10 +953,17 @@ export async function startAgentSignIn(
   // **The invitation's token is the approval** (§4, the last row): the
   // inviter read it to this person, so no mail and no page. Collected on the
   // first poll like any approved request.
+  //
+  // **Only for an address with no account.** `invitations.createPersonalLink`
+  // shows the token to whoever issues it, so it proves an invitation and not a
+  // mailbox. Taken as proof for an existing account, it would let any
+  // administrator act as anybody whose address they can type. An account that
+  // exists approves from its mail, and the mail names this invitation.
   const byToken =
     presentedLinkId !== undefined &&
     classified.mailCase === "join" &&
     classified.refusal === null &&
+    classified.userId === undefined &&
     classified.invitation?.linkId === presentedLinkId;
   if (!canSend && !byToken) {
     throw new AgentSignInRefused(
@@ -945,6 +986,7 @@ export async function startAgentSignIn(
     ...(name ? { name } : {}),
     ...(newWorkspaceName ? { workspaceName: newWorkspaceName } : {}),
     ...(language ? { language } : {}),
+    ...(byToken ? { byInvitationToken: true as const } : {}),
   });
 
   const linkSecret = randomBytes(32).toString("base64url");
@@ -984,9 +1026,10 @@ export async function startAgentSignIn(
           clientName,
           requestedScopes: finalScopes,
           refusal: classified.refusal,
-          ...(byToken
-            ? { inviteLinkId: presentedLinkId, approvedAt: now }
-            : {}),
+          // The invitation this request is about, so the page asks about the
+          // one the mail named and completion can hold to it.
+          inviteLinkId: classified.invitation?.linkId ?? null,
+          ...(byToken ? { approvedAt: now } : {}),
           expiresAt,
           createdAt: now,
           updatedAt: now,
@@ -1272,16 +1315,21 @@ export async function startAgentStepUp(
   // Decided as a sign-in to this account is (§4): a second factor or single
   // sign-on sends the page's D18 sentence, a suspension sends no link.
   const classified = await classifyAgentSignIn(deps.pool, email);
-  const refusal =
-    classified.refusal ??
-    (classified.userId === input.principal.userId &&
+  const isMember =
+    classified.userId === input.principal.userId &&
     (await activeMemberId(
       deps.pool,
       input.principal.workspaceId,
       input.principal.userId,
-    ))
-      ? null
-      : "suspended");
+    )) !== undefined;
+  const refusal =
+    classified.refusal ??
+    (!isMember
+      ? "suspended"
+      : // This session's own workspace, whatever the person's others ask (D18).
+        classified.activeWorkspaceIds.includes(input.principal.workspaceId)
+        ? null
+        : "second_factor");
   const withLink =
     refusal === null || refusal === "second_factor" || refusal === "sso";
   const clientName =
@@ -1706,7 +1754,11 @@ export async function decideAgentSignIn(
       }
       // Decided again at approval (§4): the policy, a second factor or a
       // suspension may have arrived since the mail.
-      const current = await classifyAgentSignIn(deps.pool, details.email);
+      const current = await classifyAgentSignIn(
+        deps.pool,
+        details.email,
+        row.inviteLinkId ?? undefined,
+      );
       if (current.refusal !== null) {
         await refuse(current.refusal);
         return { outcome: "blocked", reason: current.refusal };
@@ -1758,6 +1810,8 @@ export async function decideAgentSignIn(
           approvedAt: now,
           approvedUserId:
             current.mailCase === "connect" ? current.userId : null,
+          // What was approved, which completion holds the request to.
+          inviteLinkId: current.invitation?.linkId ?? null,
           workspaceId,
           expiresAt: new Date(now.getTime() + settings.collectMinutes * 60_000),
           updatedAt: now,
@@ -1848,6 +1902,11 @@ async function approveStepUp(
       outcome: "blocked",
       reason: "suspended",
     };
+  }
+  if (!current.activeWorkspaceIds.includes(workspaceId)) {
+    // The workspace has required a second factor since the mail (D18).
+    await refuse("second_factor");
+    return { outcome: "blocked", reason: "second_factor" };
   }
   const until = new Date(now.getTime() + settings.stepUpMinutes * 60_000);
   // openokr:allow-mutation: the step-up itself, which a person just approved
@@ -1992,7 +2051,11 @@ export async function viewAgentSignInRequest(
   if (!details) {
     return { state: "expired" };
   }
-  const current = await classifyAgentSignIn(deps.pool, details.email);
+  const current = await classifyAgentSignIn(
+    deps.pool,
+    details.email,
+    row.inviteLinkId ?? undefined,
+  );
   const refusal = row.refusal ?? current.refusal;
   if (refusal === "second_factor" || refusal === "sso") {
     return { state: "blocked", reason: refusal };
@@ -2372,8 +2435,18 @@ export async function completeAgentSignIn(
     return refuse(current.refusal);
   }
   const connecting = row.approvedUserId !== null;
-  // A join (S6): decided again here, so an invitation revoked since the
-  // approval leaves the address uninvited, under the policy, as §17 says.
+  // An invitation revoked, used or replaced since the approval ends this
+  // request. It never moves to another workspace's invitation, and never
+  // becomes an account and workspace nobody approved.
+  if (!approvedInvitationStands(row, current)) {
+    return refuse("policy");
+  }
+  // An account that appeared since the start is one the token says nothing
+  // about, as at the start.
+  if (details.byInvitationToken && current.userId !== undefined) {
+    return refuse("policy");
+  }
+  // A join (S6), decided again here.
   const joining =
     !connecting && current.mailCase === "join" ? current.invitation : undefined;
   if (connecting) {

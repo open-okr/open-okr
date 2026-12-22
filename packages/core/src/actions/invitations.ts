@@ -531,6 +531,12 @@ async function acceptInviteLinkInTx(
     readonly userId: string;
     readonly link: InviteLink | undefined;
     readonly timezone?: string;
+    /**
+     * False when nobody has signed in to the account accepting. Confirming
+     * its address would then switch on a password chosen by whoever made the
+     * account, who may not be the person reading the mailbox.
+     */
+    readonly signedIn?: false;
   },
 ): Promise<OperationOutcome<{ memberId: string }>> {
   const { workspaceId, userId, link } = input;
@@ -648,7 +654,9 @@ async function acceptInviteLinkInTx(
   // link up, on every surface: the join page, REST, the command line and
   // an agent. Confirmed by the relay, through Better Auth (D14).
   const confirmsAddress =
-    link.mode === "personal" && userRow.email_verified !== true;
+    input.signedIn !== false &&
+    link.mode === "personal" &&
+    userRow.email_verified !== true;
 
   return {
     result: { memberId: provisioned.memberId },
@@ -730,6 +738,7 @@ export async function acceptInvitationByLinkId(
         workspaceId,
         userId: input.userId,
         link,
+        signedIn: false,
       });
     },
   });

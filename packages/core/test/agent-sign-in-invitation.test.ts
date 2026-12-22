@@ -269,6 +269,197 @@ describe("an invitation token (N6)", () => {
   });
 });
 
+/**
+ * The invitation's raw token goes to whoever issued it
+ * (`invitations.createPersonalLink` returns it), so it proves that somebody
+ * was invited and never that the caller reads the invited mailbox. These are
+ * what follows from that.
+ */
+describe("what an invitation token does not prove", () => {
+  const RIVAL = "rival-0000-agent-invite";
+
+  /** Another workspace on the same instance, whose owner issues invitations. */
+  async function rivalWorkspace() {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "insert into users (id, name, email) values ($1, 'Rival', 'rival@example.net')",
+      [RIVAL],
+    );
+    const made = await provisionWorkspaceForUser(pool, {
+      id: RIVAL,
+      name: "Rival",
+    });
+    return {
+      workspaceId: made.workspaceId,
+      as: () => ({
+        pool,
+        workspaceId: made.workspaceId,
+        actor: { kind: "human" as const, userId: RIVAL },
+      }),
+    };
+  }
+
+  async function tokensHeldBy(email: string): Promise<number> {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query<{ held: string }>(
+      `select count(*) as held from api_tokens t
+         join workspace_members m on m.id = t.member_id
+         join users u on u.id = m.user_id
+        where lower(u.email) = $1`,
+      [email],
+    );
+    return Number(rows[0]?.held);
+  }
+
+  it("never finishes through another workspace's invitation once its own is revoked", async () => {
+    const rival = await rivalWorkspace();
+    // The real invitation, from the workspace the person belongs in.
+    await invite();
+    // The rival invites the same address and keeps the token it is shown.
+    const own = await callAction(rival.as(), "invitations.createPersonalLink", {
+      email: INVITED,
+    });
+    const started = await start({ invitationToken: own.token });
+    await callAction(rival.as(), "invitations.revokeLink", {
+      linkId: own.id,
+    });
+
+    await expect(poll(started.requestId)).resolves.toEqual({
+      state: "refused",
+    });
+    expect(await accountExists(INVITED)).toBe(false);
+    expect(await tokensHeldBy(INVITED)).toBe(0);
+  });
+
+  it("never makes an account of its own once the invitation is revoked, even on an open instance", async () => {
+    await writeSettings(pool, ring, [
+      { key: "registration.policy", value: "open" },
+    ]);
+    const link = await invite();
+    const started = await start({ invitationToken: link.token });
+    await callAction(asOwner(), "invitations.revokeLink", { linkId: link.id });
+
+    await expect(poll(started.requestId)).resolves.toEqual({
+      state: "refused",
+    });
+    expect(await accountExists(INVITED)).toBe(false);
+  });
+
+  it("does not sign in an account that exists: the mailbox has to approve", async () => {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "insert into users (id, name, email) values ('kofi-0000', 'Kofi', $1)",
+      [INVITED],
+    );
+    const home = await provisionWorkspaceForUser(pool, {
+      id: "kofi-0000",
+      name: "Kofi",
+    });
+    const link = await invite();
+    const started = await start({ invitationToken: link.token });
+
+    // Nothing happens on the token alone.
+    await expect(poll(started.requestId)).resolves.toEqual({
+      state: "pending",
+    });
+    expect(await tokensHeldBy(INVITED)).toBe(0);
+    expect(await membershipsOf(INVITED)).toEqual([
+      { workspace_id: home.workspaceId, status: "active" },
+    ]);
+
+    // The mailbox was asked about that invitation, and approving it joins.
+    const [mail] = await agentMails();
+    expect(mail?.mailCase).toBe("join");
+    await expect(
+      decideAgentSignIn(deps(), {
+        link: linkOf(mail),
+        decision: { kind: "approve", number: started.number },
+      }),
+    ).resolves.toEqual({ outcome: "approved" });
+    clock = new Date(T0.getTime() + 60_000);
+    await expect(poll(started.requestId)).resolves.toMatchObject({
+      state: "signed_in",
+      newWorkspace: false,
+    });
+    expect(
+      (await membershipsOf(INVITED)).map((row) => row.workspace_id).sort(),
+    ).toEqual([home.workspaceId, workspaceId].sort());
+  });
+
+  it("does not sign in an account that appeared after the start", async () => {
+    const link = await invite();
+    const started = await start({ invitationToken: link.token });
+    const wb = await workerDb();
+    await wb.admin.query(
+      "insert into users (id, name, email) values ('kofi-0000', 'Kofi', $1)",
+      [INVITED],
+    );
+
+    await expect(poll(started.requestId)).resolves.toEqual({
+      state: "refused",
+    });
+    expect(await membershipsOf(INVITED)).toEqual([]);
+    expect(await tokensHeldBy(INVITED)).toBe(0);
+  });
+
+  it("does not confirm the address of an account somebody else may have made", async () => {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "insert into users (id, name, email, email_verified) values ('kofi-0000', 'Kofi', $1, false)",
+      [INVITED],
+    );
+    await invite();
+    const started = await start();
+    const [mail] = await agentMails();
+    await decideAgentSignIn(deps(), {
+      link: linkOf(mail),
+      decision: { kind: "approve", number: started.number },
+    });
+    await expect(poll(started.requestId)).resolves.toMatchObject({
+      state: "signed_in",
+    });
+    const { rowCount } = await wb.admin.query(
+      "select 1 from outbox where topic = 'auth.confirm_invited_address'",
+    );
+    expect(rowCount).toBe(0);
+  });
+});
+
+describe("an approval is for the invitation the page showed", () => {
+  it("does not join a different workspace that invited the address afterwards", async () => {
+    const wb = await workerDb();
+    const link = await invite();
+    const started = await start();
+    const [mail] = await agentMails();
+    await decideAgentSignIn(deps(), {
+      link: linkOf(mail),
+      decision: { kind: "approve", number: started.number },
+    });
+    await wb.admin.query(
+      "insert into users (id, name, email) values ('late-0000', 'Late', 'late@example.net')",
+    );
+    const late = await provisionWorkspaceForUser(pool, {
+      id: "late-0000",
+      name: "Late",
+    });
+    await callAction(
+      {
+        pool,
+        workspaceId: late.workspaceId,
+        actor: { kind: "human" as const, userId: "late-0000" },
+      },
+      "invitations.createPersonalLink",
+      { email: INVITED },
+    );
+    await callAction(asOwner(), "invitations.revokeLink", { linkId: link.id });
+
+    await expect(poll(started.requestId)).resolves.toEqual({
+      state: "refused",
+    });
+    expect(await accountExists(INVITED)).toBe(false);
+  });
+});
+
 describe("a full workspace", () => {
   it("refuses the join, and tells the invited person and the inviter by mail", async () => {
     await invite();

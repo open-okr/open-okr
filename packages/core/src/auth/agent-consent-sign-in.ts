@@ -51,6 +51,7 @@ import {
   type AgentSignInCompletionDeps,
   type AgentSignInDeps,
   agentSignInStatus,
+  approvedInvitationStands,
   classifyAgentSignIn,
   createAgentAccount,
   finishedState,
@@ -309,6 +310,10 @@ async function completeConsentSignIn(
     return refuse(current.refusal);
   }
   const connecting = row.approvedUserId !== null;
+  // Held to the invitation the person approved, as on the agent path.
+  if (!approvedInvitationStands(row, current)) {
+    return refuse("policy");
+  }
   // An open personal invitation makes it a join (S6, §11), decided again
   // here as the agent path decides it: the inviting workspace, no picker.
   const joining =

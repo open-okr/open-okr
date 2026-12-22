@@ -419,6 +419,53 @@ describe("decide", () => {
       }),
     ).toEqual({ outcome: "blocked", reason: "second_factor" });
   });
+
+  it("given one of several workspaces requires a second factor, that one is neither offered nor approvable", async () => {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query<{ id: string }>(
+      "select id from workspaces order by created_at limit 1",
+    );
+    const guarded = (rows[0] as { id: string }).id;
+    await wb.admin.query(
+      `update workspaces set settings = settings || '{"requireSecondFactor": true}'::jsonb where id = $1`,
+      [guarded],
+    );
+    // A workspace of their own that asks for nothing. Anybody can make one,
+    // so it must not open the one that does.
+    const other = await wb.admin.query<{ id: string }>(
+      "insert into workspaces (id, name, slug) values (gen_random_uuid(), 'Side', 'side') returning id",
+    );
+    const side = (other.rows[0] as { id: string }).id;
+    await wb.admin.query(
+      `insert into workspace_members (id, workspace_id, user_id, name, kind, status)
+       values (gen_random_uuid(), $1, $2, 'Amara', 'human', 'active')`,
+      [side, OWNER],
+    );
+
+    const started = await start(OWNER_EMAIL);
+    const link = await linkFromMail();
+    const view = await viewAgentSignInRequest(deps(), { link });
+    expect(view).toMatchObject({
+      state: "open",
+      workspaces: [{ id: side, name: "Side" }],
+    });
+    await expect(
+      decideAgentSignIn(deps(), {
+        link,
+        decision: {
+          kind: "approve",
+          number: started.number,
+          workspaceId: guarded,
+        },
+      }),
+    ).resolves.toEqual({ outcome: "choose_workspace" });
+    await expect(
+      decideAgentSignIn(deps(), {
+        link,
+        decision: { kind: "approve", number: started.number },
+      }),
+    ).resolves.toEqual({ outcome: "approved" });
+  });
 });
 
 describe("the mail", () => {
