@@ -1,16 +1,12 @@
 import {
-  ACCESS_LEVELS,
+  callAction,
   INSTANCE_NAME_MAX_LENGTH,
-  InstanceNameError,
-  isCloudEnabled,
-  renameInstance,
+  OperationError,
   type SettingSource,
 } from "@openokr/core";
 import { CardHeader, TextInput } from "@openokr/ui";
 import { revalidatePath } from "next/cache";
-import { requireAccessLevel } from "../../../lib/access";
-import { getPool } from "../../../lib/pool";
-import { getKeyRing } from "../../../lib/secrets";
+import { instanceActionContext } from "../../../lib/instance-administrator";
 import { SettingsFormCard } from "../../../lib/settings-form-card";
 import { getTranslations } from "../../../lib/translations";
 
@@ -35,24 +31,20 @@ import { getTranslations } from "../../../lib/translations";
 
 async function rename(formData: FormData): Promise<void> {
   "use server";
-  // Gated here as well as by the admin layout: a server action is directly
-  // reachable, and a member below `full` gets the same not-found as the page.
-  const access = await requireAccessLevel(ACCESS_LEVELS.full);
-  const pool = getPool();
-  if (await isCloudEnabled(pool)) {
+  // Gated here as well as by the page: a server action is directly
+  // reachable. Only a `full` member of the instance's first workspace passes
+  // (agent-sign-up.md §19 Q4); anybody else gets not-found.
+  const context = await instanceActionContext();
+  const name = String(formData.get("instanceName") ?? "");
+  // Only a name over the limit is refused, and the field's own maxLength
+  // stops a browser sending one. Fails quietly like the card above it.
+  if (name.length > INSTANCE_NAME_MAX_LENGTH) {
     return;
   }
-
   try {
-    await renameInstance(pool, getKeyRing(), {
-      name: String(formData.get("instanceName") ?? ""),
-      userId: access.userId,
-      workspaceId: access.workspaceId,
-    });
+    await callAction(context, "instance.rename", { name });
   } catch (error) {
-    // Only a name over the limit is refused, and the field's own maxLength
-    // stops a browser sending one. Fails quietly like the card above it.
-    if (!(error instanceof InstanceNameError)) {
+    if (!(error instanceof OperationError)) {
       throw error;
     }
     return;

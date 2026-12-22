@@ -487,8 +487,22 @@ export async function dueCheckInNudges(
     const holiday = await onHoliday(goal.spaceId);
     // Nothing is drafted for a space on holiday: the nudge it would ride on
     // is recorded and not sent.
-    const drafted =
+    //
+    // **Look before drafting** (plan 0.12.0 Q2). An objective stays overdue
+    // until somebody publishes, so this runs every hour for the same due
+    // date. A draft already made for it, in any state, means no model call:
+    // a pending one is reused and a dismissed one is the person's answer.
+    const existingDraft =
       input.drafter && past > 0 && !holiday
+        ? await existingDraftFor(
+            tx,
+            input.workspaceId,
+            goal.id,
+            new Date(goal.nextCheckInAt),
+          )
+        : null;
+    const drafted =
+      input.drafter && past > 0 && !holiday && !existingDraft
         ? await draftFor(tx, input, goal, past)
         : null;
 
@@ -532,6 +546,17 @@ export async function dueCheckInNudges(
         // their weekly ceiling hold.
         urgent: role !== "champion" && role !== "peer",
         ...(holiday ? { onHoliday: true } : {}),
+        // A pending draft for this due date rides on the nudge as it is, and
+        // `recordProposalInTx` links it rather than writing a second one.
+        ...(existingDraft?.status === "pending" && role === "champion"
+          ? {
+              proposal: {
+                action: existingDraft.action,
+                payload: existingDraft.payload,
+                aiGenerated: existingDraft.aiGenerated,
+              },
+            }
+          : {}),
         ...(drafted && role === "champion"
           ? {
               proposal: {
@@ -597,6 +622,56 @@ function weekOf(due: readonly DueNudge[]): DueNudge[] {
     });
   }
   return out;
+}
+
+/**
+ * The drafted check-in already made for this objective's current due date.
+ *
+ * A proposal made while the objective is overdue is created after its due
+ * moment, and a later due date starts after that proposal, so "created at or
+ * after `nextCheckInAt`" tells one due date from the next without a new
+ * column. Any status counts: pending is reused, dismissed or applied is a
+ * decision about this due date.
+ */
+async function existingDraftFor(
+  tx: WorkspaceTx,
+  workspaceId: string,
+  goalId: string,
+  dueAt: Date,
+): Promise<{
+  readonly status: string;
+  readonly action: string;
+  readonly payload: Record<string, unknown>;
+  readonly aiGenerated: boolean;
+} | null> {
+  const [row] = await tx
+    .select({
+      status: proposedChanges.status,
+      action: proposedChanges.action,
+      payload: proposedChanges.payload,
+      aiGenerated: proposedChanges.aiGenerated,
+    })
+    .from(proposedChanges)
+    .where(
+      and(
+        eq(proposedChanges.workspaceId, workspaceId),
+        eq(proposedChanges.action, "goals.publishDraftedCheckIn"),
+        eq(proposedChanges.subjectType, "goal"),
+        eq(proposedChanges.subjectId, goalId),
+        gte(proposedChanges.createdAt, dueAt),
+      ),
+    )
+    // A pending one wins over an older decided one for the same due date.
+    .orderBy(sql`(${proposedChanges.status} = 'pending') desc`)
+    .limit(1);
+  return row
+    ? {
+        status: row.status,
+        action: row.action,
+        payload: row.payload as Record<string, unknown>,
+        aiGenerated: row.aiGenerated,
+      }
+    : null;
 }
 
 /**

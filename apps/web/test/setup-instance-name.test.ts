@@ -1,75 +1,87 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * The wizard stores no name when the field is left as it was pre-filled
- * (completeness review M-33).
+ * The wizard's last step (completeness review M-33, plan 0.12.0 S8).
  *
- * The field is pre-filled with the name the instance already resolves to,
- * which on the demo was `OPENOKR_INSTANCE_NAME`. It used to store whatever
- * the field held, and a stored value beats the environment, so clicking
- * through the wizard copied the variable into the database, where changing it
- * afterwards did nothing. `packages/core/test/instance-name.test.ts` proves the
- * rule against a real database; this proves the wizard's action applies it,
- * comparing against the name resolved on the server rather than anything the
- * browser says.
+ * The wizard now finishes setup through the `instance.finishSetup` registry
+ * action, as an agent does, so the rule about which name is stored (none
+ * when the field is left as pre-filled) is proved against a real database in
+ * `packages/core/test/instance-actions.test.ts`. This proves the server
+ * action hands the action what was typed, as the instance administrator in
+ * the first workspace, and refuses what it must before calling it.
  */
 
-const completeSetup = vi.fn();
+const callAction = vi.fn();
+const resolveInstanceAdministrator = vi.fn();
 
 vi.mock("@openokr/core", async (original) => ({
   ...(await original<typeof import("@openokr/core")>()),
-  completeSetup: (...args: unknown[]) => completeSetup(...args),
+  callAction: (...args: unknown[]) => callAction(...args),
+  resolveInstanceAdministrator: (...args: unknown[]) =>
+    resolveInstanceAdministrator(...args),
   readSetupState: async () => ({ configured: false, hasUser: true }),
 }));
 vi.mock("../lib/auth", () => ({ getPool: () => ({}) }));
 vi.mock("../lib/secrets", () => ({ getKeyRing: () => ({}) }));
-vi.mock("../lib/session", () => ({ currentSession: async () => ({}) }));
-vi.mock("../lib/instance-name", () => ({
-  getInstanceName: async () => "OKR Goal",
+vi.mock("../lib/session", () => ({
+  currentSession: async () => ({ user: { id: "user-1" } }),
 }));
 vi.mock("../lib/translations", () => ({
   getTranslations: async () => ({ t: (key: string) => key }),
 }));
 
+const { OperationError } = await import("@openokr/core");
 const { finishSetup } = await import("../app/setup/account/actions");
 
 beforeEach(() => {
-  completeSetup.mockReset().mockResolvedValue({
+  callAction.mockReset().mockResolvedValue({
     completedAt: "2026-09-29T00:00:00.000Z",
-    claimed: true,
+  });
+  resolveInstanceAdministrator.mockReset().mockResolvedValue({
+    workspaceId: "first-workspace",
+    memberId: "member-1",
+    userId: "user-1",
   });
 });
 
-const storedSettings = () => {
-  const input = completeSetup.mock.calls[0]?.[2] as
-    | { settings: unknown[] }
-    | undefined;
-  return input?.settings;
-};
-
 describe("finishing the wizard", () => {
-  it("stores no name when the field is left as pre-filled", async () => {
-    expect(await finishSetup({ instanceName: "OKR Goal" })).toEqual({
+  it("calls instance.finishSetup with what was typed, in the first workspace", async () => {
+    expect(await finishSetup({ instanceName: " Acme OKR " })).toEqual({
       ok: true,
     });
-    expect(storedSettings()).toEqual([]);
+    expect(callAction).toHaveBeenCalledTimes(1);
+    expect(callAction.mock.calls[0]?.[0]).toMatchObject({
+      workspaceId: "first-workspace",
+      actor: { kind: "human", userId: "user-1" },
+    });
+    expect(callAction.mock.calls[0]?.[1]).toBe("instance.finishSetup");
+    expect(callAction.mock.calls[0]?.[2]).toEqual({
+      instanceName: " Acme OKR ",
+    });
   });
 
-  it("stores no name for an emptied field", async () => {
-    await finishSetup({ instanceName: "  " });
-    expect(storedSettings()).toEqual([]);
-  });
-
-  it("stores the name the operator typed", async () => {
-    await finishSetup({ instanceName: " Acme OKR " });
-    expect(storedSettings()).toEqual([
-      { key: "instance.name", value: "Acme OKR" },
-    ]);
-  });
-
-  it("refuses a name over the limit and stores nothing", async () => {
+  it("refuses a name over the limit and calls nothing", async () => {
     const result = await finishSetup({ instanceName: "x".repeat(121) });
     expect(result.ok).toBe(false);
-    expect(completeSetup).not.toHaveBeenCalled();
+    expect(callAction).not.toHaveBeenCalled();
+  });
+
+  it("refuses an account that is not the instance's administrator", async () => {
+    resolveInstanceAdministrator.mockResolvedValue(null);
+    expect(await finishSetup({ instanceName: "" })).toEqual({
+      ok: false,
+      message: "setup.account.actions.signInAsThatAccount",
+    });
+    expect(callAction).not.toHaveBeenCalled();
+  });
+
+  it("says the instance is already set up when the action finds it so", async () => {
+    callAction.mockRejectedValue(
+      new OperationError("conflict", "This instance is already set up."),
+    );
+    expect(await finishSetup({ instanceName: "" })).toEqual({
+      ok: false,
+      message: "setup.account.actions.alreadySetUp",
+    });
   });
 });

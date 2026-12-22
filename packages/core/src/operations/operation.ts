@@ -55,7 +55,10 @@ import {
   resolveMemberRoleLevel,
   resolveSubjectContext,
 } from "../access/reads.ts";
-import { validateActivityPayload } from "../activities/catalogue.ts";
+import {
+  isHiddenFromFeed,
+  validateActivityPayload,
+} from "../activities/catalogue.ts";
 import { resolveActivityContext } from "../activities/context.ts";
 import { fanOutActivity } from "../activities/fanout.ts";
 import { feedAddedEvent } from "../activities/live.ts";
@@ -121,6 +124,13 @@ export interface ActivityInput {
    * about.
    */
   readonly notify?: boolean;
+  /**
+   * Set when the feed hides this row and yet the write changed something an
+   * open screen shows: a scheduled agent run that reminded somebody or made a
+   * proposal. The review badge and the OKR tree listen to the feed's stream,
+   * so without this they would wait for the next navigation.
+   */
+  readonly wakesScreens?: boolean;
   /**
    * Names the content this write changed, so the pipeline enqueues it for
    * embedding (AI-NATIVE-PLAN.md §9, P4-T13a).
@@ -846,7 +856,16 @@ export async function runOperation<TResult, TLoaded = undefined>(
            * nothing a single refresh at the end would not. An import's rows are
            * on the feed either way, from the first navigation after it.
            */
-          if (!spec.suppressNotifications) {
+          //
+          // **Not for an activity the feed will never show** (plan 0.12.0 Q5).
+          // A scheduled sweep would otherwise ping every open feed in the
+          // workspace to re-read and find nothing new. A run that did something
+          // says so with `wakesScreens`.
+          if (
+            !spec.suppressNotifications &&
+            (outcome.activity.wakesScreens ||
+              !isHiddenFromFeed(outcome.activity.kind, actor.kind))
+          ) {
             await enqueueOutbox(
               tx,
               feedAddedEvent({

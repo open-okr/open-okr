@@ -2,6 +2,7 @@ import { newId } from "@openokr/db";
 import { workerDb } from "@openokr/test-support/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { callAction } from "../src/actions/registry.ts";
+import { dispatchTool } from "../src/api/mcp/dispatch.ts";
 import type {
   BillingGateway,
   SubscriptionSnapshot,
@@ -176,6 +177,43 @@ describe("starting a subscription", () => {
       cancelUrl: "https://okr.example.com/admin/plan",
       customerEmail: `${OWNER}@example.com`,
     });
+  });
+
+  it("answers an agent with the same address, and the audit row says an agent asked", async () => {
+    const wb = await workerDb();
+    const principal = {
+      workspaceId,
+      userId: OWNER,
+      scopes: ["read", "write"],
+      instanceUrl: "https://okr.example.com",
+    };
+    const input = { planKey: "team", interval: "month" };
+    const answer = await dispatchTool(
+      wb.appPool,
+      { ...principal, billing: gateway },
+      "billing.startCheckout",
+      input,
+    );
+    expect(answer.isError).toBe(false);
+    expect(JSON.parse(answer.text)).toEqual({
+      url: "https://pay.test/checkout",
+    });
+    const { rows } = await wb.admin.query<{ channel: string | null }>(
+      `select payload->>'channel' as channel from audit_events
+        where workspace_id = $1 and action = 'billing.startCheckout'`,
+      [workspaceId],
+    );
+    expect(rows).toEqual([{ channel: "mcp" }]);
+
+    // An instance with no provider still refuses in words.
+    const without = await dispatchTool(
+      wb.appPool,
+      principal,
+      "billing.startCheckout",
+      input,
+    );
+    expect(without.isError).toBe(true);
+    expect(without.text).toContain("Billing is not set up on this instance.");
   });
 
   it("refuses a plan that cannot be bought", async () => {

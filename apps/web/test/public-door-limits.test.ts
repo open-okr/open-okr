@@ -51,7 +51,11 @@ vi.mock("../lib/secrets", () => ({ getKeyRing: () => undefined }));
 
 vi.mock("@openokr/config", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@openokr/config")>()),
-  loadEnv: () => ({ BETTER_AUTH_URL: ISSUER, NODE_ENV: "test" }),
+  loadEnv: () => ({
+    BETTER_AUTH_URL: ISSUER,
+    BETTER_AUTH_SECRET: "a-test-secret-of-some-length",
+    NODE_ENV: "test",
+  }),
 }));
 
 vi.mock("@openokr/adapters", async (importOriginal) => ({
@@ -213,12 +217,20 @@ describe("the agent endpoint", () => {
     );
   });
 
-  it("serves an agent token without a session, which the protocol allows", async () => {
+  it("gives an agent token a session too, naming the token and the client", async () => {
     resolveAgentPrincipal.mockResolvedValue(AGENT_TOKEN);
     const response = await mcp.POST(rpc(initialize));
     expect(response.status).toBe(200);
-    expect(response.headers.get("mcp-session-id")).toBeNull();
-    expect(recordSessionFor).not.toHaveBeenCalled();
+    expect(response.headers.get("mcp-session-id")).toBeTruthy();
+    expect(recordSessionFor).toHaveBeenCalledWith(
+      pool,
+      expect.objectContaining({
+        apiTokenId: "token-1",
+        clientName: "a coding agent",
+        clientVersion: "1.0.0",
+      }),
+    );
+    expect(recordSessionFor.mock.calls[0]?.[1]).not.toHaveProperty("grantId");
     expect(handle).toHaveBeenCalledTimes(1);
   });
 
@@ -232,7 +244,6 @@ describe("the agent endpoint", () => {
     );
     expect(response.status).toBe(400);
     expect((await response.json()).error).toBe("invalid_session");
-    expect(sessionFor).not.toHaveBeenCalled();
     expect(handle).not.toHaveBeenCalled();
   });
 

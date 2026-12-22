@@ -76,8 +76,8 @@ const PUBLIC_PREFIXES = [
   "/api/billing/webhook",
   // The token endpoint of the authorisation server (P5-T08a). A client
   // redeeming a code has no session by definition: getting one is the point of
-  // the exchange. The consent screen at /oauth/authorize is deliberately not
-  // here, because that one *is* a person in a browser and must be signed in.
+  // the exchange. The consent screen at /oauth/authorize is not a prefix
+  // here; see SIGNED_OUT_PAGES below.
   "/api/mcp/token",
   // Registration is open by design (RFC 7591, P5-T08b): registering grants
   // nothing, and every authority still comes from the consent screen.
@@ -150,7 +150,34 @@ const PUBLIC_PREFIXES = [
   // The agent that fetches them has no session, and they hold the endpoint
   // and the instance's name, both public already.
   "/agent-setup/",
+  // **The agent approval page, S-52** (docs/design/agent-sign-up.md §8). The
+  // person opening it from a mail has no session, and may have no account
+  // yet: the link's secret is the credential, and the page signs nobody in.
+  "/agent-approval",
 ];
+
+/**
+ * **Exact paths a visitor nobody signed in may open** (plan 0.12.0 S7).
+ *
+ * The consent screen offers "Continue with your email" to a visitor, so it
+ * renders signed out and decides there: it validates the request first and
+ * sends the visitor to sign in itself when it has nothing to offer. Its
+ * waiting page and that page's poll are the visitor's too; the poll's only
+ * credential is the holder cookie the start set. Exact, not a prefix, so the
+ * decision handler at `/oauth/authorize/decide` stays behind the gate.
+ */
+const SIGNED_OUT_PAGES = new Set([
+  "/oauth/authorize",
+  "/oauth/authorize/email",
+  "/oauth/authorize/email/status",
+]);
+
+/**
+ * Pages whose address carries a secret in its query (S-52). No referrer, so
+ * the link never leaves in a header; no store, so a shared machine's cache
+ * keeps no copy; no index, in case a link is ever posted somewhere.
+ */
+const SECRET_IN_ADDRESS = ["/agent-approval"];
 
 // Signed-out pages need the public CSS and pre-sliced web fonts.
 const WEB_FONT_ASSET =
@@ -280,10 +307,20 @@ function next(request: NextRequest): NextResponse {
   requestHeaders.set("x-openokr-path", request.nextUrl.pathname);
   requestHeaders.set("Content-Security-Policy", header);
 
-  return applySecurityHeaders(
+  const response = applySecurityHeaders(
     NextResponse.next({ request: { headers: requestHeaders } }),
     header,
   );
+  if (
+    SECRET_IN_ADDRESS.some((prefix) =>
+      request.nextUrl.pathname.startsWith(prefix),
+    )
+  ) {
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("X-Robots-Tag", "noindex");
+  }
+  return response;
 }
 
 export function proxy(request: NextRequest) {
@@ -291,7 +328,8 @@ export function proxy(request: NextRequest) {
 
   if (
     WEB_FONT_ASSET.test(pathname) ||
-    PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+    PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
+    SIGNED_OUT_PAGES.has(pathname)
   ) {
     return next(request);
   }

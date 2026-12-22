@@ -91,7 +91,7 @@ The install guide says so in those words.
 ## 7. Schema, contract, settings
 
 - **No migration.** `workspace_members` already holds waiting members.
-- **Contract:** `workspace.provision` gains the signed-in person's path. `agentSurface` stays false, so an agent cannot create a workspace.
+- **Contract:** `workspace.provision` gains the signed-in person's path. `agentSurface` stays false, so an agent connected to one workspace cannot create another. From 0.12.0 a person's first workspace may be made through their agent's sign-in request, by the same sign-up hook the web uses and under the same registration policy ([agent-sign-up](agent-sign-up.md) §4).
 - **Settings:** `ai.allowPrivateEndpoints`, `cloud.limits.freeWorkspacesPerPerson`, in TECHNICAL-PLAN §4.14.
 - **Screens:** S-50, in UIUX-PLAN.
 

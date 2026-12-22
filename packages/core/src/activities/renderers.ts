@@ -52,6 +52,7 @@ export const ACTIVITY_RENDERERS: Record<ActivityKind, ActivityRenderer> = {
       from: asString(p.from),
       to: asString(p.to),
     }),
+  "workspace.sample_removed": (_p, t) => t("activity.workspace.sample_removed"),
   "workspace.onboarded": (_p, t) => t("activity.workspace.onboarded"),
   "workspace.onboarding_reopened": (_p, t) =>
     t("activity.workspace.onboarding_reopened"),

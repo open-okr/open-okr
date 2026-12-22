@@ -401,20 +401,6 @@ export const readWorkflow = defineReadAction({
       .nullable(),
     capacityCutsDocument: z.unknown(),
     /**
-     * **Retired: always null since 0.11.0, removed in 0.12.0** (plan 0.11.0
-     * R1, docs/design/adaptable-practice.md §3.1, R-Q2 a). It carried the
-     * mid-cycle calibration record that `workflow.calibrate` wrote before
-     * 0.2.0 retired it. The key stays required and nullable for one release so
-     * a REST or agent client that reads it does not break (PLAN §5.1).
-     */
-    calibration: z
-      .object({
-        reason: z.string(),
-        at: z.string(),
-        authorName: z.string().nullable(),
-      })
-      .nullable(),
-    /**
      * How the cycle closed, or null while it is open (M-05): the result the
      * scorecard holds, and what the next cycle received. Read back from the
      * rows the close wrote, so phase 7 can show it on every visit rather than
@@ -693,8 +679,6 @@ export const readWorkflow = defineReadAction({
               }
             : null,
           capacityCutsDocument: capacity?.cuts ?? null,
-          // Retired (0.11.0 R1): `cycle_calibrations` is no longer read.
-          calibration: null,
           closure:
             cycle.status === "closed"
               ? await readClosureInTx(tx, context.workspaceId, cycle.id)

@@ -19,23 +19,30 @@
  * caller cannot see: a not-found stays not-found.
  */
 
-import { aiToolCalls, type ToolCallOutcome, withWorkspace } from "@openokr/db";
+import {
+  aiToolCalls,
+  TOKEN_SCOPES,
+  type ToolCallOutcome,
+  withWorkspace,
+} from "@openokr/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 import { ZodError } from "zod";
 import { ACCESS_LEVELS } from "../../access/levels.ts";
 import { type ActionName, callAction } from "../../actions/registry.ts";
 import { ScopeCeilingRefused } from "../../actions/scope-ceiling.ts";
+import type { BillingGateway } from "../../billing/gateway.ts";
 import { OperationError } from "../../operations/errors.ts";
 import { runOperation } from "../../operations/operation.ts";
 import { richTextFromPlainText } from "../../rich-text/from-text.ts";
 import type { KeyRing } from "../../secrets/key-ring.ts";
 import { defaultMetrics, METRIC } from "../../telemetry/recorder.ts";
+import { isCloudEnabled } from "../../tenancy/settings.ts";
 import { errorFor } from "../errors.ts";
 import { isRichTextField, SERVER_SET_FIELDS, toolNamed } from "./catalogue.ts";
 import { isResearchTool, runResearchTool } from "./research.ts";
 import type { ToolsetName } from "./toolset-data.ts";
-import { toolsetRefusal } from "./toolsets.ts";
+import { isInstanceTool, toolsetRefusal } from "./toolsets.ts";
 
 export interface DispatchPrincipal {
   readonly workspaceId: string;
@@ -45,10 +52,17 @@ export interface DispatchPrincipal {
   /**
    * The instance's own base URL, when the transport knows it (P5-T09c).
    *
-   * Only `fetch` and `search` read it, and only to build a citation somebody can
-   * open. Absent is correct and the address falls back to the `openokr://` form.
+   * `fetch` and `search` build a citation somebody can open from it, and fall
+   * back to the `openokr://` form without it. Every other tool gets it as the
+   * action context's `baseUrl`, for a link in what the action sends and for the
+   * page a payment comes back to.
    */
   readonly instanceUrl?: string;
+  /**
+   * The payment provider, when this instance has one (docs/design/billing.md).
+   * Absent is every self-hosted instance, and the billing tools refuse in words.
+   */
+  readonly billing?: BillingGateway;
   /**
    * The toolsets the connection chose (docs/design/mcp-toolsets.md). Absent
    * means every toolset, which is what a caller other than the transport,
@@ -64,11 +78,93 @@ export interface DispatchPrincipal {
   readonly connection?:
     | { readonly grantId: string }
     | { readonly tokenId: string };
+  /**
+   * True for a session bound to an agent token, which may ask the person for
+   * more with `account.startSignIn` (T5, agent-sign-up.md §14). A refusal for
+   * scope then says how to ask, rather than only what is missing.
+   */
+  readonly canStepUp?: boolean;
+}
+
+/** Whether these scopes already reach every tool, so there is nothing to ask. */
+export function holdsEveryScope(scopes: readonly string[]): boolean {
+  return TOKEN_SCOPES.every((scope) => scopes.includes(scope));
+}
+
+/** The scopes to ask for to reach `needed`, in the canonical order. */
+export function scopesToAsk(held: readonly string[], needed: string): string[] {
+  const wanted = new Set([...held, needed]);
+  return TOKEN_SCOPES.filter((scope) => wanted.has(scope));
+}
+
+/**
+ * The sentence a session that can step up is told when a call needs more
+ * (agent-sign-up.md §14): the scope, and the one call that asks for it.
+ */
+export function stepUpRefusal(
+  tool: string,
+  needed: string,
+  held: readonly string[],
+  nested?: string,
+): string {
+  const runs = nested && nested !== tool ? ` runs ${nested}, which` : "";
+  return `${tool}${runs} needs the ${needed} scope. Call account.startSignIn with scopes ${scopesToAsk(held, needed).join(", ")}, and ask the person to approve.`;
+}
+
+/**
+ * The scope a call to this tool lacks, or null when it is not refused for
+ * scope: an unknown tool, a tool outside the chosen toolsets and a tool the
+ * connection holds the scope for are each answered by the dispatch itself.
+ * The transport asks first so that an OAuth grant gets the 403 a hosted
+ * client acts on (§14).
+ */
+export function scopeShortfall(
+  principal: Pick<DispatchPrincipal, "scopes" | "toolsets">,
+  name: string,
+): string | null {
+  const tool = toolNamed(name);
+  if (!tool) {
+    return null;
+  }
+  if (principal.toolsets && toolsetRefusal(name, principal.toolsets)) {
+    return null;
+  }
+  return principal.scopes.includes(tool.scope) ? null : tool.scope;
+}
+
+/**
+ * Records a call refused for scope before it reached the dispatch, exactly
+ * as the dispatch records its own refusal: the audit row, which also writes
+ * the call's record.
+ */
+export async function recordScopeRefusal(
+  pool: Pool,
+  principal: DispatchPrincipal,
+  name: string,
+  needed: string,
+  input: Record<string, unknown>,
+): Promise<void> {
+  await auditScopeRefusal(pool, principal, name, needed, {
+    targetIds: targetIdsOf(input),
+    durationMs: 0,
+  });
 }
 
 export interface DispatchResult {
   readonly text: string;
   readonly isError: boolean;
+  /**
+   * Set when an action the tool ran inside itself was refused by the scope
+   * ceiling (token-scope-ceiling.md C4), such as `proposals.apply` reaching a
+   * destructive action. The refusal is already recorded and the call's
+   * Operation rolled back. The transport answers an OAuth grant with the
+   * same 403 it gives a tool above its scopes (agent-sign-up.md §14), which
+   * it cannot see before the call runs. Every other connection keeps `text`.
+   */
+  readonly scopeShortfall?: {
+    readonly needed: string;
+    readonly action: string;
+  };
 }
 
 const refusal = (text: string): DispatchResult => ({ text, isError: true });
@@ -279,7 +375,12 @@ async function runTool(
   startedAt: number,
 ): Promise<ToolRun> {
   const tool = toolNamed(name);
-  if (!tool) {
+  // An instance setting's tool does not exist on a cloud, where the operator
+  // decides (plan 0.12.0 S8): answered exactly as an unknown tool is.
+  if (
+    !tool ||
+    (isInstanceTool(name) && (await isCloudEnabled(pool).catch(() => true)))
+  ) {
     return {
       result: refusal(`There is no tool called "${name}".`),
       outcome: "unknown_tool",
@@ -309,7 +410,9 @@ async function runTool(
     // needs to know which scope to ask for next time.
     return {
       result: refusal(
-        `That connection has ${principal.scopes.join(" and ")} scope, and ${name} needs ${tool.scope}.`,
+        principal.canStepUp
+          ? stepUpRefusal(name, tool.scope, principal.scopes)
+          : `That connection has ${principal.scopes.join(" and ")} scope, and ${name} needs ${tool.scope}.`,
       ),
       outcome: "refused_scope",
       tool: known,
@@ -378,6 +481,8 @@ async function runTool(
         // The connection's scopes, as a ceiling for every action the tool
         // causes (token-scope-ceiling.md).
         scopes: principal.scopes,
+        ...(principal.instanceUrl ? { baseUrl: principal.instanceUrl } : {}),
+        ...(principal.billing ? { billing: principal.billing } : {}),
         ...(ring ? { ring } : {}),
       },
       name as ActionName,
@@ -398,7 +503,14 @@ async function runTool(
         durationMs: Math.round(performance.now() - startedAt),
       });
       return {
-        result: refusal(error.message),
+        result: {
+          ...refusal(
+            principal.canStepUp
+              ? stepUpRefusal(name, error.needs, principal.scopes, error.action)
+              : error.message,
+          ),
+          scopeShortfall: { needed: error.needs, action: error.action },
+        },
         outcome: "refused_scope",
         tool: known,
       };

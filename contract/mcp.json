@@ -73,8 +73,134 @@
       "example": {}
     },
     {
+      "name": "workspace.applyStartingTemplate",
+      "description": "Fill an empty workspace with one of the starting templates. A workspace that already holds goals is left as it is.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "type": "string",
+            "enum": [
+              "none",
+              "starter",
+              "company-onboarding",
+              "product-team"
+            ],
+            "description": "Which starting template to apply: none, starter, company-onboarding or product-team. A workspace that already holds goals is left as it is."
+          }
+        },
+        "required": [
+          "template"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "template": "none"
+      }
+    },
+    {
+      "name": "workspace.setupChecklist",
+      "description": "What is left to set up in this workspace, each step with the tool that does it. Reads what exists and stores nothing. Call it first in a new workspace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "scope": "read",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "example": {}
+    },
+    {
       "name": "workspace.reopenOnboarding",
       "description": "Offer the workspace's own setup again, keeping every answer it already holds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {}
+    },
+    {
+      "name": "billing.summary",
+      "description": "The plan, its status, and every plan's price as the payment provider states it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "scope": "read",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "example": {}
+    },
+    {
+      "name": "billing.startCheckout",
+      "description": "An address to pay at, to start a subscription on this plan.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "month",
+              "year"
+            ]
+          }
+        },
+        "required": [
+          "planKey",
+          "interval"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "planKey": "…",
+        "interval": "month"
+      }
+    },
+    {
+      "name": "billing.openPortal",
+      "description": "An address to manage cards and invoices, and to cancel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {}
+    },
+    {
+      "name": "billing.buyCredits",
+      "description": "An address to pay at, for the provider's pack of AI credits.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -114,6 +240,162 @@
       },
       "example": {
         "state": "active"
+      }
+    },
+    {
+      "name": "instance.finishSetup",
+      "description": "Finish setting up a new instance, as the setup wizard's last step does, optionally naming it. Only the instance's first administrator, and only once.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "instanceName": {
+            "description": "What the instance is called. Leave it out to keep the name the deployment gave it.",
+            "type": "string",
+            "maxLength": 120
+          }
+        }
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {}
+    },
+    {
+      "name": "instance.setRegistrationPolicy",
+      "description": "Choose who may create an account on this instance: only people who are invited, people with a company email address, or anyone.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "invite_only",
+              "company_domains",
+              "open"
+            ],
+            "description": "invite_only: only invited people. company_domains: people with a company email address. open: anyone."
+          }
+        },
+        "required": [
+          "policy"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "policy": "invite_only"
+      }
+    },
+    {
+      "name": "instance.setEmailVerification",
+      "description": "Choose whether a new account must confirm its email address before it signs in: auto asks for it when the instance can send mail, off never does.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "off"
+            ],
+            "description": "auto: confirm when the instance can send mail. off: never ask."
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "mode": "auto"
+      }
+    },
+    {
+      "name": "instance.rename",
+      "description": "Rename the instance, the name every screen, mail and agent connection shows. An empty name goes back to the one the deployment gave it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "The new name. Empty to use the deployment's name again."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "name": "…"
+      }
+    },
+    {
+      "name": "instance.setLanguage",
+      "description": "Choose the language a new workspace and a person with no language of their own start in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "A language code this release ships, such as en or id."
+          }
+        },
+        "required": [
+          "language"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "language": "…"
+      }
+    },
+    {
+      "name": "instance.setAgentSignIn",
+      "description": "Turn signing up and signing in from an AI agent on or off for this instance. The registration policy still decides who may have an account.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "true lets people sign in from their agent; false stops it."
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "scope": "write",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "enabled": false
       }
     },
     {
@@ -15189,6 +15471,127 @@
       },
       "example": {
         "url": "…"
+      }
+    },
+    {
+      "name": "account.startSignIn",
+      "description": "Starts signing a person in, or up, by email, without a token. The person gets one mail with a link; you get a two-digit number to show them, which they type on the page. Answers the same for every address. Once signed in, it asks the person instead for the scopes you name, for this session only and for a while, by mail to their own address. Then poll account.signInStatus from this same session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "description": "The person's own email address, as they gave it to you. Needed to sign in; ignored once signed in, when the mail goes to the account's own address.",
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "name": {
+            "description": "For somebody new: the name to show on their account. Ignored for an existing account.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "workspaceName": {
+            "description": "For somebody new: the name of the workspace to make for them. Ignored when they join or already have one.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "language": {
+            "description": "The language of the mail, as a code such as en or id.",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 20
+          },
+          "scopes": {
+            "description": "What the connection may do once signed in. read and write when absent. Ask for destructive only when the person wants to delete things. Once signed in, name every scope the session should hold, such as read, write, destructive, to ask the person for more for a while.",
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "write",
+                "destructive"
+              ]
+            }
+          },
+          "invitationToken": {
+            "description": "A personal invitation's token for this same address, when the person who invited them read it out to you. The person then joins without a mail. A shared workspace link is ignored.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "setupCode": {
+            "description": "Only on a new instance nobody has set up yet: the setup code the person who deployed it gave you. It makes their account the first one, without a mail. A wrong code answers SETUP_CODE_WRONG.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "scope": "none",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {}
+    },
+    {
+      "name": "account.signInStatus",
+      "description": "Where a sign-in or a request for more started from this session stands: pending, slow_down, signed_in, stepped_up, refused, expired or cancelled. Call it every pollSeconds. The first signed_in answer carries an agent token, once; this session is signed in from then on. stepped_up names the scopes this session now holds and until when.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The requestId account.startSignIn returned."
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
+      "scope": "none",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "example": {
+        "requestId": "…"
+      }
+    },
+    {
+      "name": "account.cancelSignIn",
+      "description": "Cancels a sign-in this session started and nobody has approved yet. Use it when the person says they did not ask for it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The requestId account.startSignIn returned."
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
+      "scope": "none",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "example": {
+        "requestId": "…"
       }
     }
   ],

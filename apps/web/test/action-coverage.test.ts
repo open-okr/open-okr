@@ -151,6 +151,10 @@ const NO_BROWSER_PATH: Readonly<Record<string, Reason>> = {
     apiOnly: true,
     why: "the Work Map composes its own reads for the map, the strip and the badges, and this answers a different shape for an API client",
   },
+  "workspace.setupChecklist": {
+    apiOnly: true,
+    why: "an agent asks what is left to set up (plan 0.12.0 T1); a person sees the same steps in the welcome wizard",
+  },
   "channels.listIdentities": {
     apiOnly: true,
     why: "a chat account is linked by its webhook when the member sends their code, which writes the same rows; this lists them for a script",

@@ -2,7 +2,7 @@
  * What a workspace archive holds, and what it must never hold
  * (TECHNICAL-PLAN §7.3, P6-T05a).
  *
- * **The list is the deliverable, not a detail of it.** There are 129 tables.
+ * **The list is the deliverable, not a detail of it.** There are 160 tables.
  * §7.3 says an archive carries every workspace row in dependency order with
  * "secrets, sessions, tokens, channel credentials and the audit chain excluded
  * by a policy list", and every one of those exclusions is there for a reason a
@@ -256,6 +256,12 @@ export const TABLE_POLICY: readonly TablePolicy[] = [
     table: "device_authorisations",
     decision: "exclude",
     reason: "A device login in progress. Short-lived and instance-bound.",
+  },
+  {
+    table: "agent_sign_in_requests",
+    decision: "exclude",
+    reason:
+      "A sign-in in progress. Short-lived, instance-bound, holds an encrypted address.",
   },
   {
     table: "sso_connections",
@@ -714,14 +720,6 @@ export const TABLE_POLICY: readonly TablePolicy[] = [
       "The health a cycle opened at. A baseline is a measurement taken at a moment and cannot be recomputed later.",
   },
   {
-    // Kept as an entry while the table exists, because the policy test checks
-    // the live database. Dropped in 0.12.0, and this entry with it.
-    table: "cycle_calibrations",
-    decision: "exclude",
-    reason:
-      "Retired since 0.2.0, not read since 0.11.0; dropped in 0.12.0. The person export still hands each author their notes until then.",
-  },
-  {
     table: "cycle_capacity_notes",
     decision: "export",
     reason: "The capacity judgement a room made, in its own words.",
@@ -766,14 +764,6 @@ export const TABLE_POLICY: readonly TablePolicy[] = [
     table: "kpi_records",
     decision: "export",
     reason: "Every KPI measurement, which is the KPI's whole history.",
-  },
-  {
-    // Kept as an entry while the table exists, because the policy test checks
-    // the live database. Dropped in 0.12.0 (K13), and this entry with it.
-    table: "kpi_shares",
-    decision: "exclude",
-    reason:
-      "Retired in 0.10.0, never written, not read since 0.11.0; dropped in 0.12.0. Shares live in access_bindings.",
   },
   {
     table: "performance_snapshots",
@@ -992,6 +982,12 @@ export const TABLE_POLICY: readonly TablePolicy[] = [
     table: "learnings",
     decision: "export",
     reason: "What a cycle taught, recorded where the next one will read it.",
+  },
+  {
+    table: "sample_records",
+    decision: "export",
+    reason:
+      "Which rows came from the sample company, so the moved workspace can still remove it. Every id it names is rewritten with the rows it names.",
   },
 ];
 

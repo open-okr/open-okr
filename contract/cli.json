@@ -49,6 +49,66 @@
       "pages": false
     },
     {
+      "name": "workspace applyStartingTemplate",
+      "action": "workspace.applyStartingTemplate",
+      "method": "POST",
+      "path": "/workspace/applyStartingTemplate",
+      "scope": "write",
+      "summary": "Fill an empty workspace with one of the starting templates. A workspace that already holds goals is left as it is.",
+      "flags": [
+        {
+          "name": "template",
+          "field": "template",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "none",
+            "starter",
+            "company-onboarding",
+            "product-team"
+          ]
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "workspace sampleRemovalPreview",
+      "action": "workspace.sampleRemovalPreview",
+      "method": "GET",
+      "path": "/workspace/sampleRemovalPreview",
+      "scope": "read",
+      "summary": "What removing the sample company would remove, keep and change, counted per kind. Empty when there is no sample to remove.",
+      "flags": [],
+      "pages": false
+    },
+    {
+      "name": "workspace removeSample",
+      "action": "workspace.removeSample",
+      "method": "POST",
+      "path": "/workspace/removeSample",
+      "scope": "destructive",
+      "summary": "Removes the sample company the setup wizard loaded: its people, spaces, goals, KPIs and sessions, in one step. Real goals are kept.",
+      "flags": [
+        {
+          "name": "expected",
+          "field": "expected",
+          "type": "object",
+          "required": true
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "workspace setupChecklist",
+      "action": "workspace.setupChecklist",
+      "method": "GET",
+      "path": "/workspace/setupChecklist",
+      "scope": "read",
+      "summary": "What is left to set up in this workspace, each step with the tool that does it. Reads what exists and stores nothing. Call it first in a new workspace.",
+      "flags": [],
+      "pages": false
+    },
+    {
       "name": "workspace reopenOnboarding",
       "action": "workspace.reopenOnboarding",
       "method": "POST",
@@ -244,6 +304,117 @@
           "field": "timezone",
           "type": "string",
           "required": false
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance finishSetup",
+      "action": "instance.finishSetup",
+      "method": "POST",
+      "path": "/instance/finishSetup",
+      "scope": "write",
+      "summary": "Finish setting up a new instance, as the setup wizard's last step does, optionally naming it. Only the instance's first administrator, and only once.",
+      "flags": [
+        {
+          "name": "instance-name",
+          "field": "instanceName",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance setRegistrationPolicy",
+      "action": "instance.setRegistrationPolicy",
+      "method": "POST",
+      "path": "/instance/setRegistrationPolicy",
+      "scope": "write",
+      "summary": "Choose who may create an account on this instance: only people who are invited, people with a company email address, or anyone.",
+      "flags": [
+        {
+          "name": "policy",
+          "field": "policy",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "invite_only",
+            "company_domains",
+            "open"
+          ]
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance setEmailVerification",
+      "action": "instance.setEmailVerification",
+      "method": "POST",
+      "path": "/instance/setEmailVerification",
+      "scope": "write",
+      "summary": "Choose whether a new account must confirm its email address before it signs in: auto asks for it when the instance can send mail, off never does.",
+      "flags": [
+        {
+          "name": "mode",
+          "field": "mode",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "auto",
+            "off"
+          ]
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance rename",
+      "action": "instance.rename",
+      "method": "POST",
+      "path": "/instance/rename",
+      "scope": "write",
+      "summary": "Rename the instance, the name every screen, mail and agent connection shows. An empty name goes back to the one the deployment gave it.",
+      "flags": [
+        {
+          "name": "name",
+          "field": "name",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance setLanguage",
+      "action": "instance.setLanguage",
+      "method": "POST",
+      "path": "/instance/setLanguage",
+      "scope": "write",
+      "summary": "Choose the language a new workspace and a person with no language of their own start in.",
+      "flags": [
+        {
+          "name": "language",
+          "field": "language",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "pages": false
+    },
+    {
+      "name": "instance setAgentSignIn",
+      "action": "instance.setAgentSignIn",
+      "method": "POST",
+      "path": "/instance/setAgentSignIn",
+      "scope": "write",
+      "summary": "Turn signing up and signing in from an AI agent on or off for this instance. The registration policy still decides who may have an account.",
+      "flags": [
+        {
+          "name": "enabled",
+          "field": "enabled",
+          "type": "boolean",
+          "required": true
         }
       ],
       "pages": false

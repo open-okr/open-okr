@@ -331,6 +331,7 @@ export const readPendingDevice = defineReadAction({
       id: z.uuid(),
       clientName: z.string(),
       requestedScopes: z.array(z.enum(TOKEN_SCOPES)),
+      requestedAudiences: z.array(z.enum(TOKEN_AUDIENCES)),
       expiresAt: z.string(),
     })
     .nullable(),
@@ -410,6 +411,7 @@ export const decideDevice = defineWriteAction({
             id: deviceAuthorisations.id,
             clientName: deviceAuthorisations.clientName,
             requestedScopes: deviceAuthorisations.requestedScopes,
+            requestedAudiences: deviceAuthorisations.requestedAudiences,
           });
 
         if (!row) {
@@ -437,6 +439,9 @@ export const decideDevice = defineWriteAction({
               clientName: row.clientName,
               approved: input.approve,
               scopes: row.requestedScopes,
+              // Every kind of token this approval lets the poll mint
+              // (agent-stdio.md §6, W2-8).
+              audiences: row.requestedAudiences,
             },
           },
         };

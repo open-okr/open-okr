@@ -1,4 +1,11 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  index,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { newId } from "../id.ts";
 import { workspaceMembers, workspaces } from "./workspaces.ts";
 
@@ -46,6 +53,12 @@ export const apiTokens = pgTable(
     prefix: text("prefix").notNull(),
     scopes: text("scopes").array().$type<TokenScope[]>().notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /**
+     * Days without use after which the token stops working (agent-sign-up.md
+     * D12, migration 0178). Null for every token minted before, so none
+     * changed meaning; an approved agent sign-in mints one with 90.
+     */
+    unusedExpiryDays: smallint("unused_expiry_days"),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     /** Why, when not by its owner: `admin` since 0.7.0 (migration 0152). */

@@ -73,6 +73,12 @@ export interface AgentServerConfig {
   /** What the server calls itself when a client asks. */
   readonly name: string;
   readonly version: string;
+  /**
+   * What the server tells a client at `initialize`: a short first step for the
+   * agent. Built from the catalogue by the caller, so it cannot name a tool
+   * that is not offered. Absent sends none.
+   */
+  readonly instructions?: string;
   readonly tools: readonly AgentTool[];
   readonly resources: readonly AgentResource[];
   readonly prompts: readonly AgentPrompt[];

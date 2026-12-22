@@ -186,3 +186,45 @@ describe("dismissing the Work Map pill", () => {
     expect(isAgentPromptDismissed(null, "session-1")).toBe(false);
   });
 });
+
+describe("the email sign-in path in the instructions (agent-sign-up.md S9)", () => {
+  const on = agentSetupMarkdown({
+    instanceName: "Northwind OKR",
+    origin,
+    endpoint,
+  });
+
+  it("leads with the email sign-in address, before any agent's step", () => {
+    const address = `${endpoint}?signin=email`;
+    expect(on).toContain(address);
+    expect(on.indexOf("?signin=email")).toBeGreaterThan(-1);
+    expect(on.indexOf("?signin=email")).toBeLessThan(
+      on.indexOf("## Connect your agent"),
+    );
+    expect(on.indexOf("?signin=email")).toBeLessThan(
+      on.indexOf("### Claude Code"),
+    );
+    expect(on).toContain("account.startSignIn");
+    expect(on).toContain("account.signInStatus");
+  });
+
+  it("never tells the agent to ask for a password", () => {
+    expect(on).not.toMatch(/password/i);
+  });
+
+  it("keeps the OAuth and token steps as the other way in", () => {
+    expect(on).toContain("Bearer <token>");
+    expect(on).toContain("### Claude Code");
+  });
+
+  it("leaves the email path out while the instance has it switched off", () => {
+    const off = agentSetupMarkdown({
+      instanceName: "Northwind OKR",
+      origin,
+      endpoint,
+      agentSignIn: false,
+    });
+    expect(off).not.toContain("?signin=email");
+    expect(off).toContain("### Claude Code");
+  });
+});

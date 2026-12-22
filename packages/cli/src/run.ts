@@ -70,6 +70,7 @@ function topHelp(contract: CliContract): string {
     "",
     "  okr <domain> <verb> [--flag value]",
     "  okr login --url <instance> [--token <token>] [--no-browser]",
+    "  okr login --url <instance> --mcp [--no-browser]   also an agent token for okr mcp",
     "  okr login --url <instance> --mcp-token <agent token>",
     "  okr mcp [--profile name]    a desktop agent's standard input and output",
     "  okr logout [--profile name]",
@@ -148,6 +149,17 @@ async function login(
   }
   const name = flags.profile ?? "default";
 
+  // `--mcp` asks the browser for both tokens, so it means a device login. Beside
+  // a token handed over it would be silently ignored, which is worse than saying so.
+  if (
+    flags.mcp !== undefined &&
+    (flags.token !== undefined || flags["mcp-token"] !== undefined)
+  ) {
+    return usage(
+      "--mcp asks the browser for both tokens. Leave out --token and --mcp-token, or leave out --mcp.",
+    );
+  }
+
   // An agent token for `okr mcp`, kept beside the profile's REST token rather
   // than in its place (agent-stdio.md T2).
   if (flags["mcp-token"]) {
@@ -192,12 +204,12 @@ async function mcp(
   const profile = readConfig(file).profiles[name];
   if (!profile) {
     return usage(
-      `No profile called "${name}". Run \`okr login --url <instance> --mcp-token <agent token>\` first.`,
+      `No profile called "${name}". Run \`okr login --url <instance> --mcp\` first, or \`okr login --url <instance> --mcp-token <agent token>\` for a token you minted by hand.`,
     );
   }
   if (!profile.mcpToken) {
     return usage(
-      `Profile "${name}" has no agent token. Mint one under Agent tokens in your account, then run \`okr login --url ${profile.url} --mcp-token <token>\`.`,
+      `Profile "${name}" has no agent token. Run \`okr login --url ${profile.url} --mcp\` and approve it in the browser, or mint one under Agent tokens in your account and run \`okr login --url ${profile.url} --mcp-token <token>\`.`,
     );
   }
   const refusal = bridgeUrlRefusal(profile.url);
@@ -247,9 +259,18 @@ async function deviceLogin(input: {
     ? input.flags.scopes.split(",").map((scope) => scope.trim())
     : [...DEFAULT_SCOPES];
 
+  // `--mcp`: one approval mints an agent token for `okr mcp` beside the script
+  // token (agent-stdio.md §6, W2-7).
+  const withAgent = input.flags.mcp !== undefined;
+
   let started: Awaited<ReturnType<typeof startDevice>>;
   try {
-    started = await startDevice(input.url, scopes, call);
+    started = await startDevice(
+      input.url,
+      scopes,
+      call,
+      withAgent ? ["rest", "mcp"] : undefined,
+    );
   } catch (error) {
     return failed(
       `Could not reach ${input.url}: ${
@@ -286,11 +307,27 @@ async function deviceLogin(input: {
     if (poll.kind === "granted") {
       saveProfile(
         input.name,
-        { url: input.url, token: poll.token },
+        {
+          url: input.url,
+          token: poll.token,
+          ...(poll.mcpToken ? { mcpToken: poll.mcpToken } : {}),
+        },
         input.file,
       );
+      const saved = `Saved profile "${input.name}" for ${input.url} (${tokenHint(poll.token)}).`;
+      if (!withAgent) {
+        return ok(saved);
+      }
+      if (!poll.mcpToken) {
+        // An instance mid-upgrade: a pod from before 0.12 answered and minted
+        // the script token only. Said, so it does not look like a working agent
+        // setup (agent-stdio.md §6.6).
+        return failed(
+          `${saved} The instance did not issue an agent token. Try again after the upgrade finishes.`,
+        );
+      }
       return ok(
-        `Saved profile "${input.name}" for ${input.url} (${tokenHint(poll.token)}).`,
+        `${saved} Saved the agent token too (${tokenHint(poll.mcpToken)}). Point a desktop agent at \`okr mcp\`.`,
       );
     }
     if (poll.kind === "ended") {

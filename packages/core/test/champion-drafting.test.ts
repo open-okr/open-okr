@@ -268,6 +268,64 @@ describe("with a drafter", () => {
     expect(await proposals()).toHaveLength(1);
   });
 
+  it("drafts once for a due date however many hourly runs fire (plan 0.12.0 Q2)", async () => {
+    await overdueGoal(6);
+    const { drafter, calls } = workingDrafter();
+    await runHourly(drafter);
+    await runHourly(drafter);
+    await runHourly(drafter);
+
+    expect(calls.filter((call) => call.startsWith("checkIn:"))).toHaveLength(1);
+    const pending = (await proposals()).filter(
+      (row) => row.status === "pending",
+    );
+    expect(pending).toHaveLength(1);
+  });
+
+  it("does not draft again for a due date whose draft was dismissed", async () => {
+    await overdueGoal(6);
+    const { drafter, calls } = workingDrafter();
+    await runHourly(drafter);
+
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update proposed_changes set status = 'dismissed' where workspace_id = $1",
+      [workspaceId],
+    );
+    await runHourly(drafter);
+
+    expect(calls.filter((call) => call.startsWith("checkIn:"))).toHaveLength(1);
+    expect(
+      (await proposals()).filter((row) => row.status === "pending"),
+    ).toHaveLength(0);
+  });
+
+  it("drafts once more when the next due date has passed", async () => {
+    const goalId = await overdueGoal(6);
+    const { drafter, calls } = workingDrafter();
+    await runHourly(drafter);
+
+    // The first draft is from a due date that is now long gone, and the goal
+    // has a newer due date that has also passed.
+    const wb = await workerDb();
+    await wb.admin.query(
+      `update proposed_changes set status = 'dismissed',
+              created_at = created_at - interval '30 days'
+        where workspace_id = $1`,
+      [workspaceId],
+    );
+    await wb.admin.query(
+      "update goals set next_check_in_at = now() - interval '2 days' where id = $1",
+      [goalId],
+    );
+    await runHourly(drafter);
+
+    expect(calls.filter((call) => call.startsWith("checkIn:"))).toHaveLength(2);
+    expect(
+      (await proposals()).filter((row) => row.status === "pending"),
+    ).toHaveLength(1);
+  });
+
   it("records what the run spent", async () => {
     await overdueGoal(6);
     const { drafter } = workingDrafter();

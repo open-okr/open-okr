@@ -109,12 +109,12 @@ function startLogin(args: readonly string[]): RunningLogin {
 
 const storedProfiles = (): Record<
   string,
-  { url: string; token: string } | undefined
+  { url: string; token: string; mcpToken?: string } | undefined
 > => {
   try {
     return (
       JSON.parse(readFileSync(configFile, "utf8")) as {
-        profiles: Record<string, { url: string; token: string }>;
+        profiles: Record<string, { url: string; token: string; mcpToken?: string }>;
       }
     ).profiles;
   } catch {
@@ -169,6 +169,13 @@ test("acceptance: a signed-out terminal ends up holding a scoped token", async (
   // them: read only, because read only is what the terminal asked for.
   await expect(page.getByText("read", { exact: true })).toBeVisible();
   await expect(page.getByText("write", { exact: true })).toHaveCount(0);
+  // A plain login asks for a script token alone (agent-stdio.md §6).
+  await expect(page.getByTestId("device-audiences").locator("li")).toHaveCount(
+    1,
+  );
+  await expect(page.getByTestId("device-audiences")).toContainText(
+    "A script token",
+  );
 
   await page.getByRole("button", { name: "Authorise this terminal" }).click();
   await expect(page.getByRole("status")).toContainText("can now act as you", {
@@ -268,4 +275,40 @@ test("a code typed instead of followed reaches the same request", async () => {
     timeout: 15_000,
   });
   expect((await login.finished).code).toBe(1);
+});
+
+/**
+ * 0.12.0 W2 (agent-stdio.md §6): `okr login --mcp` gets an agent token from the
+ * same approval, so nobody copies one by hand.
+ */
+test("an --mcp login names both kinds of token and stores both", async () => {
+  const login = startLogin([
+    "--url",
+    base,
+    "--profile",
+    "agent",
+    "--scopes",
+    "read",
+    "--mcp",
+    "--no-browser",
+  ]);
+  const printed = await login.link;
+
+  await goTo(page, printed.slice(printed.indexOf("/account/device")));
+  const audiences = page.getByTestId("device-audiences");
+  await expect(audiences).toContainText("A script token", { timeout: 10_000 });
+  await expect(audiences).toContainText("An agent token");
+  await expect(audiences).toContainText("okr mcp");
+
+  await page.getByRole("button", { name: "Authorise this terminal" }).click();
+  await expect(page.getByRole("status")).toContainText("can now act as you", {
+    timeout: 15_000,
+  });
+
+  const result = await login.finished;
+  expect(result.code).toBe(0);
+  const stored = storedProfiles().agent;
+  expect(stored?.token ?? "").toMatch(/^okr_rest_/);
+  expect(stored?.mcpToken ?? "").toMatch(/^okr_mcp_/);
+  expect(result.err).not.toContain(stored?.mcpToken ?? "-");
 });

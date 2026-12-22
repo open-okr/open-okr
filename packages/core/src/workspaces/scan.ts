@@ -20,6 +20,8 @@ export interface LiveWorkspace {
   readonly slug: string;
   /** The workspace's own clock, `UTC` when it has none. */
   readonly timezone: string;
+  /** `active`, `read_only` or `frozen`: whether a write would be refused. */
+  readonly state: "active" | "read_only" | "frozen";
 }
 
 export async function listLiveWorkspaces(
@@ -31,6 +33,7 @@ export async function listLiveWorkspaces(
         id: workspaces.id,
         slug: workspaces.slug,
         settings: workspaces.settings,
+        state: workspaces.state,
       })
       // openokr:allow-raw-read: the system scan has no acting member to authorise; it lists tenants before any is known.
       .from(workspaces)
@@ -42,6 +45,7 @@ export async function listLiveWorkspaces(
     return {
       id: row.id,
       slug: row.slug,
+      state: row.state,
       timezone:
         typeof timezone === "string" && timezone !== "" ? timezone : "UTC",
     };

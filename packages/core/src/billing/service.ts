@@ -56,6 +56,8 @@ export async function recordBillingRequest(
     readonly actor: ActorInput;
     readonly action: string;
     readonly payload: Record<string, unknown>;
+    /** The surface it came through. Absent for a browser. */
+    readonly channel?: string;
   },
 ): Promise<void> {
   await runOperation(
@@ -64,6 +66,7 @@ export async function recordBillingRequest(
       action: input.action,
       workspaceId: input.workspaceId,
       actor: input.actor,
+      ...(input.channel ? { channel: input.channel } : {}),
       async execute({ workspaceId }) {
         return {
           result: undefined,

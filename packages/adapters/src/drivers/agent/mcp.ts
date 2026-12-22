@@ -58,6 +58,9 @@ export class McpAgentServer implements AgentServerPort {
           resources: {},
           prompts: {},
         },
+        ...(this.#config.instructions
+          ? { instructions: this.#config.instructions }
+          : {}),
       },
     );
 

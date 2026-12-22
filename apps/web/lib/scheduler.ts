@@ -54,6 +54,7 @@ import {
   METRIC,
   measureAllWorkspaces,
   outboxRetentionDays,
+  purgeFinishedAgentSignInRequests,
   purgeStaleSignInAttempts,
   purgeWebhookDeliveries,
   recheckSSODomains,
@@ -67,6 +68,7 @@ import {
   sweepTrials,
 } from "@openokr/core";
 import { schedulerMode } from "./background-work";
+import { getCache } from "./cache";
 import { getDns } from "./dns";
 import { drafterForAgent } from "./drafter";
 import { runFlowyteamImportFromJob } from "./flowyteam";
@@ -117,7 +119,41 @@ export interface SchedulableWorkspace {
   readonly slug: string;
   /** The workspace's own timezone, `UTC` when it has never set one. */
   readonly timezone: string;
+  /**
+   * Whether writes are accepted. Absent counts as `active`, so a caller that
+   * does not know the state keeps today's behaviour.
+   */
+  readonly state?: "active" | "read_only" | "frozen";
 }
+
+/**
+ * The per-workspace runs that still run when the workspace is frozen or
+ * read-only. Every other one goes through `callAction` or `runOperation`, and
+ * the freeze overlay (`operation.ts`, step 0) refuses a non-recovery action
+ * there, so running it only produces a failed count on every tick for as long
+ * as the workspace stays closed (plan 0.11.1 Q6).
+ *
+ * - `audit.chain`: calls `chainWorkspace` directly, no Operation. A frozen
+ *   workspace still has unchained audit rows, and the trail must stay
+ *   verifiable.
+ * - `webhooks.purgeDeliveries`: a direct retention delete of delivery
+ *   bookkeeping, no Operation. Retention does not pause with a freeze.
+ *
+ * Not listed, because they are instance runs and never reach the workspace
+ * loop this set guards: `auth.purgeSignInAttempts`,
+ * `auth.purgeAgentSignInRequests` (a request has no workspace to be frozen
+ * until it completes), and the other `instance: true` runs.
+ *
+ * Skipped, because they write through an Operation the overlay refuses
+ * (none of these names is a recovery action in `freeze.ts`): the agents,
+ * `notifications.drainBatches`, `blobs.reapOrphans`,
+ * `channels.sweepMessageLog`, `connections.sweepToolCalls`,
+ * `cycles.sweepEnded` and `sso.recheckDomains`.
+ */
+const RUNS_KEPT_WHEN_NOT_ACTIVE: ReadonlySet<ScheduledRun["action"]> = new Set([
+  "audit.chain",
+  "webhooks.purgeDeliveries",
+]);
 
 /**
  * One recurring run: which job triggers it, and what it does to a workspace.
@@ -152,6 +188,13 @@ export interface ScheduledRun {
     | "outbox.purge"
     // Sign-in counters nobody touched for 30 days (account-lockout.md D16).
     | "auth.purgeSignInAttempts"
+    // Agent sign-in requests finished more than an hour ago (agent-sign-up.md
+    // §3.2). They hold an encrypted address and nothing reads them after.
+    | "auth.purgeAgentSignInRequests"
+    // Cache rows past their lifetime: one for each address that ever called a
+    // rate-limited door, and one for each agent that said hello and never
+    // signed in (agent-sign-up.md §7.2).
+    | "cache.sweep"
     // Instance housekeeping too, and each does nothing with the cloud flag off:
     // giving workspaces from before the flag a tenant record, and refreshing the
     // usage figures the console and the plan screen read.
@@ -280,6 +323,26 @@ const OUTBOX_PURGE_CRON = "0 4 * * *";
  */
 const SIGN_IN_PURGE_JOB = "auth.purgeSignInAttempts";
 const SIGN_IN_PURGE_CRON = "30 4 * * *";
+
+/**
+ * The agent sign-in requests' purge (agent-sign-up.md §3.2, plan 0.12.0 S2).
+ * Hourly at a quarter past, a minute no other hourly job takes. Hourly rather
+ * than daily because a request lives fifteen minutes and holds an encrypted
+ * address: a finished one should be gone within about two hours, not a day.
+ * Instance-level: a request has no workspace until it completes, and the
+ * migration's purge key, not a tenant setting, decides which rows go.
+ */
+const AGENT_SIGN_IN_PURGE_JOB = "auth.purgeAgentSignInRequests";
+const AGENT_SIGN_IN_PURGE_CRON = "15 * * * *";
+
+/**
+ * Expired cache rows (plan 0.12.0 S5). Hourly at five to, a minute no other
+ * hourly job takes. Reads skip an expired row, so a missed sweep costs space
+ * and nothing else. Hourly because a caller with no account can write one with
+ * every `initialize`, and those should not wait for the night.
+ */
+const CACHE_SWEEP_JOB = "cache.sweep";
+const CACHE_SWEEP_CRON = "55 * * * *";
 
 /**
  * The agent tool call record's retention (agent-tool-calls.md D12, plan 0.7.0
@@ -466,6 +529,18 @@ export const SCHEDULED_RUNS: readonly ScheduledRun[] = [
     instance: true,
   },
   {
+    job: AGENT_SIGN_IN_PURGE_JOB,
+    action: "auth.purgeAgentSignInRequests",
+    cron: AGENT_SIGN_IN_PURGE_CRON,
+    instance: true,
+  },
+  {
+    job: CACHE_SWEEP_JOB,
+    action: "cache.sweep",
+    cron: CACHE_SWEEP_CRON,
+    instance: true,
+  },
+  {
     job: ERASURE_REMINDER_JOB,
     action: "cloud.remindErasure",
     cron: ERASURE_REMINDER_CRON,
@@ -573,6 +648,14 @@ export async function runScheduledJob(
     if (
       run.localHour !== undefined &&
       localHourIn(workspace.timezone, now) !== run.localHour
+    ) {
+      skipped++;
+      continue;
+    }
+    if (
+      workspace.state !== undefined &&
+      workspace.state !== "active" &&
+      !RUNS_KEPT_WHEN_NOT_ACTIVE.has(run.action)
     ) {
       skipped++;
       continue;
@@ -696,6 +779,22 @@ async function runInstance(run: ScheduledRun): Promise<void> {
     const { filled } = await fillAlignmentScores(getPool());
     if (filled > 0) {
       log(`alignment.fillScores stored ${filled} alignment score(s)`);
+    }
+    return;
+  }
+  if (run.action === "auth.purgeAgentSignInRequests") {
+    const purged = await purgeFinishedAgentSignInRequests(getPool());
+    if (purged > 0) {
+      log(
+        `auth.purgeAgentSignInRequests removed ${purged} agent sign-in request(s)`,
+      );
+    }
+    return;
+  }
+  if (run.action === "cache.sweep") {
+    const swept = await getCache().sweep();
+    if (swept > 0) {
+      log(`cache.sweep removed ${swept} expired cache row(s)`);
     }
     return;
   }
@@ -946,7 +1045,7 @@ export function startScheduler(): PgBossJobQueue | null {
             now: () => new Date(),
             onWorkspaceError(job, workspace, error) {
               logError(
-                `${job.job} failed for ${workspace.slug}: ${reason(error)}`,
+                `${job.job} failed for workspace ${workspace.id}: ${reason(error)}`,
               );
               // An action the run called has usually reported it already;
               // this adds the job name to that report (error-reporting.md D2).

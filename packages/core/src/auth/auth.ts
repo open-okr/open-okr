@@ -27,6 +27,7 @@ import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
+import { acceptInvitationByLinkId } from "../actions/invitations.ts";
 import { callAction } from "../actions/registry.ts";
 import { recordInstanceAuditEvent } from "../audit/instance-chain.ts";
 import { isDemoAccount } from "../demo/persona-list.ts";
@@ -1363,6 +1364,11 @@ export function createAuth(options: AuthOptions) {
             // Whoever runs the wizard is the operator who deployed it, so
             // there is nobody to prove the address to.
             const setup = await readSetupState(options.pool);
+            const claimAuthority = currentProvisioningAuthority();
+            const claimCode =
+              claimAuthority?.kind === "agent_sign_in"
+                ? claimAuthority.setupCode
+                : undefined;
             if (!setup.configured && !setup.hasUser) {
               // **The claim needs the setup code** (docs/design/setup-code.md
               // D7, D8). Here, beside the rule it narrows, so no route that
@@ -1370,10 +1376,12 @@ export function createAuth(options: AuthOptions) {
               // claimed instance never reads the header. Not 403, for the
               // reason the registration refusal below gives.
               if (options.setupCode) {
+                // An agent's claim carries the code in its authority rather
+                // than a header (plan 0.12.0 S8); the check is the same.
                 const verdict = await checkSetupCode(
                   options.pool,
                   options.secret,
-                  hookContext?.headers?.get(SETUP_CODE_HEADER),
+                  claimCode ?? hookContext?.headers?.get(SETUP_CODE_HEADER),
                   options.setupCode.environmentCode,
                 );
                 if (verdict !== "ok") {
@@ -1388,6 +1396,17 @@ export function createAuth(options: AuthOptions) {
                 }
               }
               return { data: { ...user, emailVerified: true } };
+            }
+
+            // **A claim that lost** (plan 0.12.0 S8). An agent's setup code
+            // claims an unclaimed instance and nothing else: once anybody has
+            // an account, the authority exception below must not admit a
+            // second account past the policy.
+            if (claimCode !== undefined) {
+              throw new APIError("UNPROCESSABLE_ENTITY", {
+                message: "This instance is already set up.",
+                code: "ALREADY_SET_UP",
+              });
             }
 
             // **An invitation is the exception, and the only one** (P6-G06b).
@@ -1577,6 +1596,34 @@ export function createAuth(options: AuthOptions) {
             // would hand her a private workspace of her own that nobody ever
             // opens. The caller does the attaching, inside its own operation.
             if (authority?.kind === "demo") {
+              return;
+            }
+
+            // **An agent sign-in makes the person's own workspace** (agent-
+            // sign-up.md D5, D7, plan 0.12.0 S3b), through the same call the
+            // web's sign-up reaches below, named as the person asked. Not
+            // held for a trusted domain: an agent has no `/join` page to
+            // offer one on, and the person asked for a workspace.
+            if (authority?.kind === "agent_sign_in") {
+              // **An invited person joins instead** (plan 0.12.0 S6): the
+              // invitation comes in the authority rather than a cookie, and
+              // the same acceptance runs. No workspace of their own, even
+              // when it fails: the request service then refuses the request
+              // rather than leave a stray empty workspace.
+              if (authority.join) {
+                await acceptInvitationByLinkId(
+                  { pool: options.pool },
+                  { ...authority.join, userId: user.id },
+                ).catch(() => undefined);
+                return;
+              }
+              await provisionWorkspaceForUser(
+                options.pool,
+                { id: user.id, name: user.name },
+                authority.workspaceName
+                  ? { name: authority.workspaceName }
+                  : {},
+              );
               return;
             }
 

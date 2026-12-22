@@ -82,8 +82,21 @@ export async function POST(request: NextRequest): Promise<Response> {
   });
 
   if (grant.kind === "granted") {
-    // The only time this token exists outside the terminal that asked for it.
-    return json({ data: { token: grant.token, name: grant.name } }, 200);
+    // The only time these tokens exist outside the terminal that asked for
+    // them. `token` and `name` are the `rest` token, present exactly when it
+    // was asked for, so an `okr` from before 0.12 reads what it always read;
+    // `mcpToken` and `mcpName` sit beside them (agent-stdio.md §6, W2-6).
+    const data: Record<string, string> = {};
+    for (const one of grant.tokens) {
+      if (one.audience === "rest") {
+        data.token = one.token;
+        data.name = one.name;
+      } else if (one.audience === "mcp") {
+        data.mcpToken = one.token;
+        data.mcpName = one.name;
+      }
+    }
+    return json({ data }, 200);
   }
   return json({ error: REFUSALS[grant.kind] }, 400);
 }

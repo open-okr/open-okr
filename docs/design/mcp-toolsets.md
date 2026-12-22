@@ -65,8 +65,8 @@ by them.
 | Importer only (they keep a source author and date) | `people.importMember`, `subscriptions.importWatcher`, `goals.importCheckIn`, `comments.importComment`, `comments.replaceImportedBody`, `blobs.prepareImport`, `imports.startRun`, `imports.finishRun` |
 | Scheduler and housekeeping | `notifications.drainBatches`, `blobs.reapOrphans`, `channels.sweepMessageLog` |
 | The copilot's own bookkeeping | `copilot.recordAnswer`, `copilot.completeRun`, `copilot.recordProposal` |
-| Registration and the key check | `workspace.provision`, `ai.recordCredentialCheck` |
-| Billing and the workspace's own lifecycle | `billing.summary`, `billing.startCheckout`, `billing.openPortal`, `billing.buyCredits`, `billing.changePlan`, `billing.settleEnded`, `workspace.changePlan`, `workspace.setLifecycle` |
+| Registration and the key check | `workspace.provision`, `ai.recordCredentialCheck`. A connected agent still cannot create another workspace. Signing up or signing in from an agent goes through three tools outside the registry, like `search` and `fetch`: `account.startSignIn`, `account.signInStatus` and `account.cancelSignIn`, answered with no token at `/api/mcp?signin=email` (plan 0.12.0 S5, [agent-sign-up](agent-sign-up.md) §7). They belong to no toolset: they are listed before sign-in only, and `contract/mcp.json` carries them after every other tool with `scope` `none` |
+| Billing that moves money or the plan, and the workspace's own lifecycle | `billing.changePlan`, `billing.settleEnded`, `workspace.changePlan`, `workspace.setLifecycle`. `billing.summary` and the three payment-link actions came back in plan 0.12.0 T4 (§2.3a) |
 | Refused to every token by design (§8.2 "a token cannot administer tokens") | `tokens.create`, `tokens.revoke`, `tokens.approveDevice`, `tokens.pendingDevice` |
 | AI assists, which answer null to every agent because the agent path carries no drafter (agent-surface.md §5.1). Added 30 October 2026, MCP audit finding 16 | `goals.draftObjective`, `goals.rewriteKeyResult`, `goals.decomposeKeyResult`, `goals.suggestMeasure`, `goals.suggestParent`, `goals.draftRetrospective`, `goals.parseFilter`, `kpis.suggest`, `kpis.narrateTrend`, `comments.summarise`, `blockers.summarise`, `sessions.clusterRetro`, `sessions.draftMinutes`, `sessions.narrateDiagnostic`, `sessions.narrateDigest`, `imports.proposeMapping`, `copilot.availability` |
 
@@ -81,18 +81,19 @@ A toolset is a named slice of the catalogue, cut by the job a person does.
 | Toolset | Holds | Tools |
 |---|---|---|
 | `core` | What a member does every week: search and fetch, goals and key results, publishing and approving a drafted objective, check-ins and acknowledgement, the review inbox, notifications, comments, KPIs read and record, tasks, initiatives, documents, the blocker board, my sessions, the planning workflow read that a prompt cites, and checking an unsaved draft, the member's own check-in streak, and a quick confidence update (plan 0.7.0 O4) | 63 |
-| `work` | The rest of everyday work: targets and history, dependencies on key results, KPI trees and recovery, checklists, attachments, reactions, the copilot | 78 |
-| `facilitation` | Running the rhythm: preparing, running remotely and following up sessions, the planning workflow, cycles, alignment, dependencies, decisions, closing | 91 |
+| `setup` | The first-day steps of a new workspace: the setup checklist, a starting template, rename and time zone, the check-in rhythm, a practice profile, an invitation link, the member's own profile, finishing onboarding (plan 0.12.0 T2), and the plan read with the three payment links (T4). Offered by default beside `core`, because a connection made by sign-up cannot have chosen `?toolsets=` in advance | 13 |
+| `work` | The rest of everyday work: targets and history, dependencies on key results, KPI trees and recovery, checklists, attachments, reactions, the copilot | 81 |
+| `facilitation` | Running the rhythm: preparing, running remotely and following up sessions, the planning workflow, cycles, alignment, dependencies, decisions, closing | 96 |
 | `room` | The live room's own moves: private votes and their reveal, the mic, pulse, kudos, retro notes, anonymous process-health answers | 16 |
-| `admin` | Workspace, people, spaces, roles, invitations, settings, audit, agents, practice, nudges, exports | 83 |
+| `admin` | Workspace, people, spaces, roles, invitations, settings, audit, agents, practice, nudges, exports | 79 |
 | `integrations` | AI providers, chat channels, single sign-on, spreadsheet imports | 53 |
-| `all` | Every agent-surface tool | 380 |
+| `all` | Every agent-surface tool | 401 |
 
 Chosen in the address the client is configured with, so it works with every
 client and needs no new column:
 
 ```
-https://okr.example/api/mcp                       -> core
+https://okr.example/api/mcp                       -> core,setup
 https://okr.example/api/mcp?toolsets=core,facilitation
 https://okr.example/api/mcp?toolsets=all
 ```
@@ -104,11 +105,22 @@ https://okr.example/api/mcp?toolsets=all
 | Toolsets compose with scopes: the list is the intersection | A read-only token on `admin` sees the admin reads only |
 | `search` and `fetch` are in every toolset | Research connectors need them, and they are permission-filtered already |
 | Every tool a prompt cites is in `core` | A prompt that tells the agent to call a tool it cannot see is broken |
-| Every agent-surface tool is in exactly one of `core`, `work`, `facilitation`, `room`, `admin`, `integrations` | A new action fails the build until somebody places it |
+| Every agent-surface tool is in exactly one of `core`, `setup`, `work`, `facilitation`, `room`, `admin`, `integrations` | A new action fails the build until somebody places it |
 | No toolset holds more than 128 tools | Several clients cap there and drop the rest silently |
 
 The token screen's configuration snippet gains one line explaining
 `?toolsets=` and showing the `all` form.
+
+### 2.3a The `setup` toolset (plan 0.12.0 T2)
+
+| Change | Why |
+|---|---|
+| Seventh toolset `setup`, in the default with `core` | An agent that signs up gets the steps of a new workspace without editing the server address |
+| Moved from `admin`: `workspace.rename`, `workspace.finishOnboarding`, `people.updateOwnProfile`, `invitations.createPersonalLink`, `settings.updateWorkspaceGeneral`, `practice.applyProfile`. Moved from `facilitation`: `rhythm.update` | These are the welcome wizard's own writes |
+| New: `workspace.setupChecklist` (T1) and `workspace.applyStartingTemplate` (T3) | The checklist says what is left and which tool does it. The template was a direct call in the wizard |
+| New (T4): `billing.summary`, `billing.startCheckout`, `billing.openPortal`, `billing.buyCredits` | An agent that signs up can say what the plan is and hand over the address to pay at. Each only returns an address on the payment provider's page, so a call spends nothing. Placed in `setup` so the default connection has them. `billing.changePlan`, `billing.settleEnded`, `workspace.changePlan` and `workspace.setLifecycle` stay off the surface. Self-hosted, with no billing provider, they refuse as the screens do |
+| New (S8): `instance.finishSetup`, `instance.setRegistrationPolicy`, `instance.setEmailVerification`, `instance.rename`, `instance.setLanguage`, `instance.setAgentSignIn` | The first administrator of a fresh self-hosted instance sets it up from an agent (agent-sign-up.md §12). Only the instance administrator may call them. **On a cloud they are not listed and a call answers as an unknown tool**, because there the operator decides |
+| Permission is unchanged | Every tool is checked by `can()` as before, so a member who may not rename the workspace is refused |
 
 ### 2.4 Revision of 30 October 2026
 
@@ -127,10 +139,10 @@ From the MCP audit (`docs/audits/mcp-audit-2026-10-29.md`, findings 7, 11, 13, 1
 
 | Connection | Tools today | Tools after |
 |---|---|---|
-| Full token, no toolsets named | 415 | 62 (63 since O4) |
+| Full token, no toolsets named | 415 | 62 (63 since O4, 72 since the `setup` toolset) |
 | Read-only token, no toolsets named | 415 | 38 |
 | Full token, `core,work` | 415 | 140 |
-| Full token, `all` | 415 | 380 |
+| Full token, `all` | 415 | 397 (380 when this was written) |
 
 `core` is about 41 KB instead of 280 KB.
 
@@ -148,7 +160,7 @@ From the MCP audit (`docs/audits/mcp-audit-2026-10-29.md`, findings 7, 11, 13, 1
 ```
 Given a token with read, write and destructive scope
 When an agent calls tools/list on /api/mcp with no toolsets named
-Then it receives the 63 core tools
+Then it receives the 63 core tools and the 9 setup tools
 And search, fetch and every tool a prompt cites are among them
 ```
 

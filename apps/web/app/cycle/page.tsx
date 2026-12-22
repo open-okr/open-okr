@@ -885,7 +885,6 @@ export default async function CyclePage({
                   })),
                 )}
                 streak={cadence.streak}
-                calibration={workflow.calibration}
               />
             </div>
           ) : null}

@@ -5,6 +5,8 @@ import {
   deploymentInstanceName,
   erasureDateFor,
   isCloudEnabled,
+  isInstanceAdministrator,
+  readAgentSignInSwitch,
   readInstanceName,
   readRegistrationPolicy,
   readUpdateCheck,
@@ -27,6 +29,7 @@ import { schedulerNotice } from "../../../lib/scheduler-status";
 import { tenantFloor } from "../../../lib/tenant-floor";
 import { getTranslations } from "../../../lib/translations";
 import { requireWorkspace } from "../../../lib/workspace";
+import { AgentSignInCard } from "./agent-sign-in-card";
 import { CloseWorkspaceCard } from "./close-workspace-card";
 import { ConsoleMailNotice } from "./console-mail-notice";
 import { saveEmailConfirmation } from "./email-confirmation-actions";
@@ -35,6 +38,7 @@ import { InstanceHealthNotice } from "./instance-health-notice";
 import { InstanceNameCard } from "./instance-name-card";
 import { LimitsCard, type WorkspaceLimits } from "./limits-card";
 import { RegistrationCard } from "./registration-card";
+import { SampleCompanyCard } from "./sample-company-card";
 import { SetupCard } from "./setup-card";
 import { UpdateCheckCard } from "./update-check-card";
 import { WorkspaceStateCard } from "./workspace-state-card";
@@ -69,24 +73,38 @@ export default async function GeneralSettingsPage() {
   // is the operator's rather than any customer's, and not fatal when the
   // settings cannot be read: the card is left out rather than the page.
   const cloud = await isCloudEnabled(getPool()).catch(() => true);
-  const instanceName = cloud
+  // Every instance card is for an instance administrator only: a `full`
+  // member of the instance's first workspace (agent-sign-up.md §19 Q4). The
+  // owner of any other workspace sees the workspace half of this page and
+  // none of the instance group, because each card's action would refuse them.
+  const instanceCardsShown =
+    !cloud &&
+    (await isInstanceAdministrator(getPool(), session.user.id).catch(
+      () => false,
+    ));
+  const instanceName = !instanceCardsShown
     ? null
     : await readInstanceName(getPool()).catch(() => null);
-  const instanceLanguage = cloud
+  const instanceLanguage = !instanceCardsShown
     ? null
     : await resolveInstanceDefaultLanguage(getPool()).catch(() => null);
   // Who may register (docs/design/registration-policy.md). Absent on a cloud
   // like the name, and left out rather than failing the page.
-  const registration = cloud
+  const registration = !instanceCardsShown
     ? null
     : await readRegistrationPolicy(getPool()).catch(() => null);
   // docs/design/version-footer.md §4. Absent on a managed cloud, like the
   // name, and left out rather than failing the page when it cannot be read.
-  const updateCheck = cloud
+  const updateCheck = !instanceCardsShown
     ? null
     : await readUpdateCheck(getPool()).catch(() => null);
+  // Plan 0.12.0 S8 (agent-sign-up.md §9). Beside Registration, for the
+  // instance administrator only, and left out rather than failing the page.
+  const agentSignIn = !instanceCardsShown
+    ? null
+    : await readAgentSignInSwitch(getPool()).catch(() => null);
   // Plan 0.8.0 S4. On a cloud the operator decides (Q12), so absent there.
-  const emailConfirmation = cloud
+  const emailConfirmation = !instanceCardsShown
     ? null
     : await resolveEmailConfirmation(getPool()).catch(() => null);
 
@@ -122,6 +140,22 @@ export default async function GeneralSettingsPage() {
   const canManage =
     (await resolveAccessLevelFor(workspace.workspaceId, workspace.memberId)) >=
     ACCESS_LEVELS.full;
+  // Drawn only while a sample is there to remove (design S13), and only for
+  // somebody the removal would answer. A failed read hides the card rather
+  // than the page: it is an offer, and the dialog reads afresh anyway.
+  const sampleOpen = canManage
+    ? await callAction(
+        {
+          pool: getPool(),
+          workspaceId: workspace.workspaceId,
+          actor: { kind: "human", userId: session.user.id },
+        },
+        "workspace.sampleRemovalPreview",
+        {},
+      )
+        .then((plan) => plan.loadIds.length > 0)
+        .catch(() => false)
+    : false;
   const closeCard = !owns ? null : hold?.kind === "closed" ? (
     <CloseWorkspaceCard
       mode="closed"
@@ -147,6 +181,7 @@ export default async function GeneralSettingsPage() {
     instanceName ||
     instanceLanguage ||
     registration ||
+    agentSignIn ||
     emailConfirmation ||
     updateCheck;
   const groupHeading =
@@ -216,6 +251,12 @@ export default async function GeneralSettingsPage() {
               source={registration.source}
             />
           ) : null}
+          {agentSignIn ? (
+            <AgentSignInCard
+              enabled={agentSignIn.enabled}
+              source={agentSignIn.source}
+            />
+          ) : null}
           {emailConfirmation ? (
             <EmailConfirmationCard
               confirmation={emailConfirmation}
@@ -235,6 +276,7 @@ export default async function GeneralSettingsPage() {
        * for `onboardingDone` is true, so only a stored `false` is pending.
        */}
       <SetupCard done={read.settings.onboardingDone !== false} />
+      {sampleOpen ? <SampleCompanyCard /> : null}
       {/*
        * The freeze switch (P6-G25). `workspace.setState` shipped at P2-T09 and
        * no screen ever called it, so P6-T07's rehearsal runbook asked an

@@ -34,6 +34,12 @@ export const ACTIVITY_PAYLOAD_SCHEMAS = {
   // audit row beside it names the region.
   "workspace.adopted": z.object({}),
   "workspace.renamed": z.object({ from: z.string(), to: z.string() }),
+  // docs/design/sample-data-removal.md S9. The counts, for the sentence; the
+  // audit row beside it carries the rest.
+  "workspace.sample_removed": z.object({
+    goals: z.number(),
+    members: z.number(),
+  }),
   // P6-G26. No payload: the fact is the event, and who did it is on the
   // audit row beside it.
   "workspace.onboarded": z.object({}),
@@ -923,6 +929,11 @@ export const PRIVATE_ACTIVITY_KINDS: ReadonlySet<string> = new Set([
   "connection.ended_by_admin",
   // Housekeeping with no reader on the feed (plan 0.7.0 A2).
   "connection.tool_calls_swept",
+  // The same, for the other scheduled sweeps (plan 0.12.0 Q5). Old rows stay
+  // in the table and drop out of the feed because the filter is on the read.
+  "notifications.drained",
+  "blob.reaped",
+  "channel.log_swept",
   // A webhook is an administrator's configuration of where workspace events
   // go (outbound-webhooks.md W11). The audit row is the record, and the feed
   // is where the workspace reads about its OKRs.
@@ -934,6 +945,28 @@ export const PRIVATE_ACTIVITY_KINDS: ReadonlySet<string> = new Set([
   "webhook.redelivered",
   "webhook.turned_off",
 ]);
+
+/**
+ * Kinds the feed hides only when the system wrote them (plan 0.12.0 Q5).
+ *
+ * A scheduled agent run is housekeeping and the run log in Admin > Agents is
+ * where it is read. The same kind written for a run somebody started by hand
+ * is news, so the actor decides.
+ */
+export const SYSTEM_PRIVATE_ACTIVITY_KINDS: ReadonlySet<string> = new Set([
+  "agent.run_completed",
+]);
+
+/**
+ * True when the feed never shows this activity. One answer for the feed read
+ * and for the live ping, so a row the feed hides never wakes an open feed.
+ */
+export function isHiddenFromFeed(kind: string, actorKind: string): boolean {
+  return (
+    PRIVATE_ACTIVITY_KINDS.has(kind) ||
+    (actorKind === "system" && SYSTEM_PRIVATE_ACTIVITY_KINDS.has(kind))
+  );
+}
 
 /**
  * The kinds a feed renderer collapses consecutive same-actor rows into one

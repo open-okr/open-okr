@@ -111,6 +111,14 @@ export class InProcessCache implements Cache {
     };
   }
 
+  async sweep(): Promise<number> {
+    const before = this.#entries.size;
+    for (const key of [...this.#entries.keys()]) {
+      this.#live(key);
+    }
+    return before - this.#entries.size;
+  }
+
   async stop(): Promise<void> {
     // Plain process memory: nothing to release. `#entries` is left as is
     // rather than cleared, since a process about to exit has no more use for

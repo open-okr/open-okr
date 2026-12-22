@@ -15,6 +15,9 @@
  * the argument about what a good first objective looks like happens there
  * rather than in a loop.
  */
+import { activeOnly, withWorkspace, workspaceMembers } from "@openokr/db";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 import { callAction } from "../actions/registry.ts";
 import {
@@ -29,6 +32,10 @@ export interface ApplyTemplateInput {
   /** The person every write is authorised and attributed as. */
   readonly adminUserId: string;
   readonly template: StartingTemplateKey;
+  /** The surface it came through, for every audit row the template writes. */
+  readonly channel?: string;
+  /** The caller's token scopes, a ceiling on every action the template runs. */
+  readonly scopes?: readonly string[];
   /** Today, injectable so a test can place the first session deliberately. */
   readonly now?: Date;
 }
@@ -89,6 +96,8 @@ export async function applyTemplate(
     pool: input.pool,
     workspaceId: input.workspaceId,
     actor: { kind: "human" as const, userId: input.adminUserId },
+    ...(input.channel ? { channel: input.channel } : {}),
+    ...(input.scopes ? { scopes: input.scopes } : {}),
   };
 
   // Already seeded? A workspace with goals in it is somebody else's work, and a
@@ -107,6 +116,8 @@ type Context = {
   pool: Pool;
   workspaceId: string;
   actor: { kind: "human"; userId: string };
+  channel?: string;
+  scopes?: readonly string[];
 };
 
 async function seed(
@@ -123,11 +134,9 @@ async function seed(
   // that fails the product's own checks is a poor first lesson (H-09).
   const cycleEndsOn = (cycle as { endsOn: string }).endsOn;
 
-  const me = await callAction(context, "people.directory", {});
-  const memberId = firstMemberId(me);
+  const memberId = await applyingMemberId(context);
   if (!memberId) {
-    // Nothing can be created without somebody to champion it, and the only
-    // member of a fresh workspace is whoever just made it.
+    // Nothing can be created without somebody to champion it.
     return EMPTY(template.key);
   }
 
@@ -233,10 +242,30 @@ async function seed(
   };
 }
 
-/** The workspace's own member, which on a fresh workspace is its owner. */
-function firstMemberId(directory: unknown): string | undefined {
-  const rows = (directory as { id: string }[]) ?? [];
-  return rows[0]?.id;
+/**
+ * The member applying the template. Found by their account and never by
+ * position: `people.directory` has no order, so its first row may be one of
+ * the two agents, or a colleague who joined before the template was applied.
+ */
+async function applyingMemberId(context: Context): Promise<string | undefined> {
+  const [member] = await withWorkspace(
+    drizzle(context.pool),
+    context.workspaceId,
+    (tx) =>
+      tx
+        .select({ id: workspaceMembers.id })
+        .from(workspaceMembers)
+        .where(
+          activeOnly(
+            workspaceMembers,
+            eq(workspaceMembers.workspaceId, context.workspaceId),
+            eq(workspaceMembers.userId, context.actor.userId),
+            eq(workspaceMembers.status, "active"),
+          ),
+        )
+        .limit(1),
+  );
+  return member?.id;
 }
 
 /** The space provisioning already made, or nothing. */

@@ -26,6 +26,12 @@ export interface Cache {
     limit: number,
     windowSeconds: number,
   ): Promise<RateLimitResult>;
+  /**
+   * Removes entries past their lifetime and answers how many. Reads never
+   * return an expired entry, so this is only about space: a counter kept for
+   * each caller address is written once and usually never read again.
+   */
+  sweep(): Promise<number>;
   /** Releases whatever this driver holds open. Neither shipped driver owns a
    * resource of its own (the Postgres one shares an injected pool, the
    * in-process one is plain memory), so both no-op; declared on the port so a

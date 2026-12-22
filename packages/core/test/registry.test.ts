@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ZodError, z } from "zod";
 import { ACCESS_LEVELS } from "../src/access/levels.ts";
 import { defineReadAction } from "../src/actions/define.ts";
+import { INSTANCE_WRITE_ACTIONS } from "../src/actions/instance.ts";
 import { ACTIONS, actionNames, getAction } from "../src/actions/registry.ts";
 import { errorFor } from "../src/api/errors.ts";
 
@@ -127,13 +128,36 @@ describe("the registry", () => {
     // The structural guarantee behind "a mutation without its audit row is
     // impossible": a write action is built from an operation spec, so there is
     // no shape of registry entry that writes without the pipeline.
+    //
+    // The one exception is an instance setting (plan 0.12.0 S8): not workspace
+    // data, written by `writeSettings` and the instance audit chain as every
+    // instance setting is. It is admitted by name, so a new one cannot slip in.
     for (const action of ACTIONS) {
-      if (action.safety !== "read") {
+      if (action.safety !== "read" && action.instanceWrite !== true) {
         expect(
           action.runsThroughPipeline,
           `${action.name} bypasses the pipeline`,
         ).toBe(true);
       }
+    }
+  });
+
+  it("admits exactly the named instance settings as writes outside the pipeline", () => {
+    const flagged = ACTIONS.filter((action) => action.instanceWrite === true)
+      .map((action) => action.name)
+      .sort();
+    expect(flagged).toEqual([...INSTANCE_WRITE_ACTIONS].sort());
+    expect(flagged).toEqual([
+      "instance.finishSetup",
+      "instance.rename",
+      "instance.setAgentSignIn",
+      "instance.setEmailVerification",
+      "instance.setLanguage",
+      "instance.setRegistrationPolicy",
+    ]);
+    for (const action of ACTIONS.filter((one) => one.instanceWrite === true)) {
+      expect(action.name.startsWith("instance."), action.name).toBe(true);
+      expect(action.access, action.name).toBe(ACCESS_LEVELS.full);
     }
   });
 

@@ -214,6 +214,15 @@ describe("InProcessCache", () => {
     expect(await cache.get("ratelimit:address:0")).toBeUndefined();
   });
 
+  it("sweeps what has expired and nothing else", async () => {
+    const cache = new InProcessCache();
+    await cache.set("gone", "v", -1);
+    await cache.set("kept", "v", 60);
+    expect(await cache.sweep()).toBe(1);
+    expect(await cache.sweep()).toBe(0);
+    expect(await cache.get("kept")).toBe("v");
+  });
+
   it("stops cleanly, leaving stored entries untouched", async () => {
     const cache = new InProcessCache();
     await cache.set("k", "v");
@@ -251,6 +260,16 @@ describe("PostgresCache", () => {
     const cache = new PostgresCache(wb.admin);
     await cache.set("k", "v", -1);
     expect(await cache.get("k")).toBeUndefined();
+  });
+
+  it("sweeps what has expired and nothing else", async () => {
+    const wb = await workerDb();
+    const cache = new PostgresCache(wb.admin);
+    await cache.set("gone", "v", -1);
+    await cache.set("kept", "v", 60);
+    expect(await cache.sweep()).toBe(1);
+    expect(await cache.sweep()).toBe(0);
+    expect(await cache.get("kept")).toBe("v");
   });
 
   it("increments atomically", async () => {

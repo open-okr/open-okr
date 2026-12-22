@@ -1,8 +1,8 @@
-import { ACCESS_LEVELS, isCloudEnabled, setUpdateCheck } from "@openokr/core";
+import { setUpdateCheck } from "@openokr/core";
 import { CardHeader } from "@openokr/ui";
 import { revalidatePath } from "next/cache";
-import { requireAccessLevel } from "../../../lib/access";
 import { RUNNING_VERSION } from "../../../lib/app-version";
+import { requireInstanceAdministrator } from "../../../lib/instance-administrator";
 import { getPool } from "../../../lib/pool";
 import { getKeyRing } from "../../../lib/secrets";
 import { SettingsFormCard } from "../../../lib/settings-form-card";
@@ -18,11 +18,8 @@ import { getTranslations } from "../../../lib/translations";
 
 async function save(formData: FormData): Promise<void> {
   "use server";
-  const access = await requireAccessLevel(ACCESS_LEVELS.full);
+  const access = await requireInstanceAdministrator();
   const pool = getPool();
-  if (await isCloudEnabled(pool)) {
-    return;
-  }
   await setUpdateCheck(pool, getKeyRing(), {
     enabled: formData.get("updateCheck") === "on",
     userId: access.userId,

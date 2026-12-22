@@ -68,6 +68,7 @@ import {
   linkedProviders,
   type SignInAgainProvider,
 } from "./account-self-service.ts";
+import { apiErrorBody } from "./api-error-body.ts";
 import type { Auth } from "./auth.ts";
 import { accountHasPassword } from "./password-change.ts";
 import { signedInRecently } from "./recent-sign-in.ts";
@@ -328,9 +329,7 @@ export async function requestOwnDeletion(
         body: { password: input.password },
       });
     } catch (error) {
-      const body = (error instanceof APIError ? error.body : undefined) as
-        | { code?: unknown; retryAfterSeconds?: unknown }
-        | undefined;
+      const body = apiErrorBody(error);
       if (body?.code === "SIGN_IN_HELD") {
         const seconds = Number(body.retryAfterSeconds);
         return {

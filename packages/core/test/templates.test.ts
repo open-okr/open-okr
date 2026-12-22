@@ -126,6 +126,44 @@ describe("the starter template, which is the acceptance criterion", () => {
     expect(result.weeklySessionId).not.toBeNull();
   });
 
+  it("makes the person applying it the champion, whatever order the directory comes in", async () => {
+    const wb = await workerDb();
+    // An update writes a new row version, so a bare select now returns one of
+    // the two agents before the founder.
+    await wb.admin.query(
+      "update workspace_members set title = 'Founder', updated_at = now() where workspace_id = $1 and user_id = $2",
+      [workspaceId, userId],
+    );
+    await apply("starter");
+    const { rows } = await wb.admin.query<{ user_id: string | null }>(
+      `select m.user_id from goals g join workspace_members m on m.id = g.champion_id
+        where g.workspace_id = $1`,
+      [workspaceId],
+    );
+    expect(rows).toEqual([{ user_id: userId }]);
+  });
+
+  it("names the surface on every audit row it writes", async () => {
+    const wb = await workerDb();
+    const before = await wb.admin.query<{ n: number }>(
+      "select count(*)::int as n from audit_events where workspace_id = $1",
+      [workspaceId],
+    );
+    await callAction(
+      { ...(await asMember()), channel: "mcp" },
+      "workspace.applyStartingTemplate",
+      { template: "starter" },
+    );
+    const { rows } = await wb.admin.query<{ all: number; mcp: number }>(
+      `select count(*)::int as all,
+              count(*) filter (where payload->>'channel' = 'mcp')::int as mcp
+         from audit_events where workspace_id = $1`,
+      [workspaceId],
+    );
+    expect(rows[0]?.mcp).toBeGreaterThan(5);
+    expect(rows[0]?.mcp).toBe((rows[0]?.all ?? 0) - (before.rows[0]?.n ?? 0));
+  });
+
   it("populates the Work Map, read the way the screen reads it", async () => {
     await apply("starter");
 
@@ -282,5 +320,43 @@ describe("the next working day", () => {
   it("names a real template and nothing else", () => {
     expect(startingTemplateFor("starter")?.name).toBe("OKR starter cycle");
     expect(startingTemplateFor("none")).toBeUndefined();
+  });
+});
+
+describe("the template as a registry action", () => {
+  it("applies a template through the registry, as the wizard does", async () => {
+    const result = (await callAction(
+      await asMember(),
+      "workspace.applyStartingTemplate",
+      { template: "starter" },
+    )) as {
+      applied: string;
+      objectivesCreated: number;
+      alreadySeeded: boolean;
+    };
+    expect(result.applied).toBe("starter");
+    expect(result.alreadySeeded).toBe(false);
+    expect(result.objectivesCreated).toBeGreaterThan(0);
+  });
+
+  it("says so, and writes nothing, when the workspace already holds goals", async () => {
+    await callAction(await asMember(), "workspace.applyStartingTemplate", {
+      template: "starter",
+    });
+    const second = (await callAction(
+      await asMember(),
+      "workspace.applyStartingTemplate",
+      { template: "starter" },
+    )) as { alreadySeeded: boolean; objectivesCreated: number };
+    expect(second.alreadySeeded).toBe(true);
+    expect(second.objectivesCreated).toBe(0);
+  });
+
+  it("refuses a template name the catalogue does not hold", async () => {
+    await expect(
+      callAction(await asMember(), "workspace.applyStartingTemplate", {
+        template: "nonsense",
+      } as never),
+    ).rejects.toThrow();
   });
 });

@@ -117,7 +117,10 @@ input schema, file input for anything rich, and profiles so a person can hold
 more than one instance.
 
 Login is a browser device flow, not a pasted token by default. The token it
-stores is an API token in the second audience above.
+stores is an API token in the second audience above. The device flow is the
+command line's. From 0.12.0 an agent with no browser and no token signs a person
+in through the sign-in request instead: the person approves from a mailed link,
+and the agent's session gets an agent token ([agent-sign-up](agent-sign-up.md)).
 
 **Given** a change to a registry action's input schema,
 **when** CI runs without regenerating,
@@ -234,12 +237,19 @@ Generated from the registry. Each tool carries:
 | examples | Generated from the schema's own required fields, because a hand-written example goes stale when a field is renamed |
 
 **The catalogue is per connection since 23 October 2026** (docs/design/mcp-toolsets.md).
-A connection is offered the toolsets its address names, `core` by default,
+A connection is offered the toolsets its address names, `core` and `setup` by default,
 intersected with what its scopes can call. Forty-five actions marked
 `agentSurface: false` (the importer's, the scheduler's, the copilot's own
 bookkeeping, the token administration every token is refused, billing and the
 workspace's own lifecycle, and the AI assists that need a provider the agent
 path never has) are not tools at all.
+
+**The server tells a new connection what to do first** (plan 0.12.0 T1). The
+`initialize` answer may carry an `instructions` string, built by
+`agentInstructions()` from the tools the connection is offered, so it never
+names a tool that is missing. It points at `workspace.setupChecklist`, which
+reads what exists and stores nothing, and says never to ask the person for a
+password.
 Every other tool is in exactly one toolset, which a test holds.
 
 **Fields only the server sets are not in a tool's schema.** `legacy`, the

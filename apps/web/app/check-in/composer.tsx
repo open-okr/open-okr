@@ -9,13 +9,14 @@ import {
   ConfidenceInput,
   formatMeasure,
   MetricInput,
-  RichTextField,
   SelectInput,
 } from "@openokr/ui";
+import Link from "next/link";
 import { getTranslations } from "../../lib/translations";
 import { ActionForm } from "../cycle/action-form.tsx";
 import { publishCheckIn } from "./actions.ts";
 import { ConfidenceRange } from "./confidence-range.tsx";
+import { NarrativeField } from "./narrative-field.tsx";
 import { VotePanel, type VoteState } from "./vote-panel.tsx";
 
 /**
@@ -130,9 +131,19 @@ export async function Composer({
           </div>
 
           {keyResults.length === 0 ? (
-            <p className="text-sm text-ink-3">
-              {t("checkIn.composer.thisGoalHasNo")}
-            </p>
+            <div className="flex flex-col items-start gap-1 text-sm">
+              <p className="text-ink-3">
+                {t("checkIn.composer.thisGoalHasNo")}
+              </p>
+              {goalId ? (
+                <Link
+                  href={`/goals/${goalId}`}
+                  className="font-medium text-brand-text hover:underline"
+                >
+                  {t("checkIn.composer.addAKeyResult")}
+                </Link>
+              ) : null}
+            </div>
           ) : (
             <ul className="flex flex-col divide-y divide-line">
               {keyResults.map((keyResult) => (
@@ -246,10 +257,9 @@ export async function Composer({
               the browser's own `required`. Keyed to the draft because an
               editor keeps its own text through a form reset, which a
               textarea did not: a new draft starts empty. */}
-          <RichTextField
+          <NarrativeField
             key={checkInId}
             label={t("checkIn.composer.whatMovedWhatIs")}
-            name="narrative"
             placeholder={t("checkIn.composer.statusLivesInThe")}
           />
 

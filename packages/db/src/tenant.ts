@@ -117,6 +117,18 @@ const API_TOKEN_HASH_SETTING = "app.api_token_hash";
 const DEVICE_CODE_HASH_SETTING = "app.device_code_hash";
 
 /**
+ * Names one secret's digest, for an agent sign-in request only
+ * (docs/design/agent-sign-up.md §3.2, migration 0178).
+ *
+ * An agent asking to sign somebody in has no workspace, and for a new person
+ * there is none until the request completes. `agent_sign_in_requests` admits
+ * a row through the ordinary tenant setting or through this one matching its
+ * link digest (the approval page) or its holder digest (the MCP session that
+ * started it), so a caller reaches exactly the request whose secret it holds.
+ */
+const AGENT_REQUEST_HASH_SETTING = "app.agent_request_hash";
+
+/**
  * The fourth pre-tenant key, and the only one three tables share (P5-T08a).
  *
  * An OAuth authorisation code, access token and refresh token are all secrets a
@@ -164,6 +176,21 @@ const OPERATOR_USER_SETTING = "app.operator_user_id";
  * that way; 0075 is where that assumption was corrected.
  */
 const INVITE_TOKEN_HASH_SETTING = "app.invite_token_hash";
+
+/**
+ * Names one lower-cased address, for finding an open personal invitation to
+ * it only (docs/design/agent-sign-up.md §11, plan 0.12.0 S6, migration 0181).
+ *
+ * An agent sign-in starts from an address and holds no token, so the question
+ * is which workspace invited it. `invite_links` admits, for SELECT and only
+ * while no workspace is scoped, the personal rows for exactly this address
+ * that can still be accepted. No other table names it. The address is in the
+ * clear on those rows already, which is why this is not a digest.
+ */
+const INVITE_EMAIL_SETTING = "app.invite_email";
+
+/** An address as `invite_links.email` is compared: lower-case, no spaces. */
+const INVITE_EMAIL = /^[^\s@A-Z]+@[^\s@A-Z]+$/;
 
 /**
  * Opens the single-sign-on provider list, for the two reads that run before
@@ -275,6 +302,13 @@ export interface TenantContext {
    */
   readonly deviceCodeHash?: string;
   /**
+   * Names one agent sign-in secret's digest, for the sign-in request only.
+   *
+   * Reveals exactly the `agent_sign_in_requests` rows whose link or holder
+   * digest equals it, and nothing else in the database.
+   */
+  readonly agentRequestHash?: string;
+  /**
    * Names one OAuth secret's hash, for the authorisation server only
    * (P5-T08a).
    *
@@ -291,6 +325,14 @@ export interface TenantContext {
    * nothing else in the database.
    */
   readonly inviteTokenHash?: string;
+  /**
+   * Names one lower-cased address, for finding an open personal invitation
+   * to it only (plan 0.12.0 S6, migration 0181).
+   *
+   * Reveals the `invite_links` rows that are an open personal invitation to
+   * exactly this address, for reading, and nothing else in the database.
+   */
+  readonly inviteEmail?: string;
   /**
    * Opens the enabled `sso_connections` rows for reading only (P8-T07a).
    *
@@ -367,6 +409,24 @@ export async function withApiToken<
  * request, which is what lets the terminal poll with one and the browser look
  * up with the other.
  */
+/**
+ * Opens a transaction that can read and write the agent sign-in requests one
+ * secret's digest names (docs/design/agent-sign-up.md §3.2).
+ *
+ * Use it for the agent sign-in and nothing else. The link digest reaches one
+ * request; the holder digest reaches every request that session started.
+ */
+export async function withAgentRequest<
+  T,
+  TSchema extends Record<string, unknown> = Record<string, never>,
+>(
+  db: NodePgDatabase<TSchema>,
+  secretHash: string,
+  fn: (tx: WorkspaceTx<TSchema>) => Promise<T> | T,
+): Promise<T> {
+  return withContext(db, { agentRequestHash: secretHash }, fn);
+}
+
 export async function withDeviceCode<
   T,
   TSchema extends Record<string, unknown> = Record<string, never>,
@@ -402,6 +462,25 @@ export async function withInviteToken<
   fn: (tx: WorkspaceTx<TSchema>) => Promise<T> | T,
 ): Promise<T> {
   return withContext(db, { inviteTokenHash: tokenHash }, fn);
+}
+
+/**
+ * Opens a transaction that can find the open personal invitations to one
+ * address (plan 0.12.0 S6, migration 0181).
+ *
+ * Use it for that lookup and nothing else. It reads `invite_links` and reaches
+ * no other table, and it cannot write. Accepting then runs under the
+ * workspace the invitation names, like any other write.
+ */
+export async function withInviteEmail<
+  T,
+  TSchema extends Record<string, unknown> = Record<string, never>,
+>(
+  db: NodePgDatabase<TSchema>,
+  address: string,
+  fn: (tx: WorkspaceTx<TSchema>) => Promise<T> | T,
+): Promise<T> {
+  return withContext(db, { inviteEmail: address }, fn);
 }
 
 export async function withOAuthSecret<
@@ -467,7 +546,9 @@ export async function withInstanceAdmin<
 
 /**
  * Opens a transaction that can list every workspace, and read nothing else
- * across tenants. For the scheduler and maintenance commands only.
+ * across tenants. For the scheduler, maintenance commands, and the one
+ * instance fact a request needs: which workspace is the instance's first
+ * (packages/core/src/workspaces/instance-administrator.ts).
  */
 export async function withSystemScan<
   T,
@@ -542,8 +623,10 @@ export async function withContext<
     channelTeamId,
     apiTokenHash,
     deviceCodeHash,
+    agentRequestHash,
     oauthSecretHash,
     inviteTokenHash,
+    inviteEmail,
     operatorUserId,
     ssoLookup,
     directoryTokenHash,
@@ -572,6 +655,14 @@ export async function withContext<
   if (deviceCodeHash !== undefined && !/^[0-9a-f]{64}$/.test(deviceCodeHash)) {
     throw new Error("Invalid device code hash: expected a SHA-256 hex digest.");
   }
+  if (
+    agentRequestHash !== undefined &&
+    !/^[0-9a-f]{64}$/.test(agentRequestHash)
+  ) {
+    throw new Error(
+      "Invalid agent request hash: expected a SHA-256 hex digest.",
+    );
+  }
   if (apiTokenHash !== undefined && !/^[0-9a-f]{64}$/.test(apiTokenHash)) {
     throw new Error("Invalid token hash: expected a SHA-256 hex digest.");
   }
@@ -589,6 +680,16 @@ export async function withContext<
   ) {
     throw new Error(
       "Invalid invitation token hash: expected a SHA-256 hex digest.",
+    );
+  }
+  // Compared with `=` against `lower(email)`, so anything that is not one
+  // lower-case address is refused here rather than trusted to match nothing.
+  if (
+    inviteEmail !== undefined &&
+    (inviteEmail.length > 254 || !INVITE_EMAIL.test(inviteEmail))
+  ) {
+    throw new Error(
+      "Invalid invitation address: expected a lower-case address.",
     );
   }
   if (
@@ -620,8 +721,10 @@ export async function withContext<
     channelTeamId === undefined &&
     apiTokenHash === undefined &&
     deviceCodeHash === undefined &&
+    agentRequestHash === undefined &&
     oauthSecretHash === undefined &&
     inviteTokenHash === undefined &&
+    inviteEmail === undefined &&
     operatorUserId === undefined &&
     directoryTokenHash === undefined &&
     trustedEmailDomain === undefined &&
@@ -630,7 +733,7 @@ export async function withContext<
     !systemScan
   ) {
     throw new Error(
-      "A tenant context needs a workspace id, a user id, a provider team id, a token hash, a device code hash, an OAuth secret hash, an invitation token hash, an operator id, a directory token hash, an email domain, the SSO provider list, instance admin, or a system scan.",
+      "A tenant context needs a workspace id, a user id, a provider team id, a token hash, a device code hash, an agent request hash, an OAuth secret hash, an invitation token hash, an invited address, an operator id, a directory token hash, an email domain, the SSO provider list, instance admin, or a system scan.",
     );
   }
 
@@ -672,6 +775,11 @@ export async function withContext<
         sql`select set_config(${DEVICE_CODE_HASH_SETTING}, ${deviceCodeHash}, true)`,
       );
     }
+    if (agentRequestHash !== undefined) {
+      await tx.execute(
+        sql`select set_config(${AGENT_REQUEST_HASH_SETTING}, ${agentRequestHash}, true)`,
+      );
+    }
     if (oauthSecretHash !== undefined) {
       await tx.execute(
         sql`select set_config(${OAUTH_SECRET_HASH_SETTING}, ${oauthSecretHash}, true)`,
@@ -680,6 +788,11 @@ export async function withContext<
     if (inviteTokenHash !== undefined) {
       await tx.execute(
         sql`select set_config(${INVITE_TOKEN_HASH_SETTING}, ${inviteTokenHash}, true)`,
+      );
+    }
+    if (inviteEmail !== undefined) {
+      await tx.execute(
+        sql`select set_config(${INVITE_EMAIL_SETTING}, ${inviteEmail}, true)`,
       );
     }
     if (ssoLookup) {
