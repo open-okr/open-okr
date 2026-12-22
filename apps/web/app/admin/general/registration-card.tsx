@@ -1,16 +1,12 @@
 import {
-  ACCESS_LEVELS,
-  isCloudEnabled,
+  callAction,
   REGISTRATION_POLICIES,
   type RegistrationPolicy,
   type SettingSource,
-  setRegistrationPolicy,
 } from "@openokr/core";
 import { CardHeader } from "@openokr/ui";
 import { revalidatePath } from "next/cache";
-import { requireAccessLevel } from "../../../lib/access";
-import { getPool } from "../../../lib/pool";
-import { getKeyRing } from "../../../lib/secrets";
+import { instanceActionContext } from "../../../lib/instance-administrator";
 import { SettingsFormCard } from "../../../lib/settings-form-card";
 import { getTranslations } from "../../../lib/translations";
 
@@ -20,30 +16,26 @@ import { getTranslations } from "../../../lib/translations";
  *
  * The policy was written once by the setup wizard and by nothing after it, so
  * opening registration meant editing the database by hand. The card mirrors
- * the instance name card beside it: `full` only, absent on a managed cloud,
+ * the instance name card beside it: `full` in the instance's first workspace
+ * only (agent-sign-up.md §19 Q4), absent on a managed cloud,
  * and every change written to the instance audit chain.
  */
 
 async function save(formData: FormData): Promise<void> {
   "use server";
-  // Gated here as well as by the admin layout: a server action is directly
-  // reachable, and a member below `full` gets the same not-found as the page.
-  const access = await requireAccessLevel(ACCESS_LEVELS.full);
-  const pool = getPool();
-  // On a cloud the policy is the operator's, shared by every customer (D5).
-  if (await isCloudEnabled(pool)) {
-    return;
-  }
+  // Gated here as well as by the page: a server action is directly
+  // reachable. Only a `full` member of the instance's first workspace passes
+  // (agent-sign-up.md §19 Q4); anybody else gets not-found.
+  // On a cloud the policy is the operator's, shared by every customer (D5),
+  // and the guard refuses it there.
+  const context = await instanceActionContext();
   const chosen = String(formData.get("registrationPolicy") ?? "");
   const policy = REGISTRATION_POLICIES.find((one) => one === chosen);
   if (policy === undefined) {
     return;
   }
-  await setRegistrationPolicy(pool, getKeyRing(), {
-    policy,
-    userId: access.userId,
-    workspaceId: access.workspaceId,
-  });
+  // The registry action, as REST, the command line and an agent call it.
+  await callAction(context, "instance.setRegistrationPolicy", { policy });
   // The sign-up page reads the policy per request; this card is the only
   // other place that shows it.
   revalidatePath("/admin/general");

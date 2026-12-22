@@ -20,13 +20,24 @@
 import {
   activeOnly,
   apiTokens,
+  mcpSessions,
   oauthClients,
   oauthGrants,
   withWorkspace,
   workspaceMembers,
   workspaces,
 } from "@openokr/db";
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  arrayContains,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  max,
+  sql,
+} from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { z } from "zod";
 import { ACCESS_LEVELS } from "../access/levels.ts";
@@ -60,6 +71,13 @@ const connectionRow = z.object({
   lastUsedAt: z.string().nullable(),
   revokedAt: z.string().nullable(),
   revokedReason: z.string().nullable(),
+  /**
+   * For an agent token: until when one of its open sessions may delete,
+   * because a person approved a step-up (agent-sign-up.md §14, T5). Null
+   * when none may, and always null for a grant. Ending the connection ends
+   * it, because every session resolves through the token.
+   */
+  stepUpUntil: z.string().nullable(),
 });
 
 const SIGNED_IN_ONLY =
@@ -167,6 +185,29 @@ export const listWorkspaceConnections = defineReadAction({
         )
         .orderBy(desc(apiTokens.createdAt));
 
+      // The latest step-up still in force per token, read once for the page.
+      const now = new Date();
+      const steppedUp = await tx
+        .select({
+          tokenId: mcpSessions.apiTokenId,
+          until: max(mcpSessions.stepUpUntil),
+        })
+        .from(mcpSessions)
+        .where(
+          activeOnly(
+            mcpSessions,
+            eq(mcpSessions.workspaceId, context.workspaceId),
+            isNotNull(mcpSessions.apiTokenId),
+            isNull(mcpSessions.closedAt),
+            gt(mcpSessions.stepUpUntil, now),
+            arrayContains(mcpSessions.stepUpScopes, ["destructive"]),
+          ),
+        )
+        .groupBy(mcpSessions.apiTokenId);
+      const stepUpUntil = new Map(
+        steppedUp.map((row) => [row.tokenId, row.until]),
+      );
+
       const rows = [
         ...grants.map((row) => ({
           kind: "grant" as const,
@@ -183,6 +224,7 @@ export const listWorkspaceConnections = defineReadAction({
           lastUsedAt: iso(row.lastUsedAt),
           revokedAt: iso(row.revokedAt),
           revokedReason: reasonFor(row.revokedReason),
+          stepUpUntil: null,
         })),
         ...tokens.map((row) => ({
           kind: "token" as const,
@@ -196,6 +238,9 @@ export const listWorkspaceConnections = defineReadAction({
           lastUsedAt: iso(row.lastUsedAt),
           revokedAt: iso(row.revokedAt),
           revokedReason: reasonFor(row.revokedReason),
+          stepUpUntil: row.revokedAt
+            ? null
+            : iso(stepUpUntil.get(row.id) ?? null),
         })),
       ].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 

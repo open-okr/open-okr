@@ -30,8 +30,8 @@ import { getTranslations } from "../../lib/translations";
  * mid-cycle calibration METHOD.md §7.6 allowed (completeness review M-06).
  * METHOD v2 retired it at P9-T13-c-b: a target now moves at any time under
  * §2.9's one rule, each change with its own reason where it eases, so there
- * is nothing left to record once a cycle. A calibration recorded before that
- * is still shown, read-only, because it is history.
+ * is nothing left to record once a cycle. The old records were dropped in
+ * 0.12.0 (migration 0177).
  *
  * **The rule shown is §7.6 itself**, from `packages/method`, and in
  * the document's language like the guidance rail beside it. A paraphrase here
@@ -70,13 +70,6 @@ export interface DecisionRow {
   readonly id: string;
   readonly summary: string;
   readonly at: string;
-}
-
-/** What `workflow.read` returns for the cycle's one calibration. */
-export interface CalibrationRecord {
-  readonly reason: string;
-  readonly at: string;
-  readonly authorName: string | null;
 }
 
 export interface ConfidenceRow {
@@ -118,7 +111,6 @@ export async function RunningCadence({
   decisions,
   confidence,
   streak,
-  calibration,
 }: {
   /** A space's name to narrow sessions and blockers to (review C6). */
   readonly team: string | null;
@@ -128,13 +120,10 @@ export async function RunningCadence({
   readonly decisions: readonly DecisionRow[];
   readonly confidence: readonly ConfidenceRow[];
   readonly streak: number;
-  /** One recorded before calibration retired (P9-T13-c-b), or null. */
-  readonly calibration: CalibrationRecord | null;
 }) {
   const { t, locale } = await getTranslations();
   // The workspace's "Confidence shown as", as the Work Map reads it (D4).
   const display = await confidenceDisplay();
-  const calibratedOn = calibration ? calibration.at.slice(0, 10) : null;
 
   const teams = [
     ...new Set([
@@ -335,13 +324,6 @@ export async function RunningCadence({
           <h3 className="text-sm font-bold text-ink">
             {t("cycle.runningCadence.decisionsAndCalibration")}
           </h3>
-          {calibratedOn ? (
-            <Chip tone="neutral">
-              {t("cycle.runningCadence.calibrated", {
-                calibratedAt: calibratedOn,
-              })}
-            </Chip>
-          ) : null}
         </CardHeader>
         <CardBody className="flex flex-col gap-1.5">
           {decisions.length === 0 ? (
@@ -369,26 +351,6 @@ export async function RunningCadence({
           <p className="text-xs text-ink-3" data-testid="calibration-rule">
             {MID_CYCLE_CALIBRATION.map((sentence) => `${sentence}.`).join(" ")}
           </p>
-          {calibration && calibratedOn ? (
-            <div className="flex flex-col gap-1 rounded-md border border-line bg-raised p-2.5">
-              <p className="text-sm text-ink" data-testid="calibration-reason">
-                {calibration.reason}
-              </p>
-              <p className="text-xs text-ink-3">
-                {calibration.authorName
-                  ? t("cycle.runningCadence.calibratedBy", {
-                      name: calibration.authorName,
-                      date: calibratedOn,
-                    })
-                  : t("cycle.runningCadence.calibratedOn", {
-                      date: calibratedOn,
-                    })}
-              </p>
-              <p className="text-xs text-ink-4">
-                {t("cycle.runningCadence.calibrationRetired")}
-              </p>
-            </div>
-          ) : null}
         </CardBody>
       </Card>
     </div>

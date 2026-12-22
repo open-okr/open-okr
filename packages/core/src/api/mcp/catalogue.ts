@@ -27,6 +27,7 @@ import type { JsonObject } from "../openapi.ts";
 import { REST_ROUTES, type RestRoute } from "../surface.ts";
 import { fieldDescription } from "./field-descriptions.ts";
 import { RESEARCH_TOOL_SPECS, type ResearchToolSpec } from "./research.ts";
+import { SIGN_IN_TOOL_SPECS } from "./sign-in.ts";
 
 /** The catalogue's own version, bumped when its shape changes. */
 export const CATALOGUE_VERSION = 1;
@@ -507,10 +508,34 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ...RESEARCH_TOOLS,
 ];
 
+/**
+ * The three tools a caller with no token may call at `?signin=email`
+ * (agent-sign-up.md section 7.4).
+ *
+ * **Not in `MCP_TOOLS`**, which is what a signed-in connection is offered and
+ * dispatched from: none of the three runs as a member, and a toolset or a
+ * scope means nothing before there is one. Published in the catalogue all the
+ * same, after everything else, so the contract names every tool the endpoint
+ * answers. `scope` is `none` because no token is needed.
+ */
+export const SIGN_IN_TOOLS: readonly McpTool[] = SIGN_IN_TOOL_SPECS.map(
+  (spec) => {
+    const schema = jsonSchema(spec.input);
+    return {
+      name: spec.name,
+      description: spec.description,
+      inputSchema: schema,
+      scope: "none",
+      annotations: spec.annotations,
+      example: exampleFor(schema),
+    };
+  },
+);
+
 export function buildCatalogue(): McpCatalogue {
   return {
     version: CATALOGUE_VERSION,
-    tools: [...MCP_TOOLS],
+    tools: [...MCP_TOOLS, ...SIGN_IN_TOOLS],
     resources: [...MCP_RESOURCES],
     prompts: [...MCP_PROMPTS],
   };

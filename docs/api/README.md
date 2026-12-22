@@ -65,6 +65,30 @@ Each tool carries its safety class, so a read-scoped agent calling a write tool
 is refused with the scope it needed rather than a generic error, and nothing is
 written.
 
+### Signing up or in from your agent, with no browser step
+
+An agent that can keep a session may sign a person in by email. It connects to
+`https://okr.example.com/api/mcp?signin=email` with no token, asks you for your
+email address (a new person may also give a name and a workspace name), and
+calls `account.startSignIn`. You get a mail with a link and a two-digit
+number. Open the link, read what the agent asks for, enter the number the
+agent told you and press Approve. The agent then collects an agent token, once,
+and works as you. It is never given or asked for a password.
+
+The same holds for a new person: an approved request proves the address, and
+the registration policy decides whether a workspace is made. An invited person
+who gives the agent the address the invitation was sent to joins that
+workspace instead. The sign-up page links to
+`/agent-setup/prompt.md`, a file an agent can fetch and follow, and the
+invitation mail names the address.
+
+| Point | Detail |
+|---|---|
+| Switch | `auth.agentSignIn`, on by default. Set it on General in admin, or with `OPENOKR_AGENT_SIGN_IN` (`on` or `off`). Off, the address answers as the plain one does, the sign-up page does not show the link and the invitation mail leaves the line out |
+| Without mail | An instance that cannot send mail refuses this path, except for an invitation token for the same address. Use OAuth or `okr login` there |
+| Limits | Five starts per caller per hour, and a request lives 15 minutes. A refusal reads the same for every address |
+| Wider scopes | A signed-in agent asks for more through the same request and the same approval page |
+
 ### An agent that cannot open a browser
 
 A coding agent in a terminal, or a desktop assistant set up from a file, has no

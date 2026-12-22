@@ -302,3 +302,64 @@ describe("the two ways to log in", () => {
     expect(result.err).toContain("--url");
   });
 });
+
+/**
+ * 0.12.0 W2 (agent-stdio.md §6): `okr login --mcp` asks one approval for both
+ * tokens, so nobody copies an agent token by hand.
+ */
+describe("an agent token from the same login", () => {
+  it("names no audience without --mcp, so the instance mints rest alone as before", async () => {
+    await login();
+    const start = seen.find((one) => one.path.endsWith("/cli/device"));
+    expect(start?.body).not.toHaveProperty("audiences");
+  });
+
+  it("asks for both audiences with --mcp and stores both tokens", async () => {
+    polls = [
+      {
+        status: 200,
+        body: {
+          data: {
+            token: "okr_rest_grantedtokenthatlooksrealenough",
+            name: "Terminal: okr",
+            mcpToken: "okr_mcp_grantedagenttokenlooksrealtoo",
+            mcpName: "Agent: okr",
+          },
+        },
+      },
+    ];
+    const result = await login("--mcp");
+    const start = seen.find((one) => one.path.endsWith("/cli/device"));
+    expect(start?.body.audiences).toEqual(["rest", "mcp"]);
+
+    expect(result.code).toBe(0);
+    expect(result.out).not.toContain("okr_mcp_grantedagenttokenlooksrealtoo");
+    expect(result.out).not.toContain(
+      "okr_rest_grantedtokenthatlooksrealenough",
+    );
+    expect(readConfig(configFile).profiles.default).toEqual({
+      url: base,
+      token: "okr_rest_grantedtokenthatlooksrealenough",
+      mcpToken: "okr_mcp_grantedagenttokenlooksrealtoo",
+    });
+  });
+
+  it("keeps the script token and says so when the instance issued no agent token", async () => {
+    // An instance mid-upgrade: a 0.11 pod answered the poll and minted rest only.
+    const result = await login("--mcp");
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("did not issue an agent token");
+    const stored = readConfig(configFile).profiles.default;
+    expect(stored?.token).toBe("okr_rest_grantedtokenthatlooksrealenough");
+    expect(stored?.mcpToken).toBeUndefined();
+  });
+
+  it("refuses --mcp beside a token handed to it, because that is no device login", async () => {
+    const result = await run(
+      ["login", "--url", base, "--mcp", "--token", "okr_rest_pasted"],
+      { contract: CONTRACT, configFile, say: () => {}, open: () => {} },
+    );
+    expect(result.code).toBe(2);
+    expect(seen).toHaveLength(0);
+  });
+});

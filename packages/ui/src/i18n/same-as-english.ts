@@ -67,9 +67,15 @@ export const SAME_AS_ENGLISH: Record<string, Record<string, string>> = {
   id: {
     ...ENDONYMS,
     ...VENDOR_NAMES,
+    "admin.sample.kind.checkIns.one":
+      "A count and a word Bahasa Indonesia uses as it is (check-in).",
+    "admin.sample.kind.kpis.one": "A count and the abbreviation KPI.",
+    "oauth.authorize.email.label":
+      "The word email is used as it is in Bahasa Indonesia.",
     "search.exportButton.excel": "Product name",
   },
   ms: {
+    "admin.sample.kind.kpis.one": "A count and the abbreviation KPI.",
     "admin.imports.flowyteam.sourceFlowyteam": "Product name",
     "appearance.indonesian": "Language endonym",
     "appearance.german": "Language endonym",

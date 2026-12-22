@@ -1,0 +1,13 @@
+-- Drops `kpi_shares`, the table KPI sharing used before 0.10.0
+-- (docs/design/kpi-access.md §4.1.7, K13; plan 0.12.0 H1).
+--
+-- Narrow sharing lives in `access_bindings` tagged `share` since 0.10.0
+-- (KA-D8, migration 0172). Nothing has written this table since then, and
+-- 0.11.0 stopped reading it (K11: no Drizzle definition, left out of the
+-- archive and the person export). The count on the hosted instance was 0 on
+-- 18 December 2026, as the design asks.
+--
+-- Forward-only and safe for a rolling upgrade (PLAN.md §5.1): the previous
+-- release, 0.11.0, neither reads nor writes the table. The table's tenant
+-- policy and its indexes go with it. Nothing references it.
+drop table if exists kpi_shares;

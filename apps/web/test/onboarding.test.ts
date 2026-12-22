@@ -78,9 +78,9 @@ describe("the five steps", () => {
     // The demo is the builder P3-T17 wrote, called as a function. The plan row
     // says P3-T17 built "an in-product, flag-gated action" and it did not.
     expect(actions).toContain("buildDemoWorkspace(");
-    // The template applier is the same shape: it writes only through
-    // callAction, so a template cannot write a row the product would not.
-    expect(actions).toContain("applyTemplate(");
+    // The template is a registry action (plan 0.12.0 T3), so REST, the
+    // command line and an agent do what the wizard does.
+    expect(actions).toContain('"workspace.applyStartingTemplate"');
   });
 
   test("leave demoEnabled alone, because it gates the command", () => {

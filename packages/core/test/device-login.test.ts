@@ -4,6 +4,7 @@ import { callAction } from "../src/actions/registry.ts";
 import {
   DEVICE_POLL_INTERVAL_SECONDS,
   hashDeviceCode,
+  parseDeviceAudiences,
   pollDeviceAuthorisation,
   startDeviceAuthorisation,
 } from "../src/api/device.ts";
@@ -44,14 +45,33 @@ const asOwner = () => ({
   actor: { kind: "human" as const, userId: OWNER },
 });
 
-const start = async (scopes: readonly string[] = ["read"]) => {
+const start = async (
+  scopes: readonly string[] = ["read"],
+  audiences?: readonly ("rest" | "mcp")[],
+) => {
   const wb = await workerDb();
   return startDeviceAuthorisation(wb.appPool, {
     clientName: "okr on a laptop",
     scopes: scopes as never,
+    ...(audiences ? { audiences } : {}),
     baseUrl: "https://okr.example/",
     now: NOW,
   });
+};
+
+/** The one token of an audience a grant handed over. */
+const tokenOf = (
+  answer: Awaited<ReturnType<typeof pollDeviceAuthorisation>>,
+  audience: "rest" | "mcp",
+): string => {
+  if (answer.kind !== "granted") {
+    throw new Error(`expected a grant, got ${answer.kind}`);
+  }
+  const found = answer.tokens.find((one) => one.audience === audience);
+  if (!found) {
+    throw new Error(`no ${audience} token in the grant`);
+  }
+  return found.token;
 };
 
 const approve = async (userCode: string, approve = true) => {
@@ -253,8 +273,9 @@ describe("the grant", () => {
     expect(rows.rows[0].member_id).toBe(memberId);
     expect(rows.rows[0].audience).toBe("rest");
     // Hashed, like every other token: the raw value exists only in the answer.
-    expect(rows.rows[0].token_hash).toBe(hashApiToken(answer.token));
-    expect(JSON.stringify(rows.rows[0])).not.toContain(answer.token);
+    const token = tokenOf(answer, "rest");
+    expect(rows.rows[0].token_hash).toBe(hashApiToken(token));
+    expect(JSON.stringify(rows.rows[0])).not.toContain(token);
   });
 
   it("hands over a token that actually works, as that member", async () => {
@@ -265,12 +286,8 @@ describe("the grant", () => {
       deviceCode: started.deviceCode,
       now: LATER,
     });
-    if (answer.kind !== "granted") {
-      throw new Error("expected a grant");
-    }
-
     const resolved = await resolveApiToken(wb.appPool, {
-      raw: answer.token,
+      raw: tokenOf(answer, "rest"),
       audience: "rest",
       now: LATER,
     });
@@ -327,7 +344,195 @@ describe("the grant", () => {
   });
 });
 
+/**
+ * 0.12.0 W2 (agent-stdio.md §6): one approval may mint an agent token too.
+ */
+describe("the audiences a request names", () => {
+  it("reads a missing list as rest alone, and refuses anything else", () => {
+    expect(parseDeviceAudiences(undefined)).toEqual(["rest"]);
+    expect(parseDeviceAudiences(["mcp"])).toEqual(["mcp"]);
+    expect(parseDeviceAudiences(["rest", "mcp"])).toEqual(["rest", "mcp"]);
+    expect(parseDeviceAudiences([])).toBeNull();
+    expect(parseDeviceAudiences(["rest", "scim"])).toBeNull();
+    expect(parseDeviceAudiences(["mcp", "mcp"])).toBeNull();
+    expect(parseDeviceAudiences("mcp")).toBeNull();
+  });
+
+  it("stores rest alone when the terminal names no audience", async () => {
+    const wb = await workerDb();
+    await start();
+    const rows = await wb.admin.query(
+      "select requested_audiences from device_authorisations",
+    );
+    expect(rows.rows[0].requested_audiences).toEqual(["rest"]);
+  });
+
+  it("refuses an audience the database does not know, even past the route", async () => {
+    const wb = await workerDb();
+    await expect(
+      wb.admin.query(
+        `insert into device_authorisations
+           (device_code_hash, user_code_hash, client_name, requested_scopes,
+            requested_audiences, expires_at)
+         values ('a', 'b', 'c', '{read}', '{scim}', now() + interval '5 minutes')`,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      wb.admin.query(
+        `insert into device_authorisations
+           (device_code_hash, user_code_hash, client_name, requested_scopes,
+            requested_audiences, expires_at)
+         values ('a', 'b', 'c', '{read}', '{}', now() + interval '5 minutes')`,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("shows the approval screen which kinds of token are asked for", async () => {
+    const wb = await workerDb();
+    const started = await start(["read"], ["rest", "mcp"]);
+    const seen = await callAction(
+      { pool: wb.appPool, ...asOwner() },
+      "tokens.pendingDevice",
+      { userCode: started.userCode },
+    );
+    expect(seen?.requestedAudiences).toEqual(["rest", "mcp"]);
+  });
+
+  it("mints an agent token alone when mcp alone was asked, which /api/mcp accepts and /api/v1 refuses", async () => {
+    const wb = await workerDb();
+    const started = await start(["read"], ["mcp"]);
+    await approve(started.userCode);
+    const answer = await pollDeviceAuthorisation(wb.appPool, {
+      deviceCode: started.deviceCode,
+      now: LATER,
+    });
+    expect(answer.kind).toBe("granted");
+    if (answer.kind !== "granted") {
+      return;
+    }
+    expect(answer.tokens.map((one) => one.audience)).toEqual(["mcp"]);
+    expect(answer.tokens[0]?.name).toBe("Agent: okr on a laptop");
+    const raw = tokenOf(answer, "mcp");
+
+    const atMcp = await resolveApiToken(wb.appPool, {
+      raw,
+      audience: "mcp",
+      now: LATER,
+    });
+    expect(atMcp.kind).toBe("ok");
+    if (atMcp.kind === "ok") {
+      expect(atMcp.memberId).toBe(memberId);
+      expect(atMcp.scopes).toEqual(["read"]);
+    }
+
+    const atRest = await resolveApiToken(wb.appPool, {
+      raw,
+      audience: "rest",
+      now: LATER,
+    });
+    expect(atRest).toEqual({ kind: "rejected", reason: "wrong_audience" });
+  });
+
+  it("mints both from one approval, with the same scopes and member", async () => {
+    const wb = await workerDb();
+    const started = await start(["read", "write"], ["rest", "mcp"]);
+    await approve(started.userCode);
+    const answer = await pollDeviceAuthorisation(wb.appPool, {
+      deviceCode: started.deviceCode,
+      now: LATER,
+    });
+    const rest = tokenOf(answer, "rest");
+    const mcp = tokenOf(answer, "mcp");
+    expect(rest).not.toBe(mcp);
+
+    const rows = await wb.admin.query(
+      "select audience, name, scopes, member_id, expires_at from api_tokens where workspace_id = $1 order by audience",
+      [workspaceId],
+    );
+    expect(rows.rows).toEqual([
+      {
+        audience: "mcp",
+        name: "Agent: okr on a laptop",
+        scopes: ["read", "write"],
+        member_id: memberId,
+        expires_at: null,
+      },
+      {
+        audience: "rest",
+        name: "Terminal: okr on a laptop",
+        scopes: ["read", "write"],
+        member_id: memberId,
+        expires_at: null,
+      },
+    ]);
+  });
+
+  it("hands both to one of two racing polls and nothing to the other", async () => {
+    const wb = await workerDb();
+    const started = await start(["read"], ["rest", "mcp"]);
+    await approve(started.userCode);
+    const [first, second] = await Promise.all([
+      pollDeviceAuthorisation(wb.appPool, {
+        deviceCode: started.deviceCode,
+        now: LATER,
+      }),
+      pollDeviceAuthorisation(wb.appPool, {
+        deviceCode: started.deviceCode,
+        now: LATER,
+      }),
+    ]);
+    const kinds = [first.kind, second.kind].sort();
+    expect(kinds).toEqual(["granted", "invalid"]);
+    const granted = first.kind === "granted" ? first : second;
+    if (granted.kind === "granted") {
+      expect(granted.tokens).toHaveLength(2);
+    }
+    const rows = await wb.admin.query(
+      "select count(*)::int as count from api_tokens where workspace_id = $1",
+      [workspaceId],
+    );
+    expect(rows.rows[0].count).toBe(2);
+  });
+
+  it("refuses an approval that arrives through a token of either audience, and mints nothing", async () => {
+    const wb = await workerDb();
+    const started = await start(["read"], ["rest", "mcp"]);
+    for (const channel of ["api", "mcp"]) {
+      await expect(
+        callAction(
+          { pool: wb.appPool, ...asOwner(), channel },
+          "tokens.approveDevice",
+          { userCode: started.userCode, approve: true },
+        ),
+      ).rejects.toThrow();
+    }
+    const answer = await pollDeviceAuthorisation(wb.appPool, {
+      deviceCode: started.deviceCode,
+      now: LATER,
+    });
+    expect(answer.kind).toBe("pending");
+    const rows = await wb.admin.query(
+      "select count(*)::int as count from api_tokens where workspace_id = $1",
+      [workspaceId],
+    );
+    expect(rows.rows[0].count).toBe(0);
+  });
+});
+
 describe("the audit trail", () => {
+  it("names every kind of token one approval lets out", async () => {
+    const wb = await workerDb();
+    const started = await start(["read"], ["rest", "mcp"]);
+    await approve(started.userCode);
+    const audited = await wb.admin.query(
+      "select payload from audit_events where workspace_id = $1 and action = 'tokens.approveDevice'",
+      [workspaceId],
+    );
+    const payload = audited.rows[0].payload as Record<string, unknown>;
+    expect(payload.audiences).toEqual(["rest", "mcp"]);
+    expect(payload.scopes).toEqual(["read"]);
+  });
+
   it("records who authorised which terminal, and the scopes", async () => {
     const wb = await workerDb();
     const started = await start(["read", "write"]);

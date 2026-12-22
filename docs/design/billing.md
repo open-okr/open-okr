@@ -130,7 +130,7 @@ so while it waits.
 | `billing.changePlan` | `full` | Checks the headcount, then tells Stripe. Writes nothing itself |
 | `billing.settleEnded` | `full` | Moves a read-only workspace to the default plan once its people fit |
 
-None is on the agent surface. An agent does not spend somebody's money.
+`billing.summary`, `billing.startCheckout`, `billing.openPortal` and `billing.buyCredits` are on the agent surface, in the `setup` toolset (plan 0.12.0 T4). The three actions only return the address of a page the provider hosts, and the person pays there, so a call spends nothing. `billing.changePlan` and `billing.settleEnded` are not on it: an agent does not spend somebody's money. With no billing provider the four refuse with "Billing is not set up on this instance.", as the screens do.
 
 ## 9. Screens
 

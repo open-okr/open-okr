@@ -342,6 +342,14 @@ import {
   updateInitiative,
 } from "./initiatives.ts";
 import {
+  finishInstanceSetup,
+  renameInstanceAction,
+  setInstanceAgentSignIn,
+  setInstanceEmailVerification,
+  setInstanceLanguage,
+  setInstanceRegistrationPolicy,
+} from "./instance.ts";
+import {
   acceptLink,
   createPersonalLink,
   createWorkspaceLink,
@@ -436,6 +444,7 @@ import {
   listRoles,
   setRolePermission,
 } from "./roles.ts";
+import { removeSample, sampleRemovalPreview } from "./sample-removal.ts";
 import {
   currentCeiling,
   ScopeCeilingRefused,
@@ -525,6 +534,7 @@ import {
   updateWorkspaceGeneralSettings,
   updateWorkspaceLimits,
 } from "./settings.ts";
+import { setupChecklist } from "./setup-checklist.ts";
 import {
   addSpaceMember,
   archiveSpace,
@@ -570,6 +580,7 @@ import {
   unassignTask,
   updateTask,
 } from "./tasks.ts";
+import { applyStartingTemplate } from "./templates.ts";
 import { finishOwnTour, readOwnTour } from "./tour.ts";
 import {
   createWebhook,
@@ -601,6 +612,10 @@ export const ACTION_MAP = {
   "workspace.deletedItems": listDeletedItems,
   "workspace.rename": renameWorkspace,
   "workspace.finishOnboarding": finishOnboarding,
+  "workspace.applyStartingTemplate": applyStartingTemplate,
+  "workspace.sampleRemovalPreview": sampleRemovalPreview,
+  "workspace.removeSample": removeSample,
+  "workspace.setupChecklist": setupChecklist,
   "workspace.reopenOnboarding": reopenOnboarding,
   "workspace.changePlan": changeWorkspacePlan,
   "billing.summary": readBilling,
@@ -612,6 +627,12 @@ export const ACTION_MAP = {
   "workspace.setLifecycle": setWorkspaceLifecycle,
   "workspace.setState": setWorkspaceState,
   "workspace.provision": provisionWorkspace,
+  "instance.finishSetup": finishInstanceSetup,
+  "instance.setRegistrationPolicy": setInstanceRegistrationPolicy,
+  "instance.setEmailVerification": setInstanceEmailVerification,
+  "instance.rename": renameInstanceAction,
+  "instance.setLanguage": setInstanceLanguage,
+  "instance.setAgentSignIn": setInstanceAgentSignIn,
   "people.updateOwnProfile": updateOwnProfile,
   "people.readOwnTour": readOwnTour,
   "people.finishOwnTour": finishOwnTour,

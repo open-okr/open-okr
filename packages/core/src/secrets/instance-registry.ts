@@ -162,6 +162,91 @@ export const INSTANCE_SETTINGS: readonly InstanceSettingDefinition[] = [
     summary:
       "'auto' requires a new account to confirm its email exactly when this instance can deliver mail. 'off' lets it be used at once. Under the company_domains registration policy confirmation stays required. A value saved on General, or on a cloud by the operator, wins.",
   },
+  // Signing up and signing in from an AI agent (plan 0.12.0 S3,
+  // docs/design/agent-sign-up.md §9). Security limits rather than practice,
+  // so none is a METHOD.md threshold. Stored settings with no screen yet
+  // (Q5); only the switch has an environment variable.
+  {
+    key: "auth.agentSignIn",
+    kind: "string",
+    fallback: "on",
+    environment: "OPENOKR_AGENT_SIGN_IN",
+    summary:
+      "'on' lets a person sign up or sign in through their AI agent wherever the registration policy admits the address. 'off' answers every agent the same sentence. The registration policy stays the only rule about who may have an account (agent-sign-up.md D9).",
+  },
+  {
+    key: "auth.agentSignIn.linkMinutes",
+    kind: "number",
+    fallback: 15,
+    summary: "Minutes the link in an agent sign-in mail works for.",
+  },
+  {
+    key: "auth.agentSignIn.collectMinutes",
+    kind: "number",
+    fallback: 15,
+    summary:
+      "Minutes an approved agent sign-in waits for the agent to collect it. Then it expires with nothing created.",
+  },
+  {
+    key: "auth.agentSignIn.perCallerPerHour",
+    kind: "number",
+    fallback: 5,
+    summary: "Agent sign-in requests one network address may start in an hour.",
+  },
+  {
+    key: "auth.agentSignIn.openPerAddress",
+    kind: "number",
+    fallback: 3,
+    summary:
+      "Agent sign-in requests one email address may have started within one link's lifetime.",
+  },
+  {
+    key: "auth.agentSignIn.openPerSession",
+    kind: "number",
+    fallback: 3,
+    summary:
+      "Agent sign-in requests one MCP session may have started within one link's lifetime.",
+  },
+  {
+    key: "auth.agentSignIn.newWorkspacesPerHour",
+    kind: "number",
+    fallback: 20,
+    summary:
+      "Workspaces agent sign-ups may create on this instance in an hour (agent-sign-up.md Q7).",
+  },
+  {
+    key: "auth.agentSignIn.anonymousCallsPerMinute",
+    kind: "number",
+    fallback: 30,
+    summary:
+      "Calls one network address may make to the agent endpoint's sign-in address without a token, per minute.",
+  },
+  {
+    key: "auth.agentSignIn.sessionIdleHours",
+    kind: "number",
+    fallback: 24,
+    summary:
+      "Hours an MCP session signed in through an agent sign-in may sit idle before it closes.",
+  },
+  {
+    key: "auth.agentSignIn.tokenDays",
+    kind: "number",
+    fallback: 365,
+    summary: "Days the agent token an approved sign-in mints lives.",
+  },
+  {
+    key: "auth.agentSignIn.tokenUnusedDays",
+    kind: "number",
+    fallback: 90,
+    summary: "Days without use after which that token stops working.",
+  },
+  {
+    key: "auth.agentSignIn.stepUpMinutes",
+    kind: "number",
+    fallback: 60,
+    summary:
+      "Minutes a session may use the scopes a person approved in a step-up.",
+  },
   // The cloud tenancy settings (P8-T02a). All three default to the
   // self-hosted answer, so an instance that never touches them is a
   // self-hosted one. Design: docs/design/tenant-lifecycle.md.

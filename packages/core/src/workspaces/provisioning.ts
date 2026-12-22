@@ -300,7 +300,12 @@ async function inviteWaitingOwnerInTx(
 export async function provisionWorkspaceForUser(
   pool: Pool,
   user: WorkspaceUser,
-  context: ProvisioningContext = {},
+  /**
+   * `name` is what the person asked their workspace to be called, from an
+   * agent sign-in (agent-sign-up.md §4). Without it the founder's name names
+   * it, as on the web.
+   */
+  context: ProvisioningContext & { readonly name?: string } = {},
 ): Promise<ProvisionedWorkspace> {
   // Creating the workspace is an Operation with its own transaction, so the
   // "have they got one already" check cannot share that transaction. A

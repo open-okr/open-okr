@@ -231,6 +231,9 @@ describe("okr mcp", () => {
       stdout: new PassThrough(),
     });
     expect(result.code).toBe(2);
+    // The device login first, so nobody copies a token by hand (W2-7); the
+    // hand-minted way stays.
+    expect(result.err).toContain("okr login --url https://okr.example --mcp`");
     expect(result.err).toContain("--mcp-token");
   });
 

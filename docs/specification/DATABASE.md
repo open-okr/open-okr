@@ -87,7 +87,7 @@ workspaces
   │     ├── cycle_pack_items, cycle_prior_scores, cycle_baseline_health
   │     ├── cycle_issues ──promote──► cycle_priorities ──promote──► goals
   │     ├── cycle_revalidations, cycle_focus_key_results
-  │     ├── cycle_gate_state, cycle_capacity_notes, cycle_calibrations
+  │     ├── cycle_gate_state, cycle_capacity_notes
   │     └── goals
   │           ├── key_results
   │           │     ├── key_result_values
@@ -175,6 +175,8 @@ Workspace provisioning (P1-T06, wired for the access model in P2-T01) gives ever
 `mode` (`workspace` / `personal`), `token_hash` (SHA-256 hex of a raw token that is never itself stored), `email?` (set for `personal`, null for `workspace`: a personal link's one addressee), `allowed_domains text[]?` (meaningful for `workspace` only), `invited_by_member_id?`, `member_id?` (filled in when the link produces a member, so a used personal link cannot be replayed), `use_count`, `max_uses?` (null is unlimited), `expires_at?`, `revoked_at?`, `member_kind` (`human` / `guest`, default `human`), `space_id?` to spaces (set exactly when `member_kind` is `guest`, held by a check constraint: the one space a guest invitation admits to; migration 0101, completeness review M-22).
 
 Unique on `token_hash` alone for live rows since migration 0075 (P6-G06b), and the sentence that used to stand here was the wrong assumption written down: "acceptance always names its workspace (by slug, in the URL) before it ever looks the token up, so the lookup is tenant-scoped like any other read rather than needing a global index". Nothing ever built that URL. `sendInvitation` has mailed a slug-less `<base>/join/<token>` since P1-T07, so which workspace a token belongs to is the first question acceptance has to answer rather than something it is told. The table therefore carries the **second-key policy** `api_tokens` has: a row is admitted through the ordinary tenant setting **or** through `app.invite_token_hash` matching its own digest, and the `with check` clause stays tenant-only so the pre-tenant key opens a read and never a write. The index is global because a digest has to name one row across the instance for that question to have an answer, which is also what makes two workspaces holding one digest a refusal rather than whichever row the planner reached first. `invitations.acceptLink` and `invitations.joinByTrustedDomain` (P2-T04) are both `bootstrap` operations: the person accepting has no member row yet, so there is nothing for the ordinary actor resolution to find, and the operation's own validation of the link (or of `workspaces.settings.trustedEmailDomains`, a confirmed address, and no suspended or deleted member row for the person since completeness review M-34) is the entire authorisation. Both funnel into the one shared `provisionMemberForInvite` in `packages/core/src/invitations/provisioning.ts`, which every joining path calls rather than inserting into `workspace_members` itself.
+
+**The invited-address read (migration 0181, plan 0.12.0 S6).** An agent sign-in starts from an address and holds no token, so which workspace invited it is the question. A `for select` policy keyed on `app.invite_email`, set only by `withInviteEmail` (`packages/db/src/tenant.ts`), admits a live personal row whose `lower(email)` equals that lower-cased address and that can still be accepted (not revoked, not used, not expired), and only while no workspace is scoped. No other table names the key and it grants no write. A partial index on `lower(email)` serves it. The address is compared in the clear because `email` already stores it in the clear: a keyed digest would need `BETTER_AUTH_SECRET` in every writer of this table and go stale on rotation.
 
 ### audit_events *(append-only, hash-chained per workspace)*
 `seq?`, `actor_member_id?`, `actor_operator_user_id?`, `actor_kind` (`human` / `agent` / `system` / `operator`), `action`, `target_type`, `target_id?`, `payload jsonb`, `at`, `prev_hash?`, `row_hash?`. Unique on `(workspace_id, seq)`. The three chain columns are null until the chainer fills them (migration 0080).
@@ -296,11 +298,6 @@ Since guided-inputs change 12 (migration 0143) each note is editor JSON in its `
 ### cycle_capacity_notes
 `cycle_id` to cycles, `cuts` (rich).
 
-### cycle_calibrations *(retiring)*
-`cycle_id` to cycles, `used bool`, `reason`, `at`, `author_member_id?` to workspace_members.
-
-**Nothing writes it since P9-T13-c-b** (METHOD.md §7.6): a target moves at any time under §2.9's one rule, each eased change keeping its reason in `key_result_target_changes`, so there is no once-a-cycle calibration to record. Migration 0118 dropped the one-per-cycle index. **Not shown since 0.11.0** (plan 0.11.0 R1): `workflow.read` no longer reads it and answers `calibration: null`, and the workspace archive leaves it out (`exclude`). The person export still hands each author their notes. **Dropped in 0.12.0**, with the Drizzle definition and the person export entry.
-
 ### rhythm_settings *(one row per workspace)*
 `default_check_in_frequency`, `check_in_anchor_day`, `coach_strictness` (`advisory` / `warn` / `strict`), `overrides jsonb`, `labels jsonb`, `quiet_mode bool`, `profile` (`recommended` / `googleStyle` / `radicalFocus` / `lightweight` / `governed`, default `recommended`), `practice jsonb` (default `{}`, an object). `overrides` holds sparse deviations from the METHOD.md §11 registry, validated against the method package's schema; an unset key reads the canon default. `profile` and `practice` (0109, P9-T01) are the METHOD.md §12 practice settings: the chosen profile, and only what the workspace changed on top of it, validated against `PRACTICE`. No legacy source.
 
@@ -397,9 +394,6 @@ The latest score per scope per cycle, unique on `(workspace_id, cycle_id, scope,
 
 ### kpi_dependencies
 `dependent_kpi_id` (the calculated KPI whose formula holds the reference) and `depends_on_kpi_id` to kpis. Formula edges, cycle-checked.
-
-### kpi_shares
-Retired in 0.10.0, never written; replaced by `access_bindings` tagged `share` (KA-D8). Not read since 0.11.0 (K11): no Drizzle definition, left out of the workspace archive (`exclude`) and the person export. Dropped in 0.12.0 (K13). Columns: `kpi_id` to kpis, `member_id` to workspace_members, `access` (`read` / `update`).
 
 ### performance_snapshots
 `cycle_id` to cycles, `owner_kind` (`workspace` / `space` / `member`), `space_id?` to spaces, `member_id?` to workspace_members, `result_value numeric(3,2)?`, the four §3.3 band counts as integers (`fully_achieved_count`, `strong_count`, `partial_count`, `little_count`), `verdict` (`too_safe` / `healthy` / `partial` / `outran_capacity`)?. `result_value` is the cycle score over every scored key result (METHOD.md §8.6); since P9-T11b-b the `verdict` is §3.4's over the **aspirational** key results alone, and null where none was scored, because committed key results are judged by the share met. Unique on the cycle, the owner kind and the coalesced owner columns, so archiving twice updates rather than doubling the trend. The owner has to agree with its kind, as a check constraint. Derived: written by the archive and never imported (P3-T15).
@@ -689,16 +683,38 @@ One row per attempt, and never a request or response body or a response header: 
 | `agents` | `member_id` to workspace_members, `name`, `kind` (`coach` / `champion` / `custom`), `persona`, `planning_instructions`, `execution_instructions`, `provider?`, `tier?`, `schedule` (`manual` / `continuous` / `nightly` / `hourly` / `daily` / `weekly`), `autonomy` (`sandbox` / `propose` / `scoped_direct`), `enabled`. No scope column: an agent's reach is its access bindings. The Champion's own row stays `hourly`: the column names the finest cadence an agent runs, and P4-T05b's daily, weekly and per-cycle sweeps are separate runs with their own `agent_runs.trigger` |
 | `agent_runs` | `agent_id` to agents, `trigger`, `status` (`planning` / `running` / `completed` / `failed` / `cancelled`), `tasks jsonb`, `current_task_index`, `log jsonb`, `started_at?`, `finished_at?`, `error?`, `cost` |
 | `proposed_changes` | `run_id?` to agent_runs, `thread_id?` to ai_threads, `action`, `payload jsonb`, `subject_type?`, `subject_id?`, `status` (`pending` / `applied` / `dismissed`), `decided_by_member_id?`, `decided_at?`, `result jsonb?`, `undone_at?`, `reverse_payload jsonb?` (migration 0168, plan 0.9.0 L4a), `ai_generated bool` (P4-T05c-a, P4-T14b-a). A proposal names its origin, a run or a thread, exactly one, and a check constraint enforces that: a copilot proposal came from a member's question and inventing an agent run for it would put a run in the log that nobody scheduled. `result` is what applying it returned, which is the only place the created entity's identifier exists and therefore what undo needs. `reverse_payload` is `{ action, payload, expect }` for an applied copilot edit: an edit returns only an id, so the values from before are read just before its own transaction and kept here, and `expect` is what the edit left, which undo compares with what is stored then so it never overwrites a later change. It is null for a create and for a proposal not yet applied. `undone_at` is set on an applied row rather than becoming a status, because it was applied and then it was undone and both are true. On `ai_generated`: `run_id` already says a proposal came from an agent, and this answers the different question a reviewer has, which is whether a model chose the words. METHOD.md §6.5's recovery draft is a template and works with the provider off, so not every agent proposal is AI-generated; every copilot proposal is. |
-| `device_authorisations` *(built at P5-T07c-b)* | `workspace_id?`, `device_code_hash`, `user_code_hash`, `client_name`, `requested_scopes text[]`, `approved_member_id?`, `approved_at?`, `denied_at?`, `consumed_at?`, `last_polled_at?`, `expires_at`. Unique on each code hash |
+| `device_authorisations` *(built at P5-T07c-b)* | `workspace_id?`, `device_code_hash`, `user_code_hash`, `client_name`, `requested_scopes text[]`, `requested_audiences text[]` (default `{rest}`, 0179), `approved_member_id?`, `approved_at?`, `denied_at?`, `consumed_at?`, `last_polled_at?`, `expires_at`. Unique on each code hash |
+| `agent_sign_in_requests` *(built at plan 0.12.0 S2, migration 0178)* | `workspace_id?`, `purpose` (`sign_in` / `step_up`), `origin` (`mcp` / `consent_screen`), `link_hash`, `holder_hash`, `email_hmac`, `details_ciphertext`, `details_data_key`, `details_key_id`, `number` (10 to 99), `wrong_numbers` (0 to 3), `client_name`, `requested_scopes text[]`, `invite_link_id?`, `oauth_params jsonb?`, `target_session_id?` to mcp_sessions, `approved_user_id?` to users, `approved_at?`, `refused_at?`, `cancelled_at?`, `consumed_at?`, `refusal?`, `expires_at`, `last_polled_at?`. Unique on `link_hash`; indexes on `holder_hash` and `expires_at` |
 | `whatsapp_templates` *(built at P5-T04b-a)* | `meta_id`, `name`, `language`, `status`, `category?`, `body_text?`, `variables`, `synced_at`. Unique on `(workspace_id, meta_id)`, deliberately not partial on `deleted_at` |
 | `whatsapp_template_mappings` *(built at P5-T04b-b)* | `rule_key`, `template_id` to whatsapp_templates, `bindings jsonb` (one source name per placeholder, in placeholder order). Unique on `(workspace_id, rule_key)` where not deleted |
-| `api_tokens` *(built at P5-T07a)* | `member_id` to workspace_members, `name`, `audience` (`rest` / `mcp`), `token_hash`, `prefix`, `scopes text[]`, `expires_at?`, `revoked_reason?` (`admin` when an administrator ended an agent token, migration 0152, plan 0.7.0 A4), `last_used_at?`, `revoked_at?`. Unique on `token_hash`, and an index on `(workspace_id, member_id)` for the list |
+| `api_tokens` *(built at P5-T07a)* | `member_id` to workspace_members, `name`, `audience` (`rest` / `mcp`), `token_hash`, `prefix`, `scopes text[]`, `expires_at?`, `unused_expiry_days?` (null before 0178; 90 for a token an agent sign-in mints), `revoked_reason?` (`admin` when an administrator ended an agent token, migration 0152, plan 0.7.0 A4), `last_used_at?`, `revoked_at?`. Unique on `token_hash`, and an index on `(workspace_id, member_id)` for the list |
 | `oauth_clients` *(built at P5-T08a)* | `client_id`, `name`, `redirect_uris text[]`, `source` (`allow_list` / `registered`), `metadata_url?`. Unique on `client_id` where not deleted. **Not tenant scoped:** a client registers with the instance, not a workspace |
 | `oauth_grants` *(built at P5-T08a)* | `member_id`, `client_id` to oauth_clients, `scopes text[]`, `resource`, `revoked_at?`, `revoked_reason?`, `last_used_at?` |
 | `oauth_codes` *(built at P5-T08a)* | `grant_id`, `code_hash`, `challenge`, `challenge_method`, `redirect_uri`, `resource`, `consumed_at?`, `expires_at`. Unique on `code_hash` |
 | `oauth_access_tokens` *(built at P5-T08a)* | `grant_id`, `token_hash`, `resource`, `expires_at`, `revoked_at?`. Unique on `token_hash` |
 | `oauth_refresh_tokens` *(built at P5-T08a)* | `grant_id`, `token_hash`, `used_at?`, `replaced_by?` to itself, `revoked_at?`, `expires_at`. Unique on `token_hash` |
-| `mcp_sessions` *(built at P5-T09b)* | `grant_id` to oauth_grants, `session_hash`, `protocol_version`, `client_name?`, `client_version?`, `last_seen_at`, `closed_at?`. Unique on `session_hash` |
+| `mcp_sessions` *(built at P5-T09b)* | `grant_id?` to oauth_grants, `api_token_id?` to api_tokens (0178; exactly one of the two is set, `mcp_sessions_one_binding`), `session_hash`, `protocol_version`, `client_name?`, `client_version?`, `last_seen_at`, `closed_at?`, `step_up_scopes text[]?`, `step_up_until?` (0178). Unique on `session_hash` |
+
+### agent_sign_in_requests *(built at plan 0.12.0 S2)*
+A person signing up or in through an AI agent ([agent-sign-up](../design/agent-sign-up.md)
+§3). Written before a workspace is known, like `device_authorisations`: the
+policy admits a row through `app.agent_request_hash` matching the link digest
+(the approval page) or the holder digest (the MCP session that started it).
+`withAgentRequest` is the only wrapper that sets it, and a workspace-less write
+needs one of the two, so nobody can insert or edit a request they do not hold.
+
+No address is stored in the clear: `email_hmac` is keyed with the auth secret
+for limits, and the address, name and workspace name are envelope-encrypted for
+the mail and the account. `number` is stored in the clear on purpose, because
+any digest of a two-digit number is reversed by trying all ninety. Rows are
+removed once spent, refused, cancelled or expired; the instance audit chain
+keeps the history.
+
+`refusal` takes `workspace_full` since migration 0181 (plan 0.12.0 S6): an
+invited person approved a join and the inviting workspace had no seat left.
+`invite_link_id` is set only when the agent presented a personal invitation's
+own token; such a request is approved at start, with no mail and no page.
+
 
 ### device_authorisations *(built at P5-T07c-b)*
 The third table read before a tenant is known, and the only one *written* before
@@ -727,6 +743,12 @@ the workspace is learned rather than given.
 Both codes are hashed with the same function, which upper-cases and trims,
 because a person retypes the short one. The alphabet has no 0/O and no 1/I/L for
 the same reason.
+
+**One approval may mint two tokens** (migration 0179, 0.12.0 W2).
+`requested_audiences` lists `rest`, `mcp` or both, defaults to `{rest}` and is
+checked to be non-empty and drawn from those two. The poll mints one token per
+entry inside the claiming transaction, with the same scopes and member, so
+`okr login --mcp` collects an agent token beside the script token.
 
 State is the timestamps rather than a `state` column beside them. Pending is
 `approved_at` and `denied_at` both null; granted and collected is `consumed_at`
@@ -917,6 +939,11 @@ One row per asked-for file (P5-T15). The blob is nullable until the worker has o
 
 ### workspace_imports
 Archive manifest, checksum, status, progress.
+
+### sample_records *(migration 0180)*
+`load_id`, `subject_type` (`member` / `space` / `cycle` / `goal` / `kpi_category` / `kpi_tree` / `kpi` / `session` / `workflow_issue` / `workflow_priority`), `subject_id`, timestamps, `removed_at?`, `deleted_at?`.
+
+Design: `docs/design/sample-data-removal.md` S1, S2. The sample ledger. A row is sample when this table names it: titles can be edited and every sample row names the person who loaded it, so nothing else can tell. Only roots are recorded; key results, check-ins, KPI readings, comments and the rest go with their root. `subject_id` has no foreign key because it names nine tables. `load_id` groups one load, so a reload after a removal is a new load. `removed_at` is set by `workspace.removeSample`, and the row stays so the audit row's counts can be traced to ids. Unique on `(workspace_id, subject_type, subject_id)`, indexed on `(workspace_id, removed_at)`. Row-level security on `workspace_id` in the same migration. Carried by workspace archives; no legacy source.
 
 ### ai_credit_balances *(cloud only)*
 `workspace_id` to workspaces (**and it is the primary key**), `period_start`, `used_usd`, `agent_used_usd`, timestamps.

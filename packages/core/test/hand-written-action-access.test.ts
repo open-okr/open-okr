@@ -178,3 +178,19 @@ describe("imports.previewTable and imports.runTable", () => {
     ).rejects.toThrow(/template needs/);
   });
 });
+
+describe("workspace.applyStartingTemplate", () => {
+  it("refuses a member below full before anything is written", async () => {
+    const wb = await workerDb();
+    await expect(
+      callAction(
+        { ...context(MEMBER), pool: wb.appPool },
+        "workspace.applyStartingTemplate",
+        { template: "starter" },
+      ),
+    ).rejects.toThrow(
+      "workspace.applyStartingTemplate needs a higher access level than you hold.",
+    );
+    expect(await count("goals")).toBe(0);
+  });
+});

@@ -66,6 +66,16 @@ export {
   accountDeletions,
 } from "./schema/account-deletions.ts";
 export {
+  AGENT_SIGN_IN_ORIGINS,
+  AGENT_SIGN_IN_PURPOSES,
+  AGENT_SIGN_IN_REFUSALS,
+  type AgentSignInOrigin,
+  type AgentSignInPurpose,
+  type AgentSignInRefusal,
+  type AgentSignInRequest,
+  agentSignInRequests,
+} from "./schema/agent-sign-in-requests.ts";
+export {
   AGENT_AUTONOMIES,
   AGENT_KINDS,
   AGENT_RUN_LOG_CODES,
@@ -245,7 +255,6 @@ export {
 } from "./schema/commitments.ts";
 export {
   type CycleBaselineHealth,
-  type CycleCalibration,
   type CycleCapacityNote,
   type CycleFocusKeyResult,
   type CycleGateStateRow,
@@ -255,7 +264,6 @@ export {
   type CyclePriorScore,
   type CycleRevalidation,
   cycleBaselineHealth,
-  cycleCalibrations,
   cycleCapacityNotes,
   cycleFocusKeyResults,
   cycleGateState,
@@ -532,6 +540,12 @@ export {
 } from "./schema/review-reset.ts";
 export { type ReviewScore, reviewScores } from "./schema/review-scores.ts";
 export {
+  SAMPLE_SUBJECT_TYPES,
+  type SampleRecord,
+  type SampleSubjectType,
+  sampleRecords,
+} from "./schema/sample-records.ts";
+export {
   type PerformanceSnapshotRow,
   PORTFOLIO_VERDICTS,
   type PortfolioVerdictValue,
@@ -663,11 +677,13 @@ export {
   USER_SETTING,
   WORKSPACE_SETTING,
   type WorkspaceTx,
+  withAgentRequest,
   withApiToken,
   withContext,
   withDeviceCode,
   withDirectoryToken,
   withInstanceAdmin,
+  withInviteEmail,
   withInviteToken,
   withOAuthSecret,
   withOperator,

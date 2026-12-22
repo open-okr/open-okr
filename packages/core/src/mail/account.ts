@@ -227,7 +227,7 @@ export function passwordChangedMail(input: {
  * somebody checking whether it was them does no sum (UAT 0.8.0 Q-7); UTC
  * when there is none or the runtime does not know it.
  */
-function dateAndTime(
+export function dateAndTime(
   at: Date,
   locale: MailLocale,
   timeZone = "UTC",

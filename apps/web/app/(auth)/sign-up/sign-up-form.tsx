@@ -17,12 +17,19 @@ import { VisitorLanguageMenu } from "../visitor-language-menu";
  * free mail address either way; the line saves somebody a wasted try.
  */
 export function SignUpForm({
+  agentSignUp = false,
   companyOnly = false,
   legal,
   linkHours = 1,
   instanceName,
+  next = null,
 }: {
   readonly companyOnly?: boolean;
+  /**
+   * Whether to point at the agent setup instructions. The page passes
+   * `auth.agentSignIn`, so an instance that switched it off shows nothing.
+   */
+  readonly agentSignUp?: boolean;
   /**
    * The provider's legal pages, when it has any. A self-hosted instance
    * usually has none, and then the form says nothing rather than pointing at a
@@ -33,6 +40,12 @@ export function SignUpForm({
   readonly linkHours?: number;
   /** For the welcome card's title, as the confirmed page says it. */
   readonly instanceName: string;
+  /**
+   * Where the person was going before they were sent to sign in, already
+   * checked by `safeNextPath`. Get started goes there instead of home, ahead
+   * of the welcome wizard, which waits for their next visit to home.
+   */
+  readonly next?: string | null;
 }) {
   const { t } = useTranslations();
 
@@ -66,7 +79,12 @@ export function SignUpForm({
       // Where the link in the mail lands once it is opened (plan 0.8.0 S2).
       // Without it Better Auth returned to the home page, which sent a person
       // with no session to sign in with no word that anything had worked.
-      callbackURL: "/email-confirmed",
+      // **With `next` when there is one** (agent-sign-up.md §13, closing
+      // W1's gap): the tab opened from the mail returns there, so a sign-up
+      // started from the consent screen resumes the consent.
+      callbackURL: next
+        ? `/email-confirmed?next=${encodeURIComponent(next)}`
+        : "/email-confirmed",
     });
     setPending(false);
 
@@ -126,7 +144,7 @@ export function SignUpForm({
             variant="primary"
             className="w-full"
             data-testid="get-started"
-            onClick={() => router.push("/")}
+            onClick={() => router.push(next ?? "/")}
           >
             {t("auth.signUp.created.getStarted")}
           </Button>
@@ -178,7 +196,9 @@ export function SignUpForm({
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            href="/sign-in"
+            href={
+              next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in"
+            }
             className="font-medium text-brand-text hover:underline"
           >
             {t("auth.signUp.signUpForm.alreadyHaveAnAccount")}
@@ -242,6 +262,19 @@ export function SignUpForm({
               {t("auth.signUp.signUpForm.privacy")}
             </a>
           ) : null}
+        </p>
+      ) : null}
+      {agentSignUp ? (
+        <p className="mt-3 text-ink-3 text-xs" data-testid="agent-sign-up">
+          <a
+            className="font-medium text-brand-text hover:underline"
+            href="/agent-setup/prompt.md"
+          >
+            {t("auth.signUp.signUpForm.agentLink")}
+          </a>
+          <span className="mt-0.5 block">
+            {t("auth.signUp.signUpForm.agentHint")}
+          </span>
         </p>
       ) : null}
       <FormError>{error}</FormError>

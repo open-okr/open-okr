@@ -117,10 +117,9 @@ describe("the mid-cycle calibration, retired (METHOD.md §7.6, P9-T13-c-b)", () 
     expect(cadence).toContain('data-testid="calibration-rule"');
   });
 
-  test("a calibration recorded before it retired is still shown, as history", () => {
-    expect(page).toContain("calibration={workflow.calibration}");
-    expect(cadence).toContain('data-testid="calibration-reason"');
-    expect(cadence).toContain("once-a-cycle calibration");
+  test("no recorded calibration is read or shown (table dropped in 0.12.0)", () => {
+    expect(page).not.toContain("workflow.calibration");
+    expect(cadence).not.toContain('data-testid="calibration-reason"');
   });
 
   test("states §7.6 from the method package rather than in its own words", () => {

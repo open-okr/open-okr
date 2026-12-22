@@ -10,6 +10,7 @@
 
 export const TOOLSET_NAMES = [
   "core",
+  "setup",
   "work",
   "facilitation",
   "room",
@@ -22,7 +23,7 @@ export type ToolsetName = (typeof TOOLSET_NAMES)[number];
 export const TOOLSET_CHOICES = [...TOOLSET_NAMES, "all"] as const;
 
 /** What a connection that names nothing is shown. */
-export const DEFAULT_TOOLSETS: readonly ToolsetName[] = ["core"];
+export const DEFAULT_TOOLSETS: readonly ToolsetName[] = ["core", "setup"];
 
 /** Offered whatever a connection chose. */
 export const ALWAYS_OFFERED: ReadonlySet<string> = new Set(["search", "fetch"]);
@@ -92,6 +93,29 @@ export const TOOLSETS: Readonly<Record<ToolsetName, ReadonlySet<string>>> = {
     "fetch",
     "goals.publishDraft",
     "goals.approveDraft",
+  ]),
+  setup: new Set([
+    "workspace.setupChecklist",
+    "workspace.applyStartingTemplate",
+    "workspace.rename",
+    "workspace.finishOnboarding",
+    "settings.updateWorkspaceGeneral",
+    "rhythm.update",
+    "practice.applyProfile",
+    "invitations.createPersonalLink",
+    "people.updateOwnProfile",
+    "billing.summary",
+    "billing.startCheckout",
+    "billing.openPortal",
+    "billing.buyCredits",
+    // A fresh self-hosted instance is set up from an agent (plan 0.12.0 S8).
+    // Never listed on a cloud: `offeredOnThisInstance` drops them there.
+    "instance.finishSetup",
+    "instance.setRegistrationPolicy",
+    "instance.setEmailVerification",
+    "instance.rename",
+    "instance.setLanguage",
+    "instance.setAgentSignIn",
   ]),
   work: new Set([
     "initiatives.keyResults",
@@ -191,7 +215,6 @@ export const TOOLSETS: Readonly<Record<ToolsetName, ReadonlySet<string>>> = {
     "cycles.setClosing",
     "cycles.scorecard",
     "rhythm.read",
-    "rhythm.update",
     "frame.annualObjectives",
     "frame.read",
     "frame.set",
@@ -298,11 +321,8 @@ export const TOOLSETS: Readonly<Record<ToolsetName, ReadonlySet<string>>> = {
   ]),
   admin: new Set([
     "workspace.deletedItems",
-    "workspace.rename",
-    "workspace.finishOnboarding",
     "workspace.reopenOnboarding",
     "workspace.setState",
-    "people.updateOwnProfile",
     "people.readOwnTour",
     "people.finishOwnTour",
     "people.exportMine",
@@ -315,7 +335,6 @@ export const TOOLSETS: Readonly<Record<ToolsetName, ReadonlySet<string>>> = {
     "people.possibleManagers",
     "invitations.list",
     "invitations.createWorkspaceLink",
-    "invitations.createPersonalLink",
     "invitations.revokeLink",
     "invitations.acceptLink",
     "invitations.joinByTrustedDomain",
@@ -331,7 +350,6 @@ export const TOOLSETS: Readonly<Record<ToolsetName, ReadonlySet<string>>> = {
     "audit.names",
     "settings.readWorkspaceSettings",
     "settings.readForMember",
-    "settings.updateWorkspaceGeneral",
     "settings.updateWorkspaceLimits",
     "settings.updateWorkspaceBranding",
     "settings.setWorkspaceBrandingImage",
@@ -373,7 +391,6 @@ export const TOOLSETS: Readonly<Record<ToolsetName, ReadonlySet<string>>> = {
     "roles.assign",
     "practice.read",
     "practice.update",
-    "practice.applyProfile",
     "exports.list",
     "exports.mine",
     "nudges.run",
