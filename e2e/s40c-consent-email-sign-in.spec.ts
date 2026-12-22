@@ -1,5 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
+import type {
+  APIRequestContext,
+  BrowserContext,
+  Page,
+  Request,
+} from "@playwright/test";
 import type pg from "pg";
 import { expect, test } from "./fixtures.ts";
 import {
@@ -68,11 +73,20 @@ test.afterAll(async () => {
 test("a broken request never sends a signed-out visitor to the client's address", async () => {
   const broken = new URL(AUTHORIZE, "http://instance.invalid");
   broken.searchParams.set("response_type", "token");
-  const answer = await api.get(`${broken.pathname}${broken.search}`, {
-    maxRedirects: 0,
-  });
-  expect(answer.status()).toBe(307);
-  expect(answer.headers().location).toMatch(/^\/sign-in\?next=/);
+  const toTheClient: string[] = [];
+  const watch = (request: Request) => {
+    if (request.url().startsWith(REDIRECT)) {
+      toTheClient.push(request.url());
+    }
+  };
+  page.on("request", watch);
+  await goTo(page, `${broken.pathname}${broken.search}`);
+  // The page has started streaming by then, so the browser follows the
+  // redirect rather than the response carrying a 307.
+  await expect(page).toHaveURL(/\/sign-in\?next=/, { timeout: 15_000 });
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  page.off("request", watch);
+  expect(toTheClient).toEqual([]);
 });
 
 test("a signed-out visitor continues with their email and ends at the client's redirect with a code, with no password", async () => {
