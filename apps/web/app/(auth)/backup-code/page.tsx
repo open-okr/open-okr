@@ -4,6 +4,7 @@ import { Button, CodeInput, useTranslations } from "@openokr/ui";
 import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "../../../lib/auth-client";
+import { safeNextPath } from "../../../lib/safe-next";
 import { AuthCard } from "../auth-card";
 
 /**
@@ -36,7 +37,15 @@ export default function BackupCodePage() {
     // A full load, not router.push: the root layout holds <html lang dir> and
     // the catalogue, and a soft navigation keeps the signed-out one. The
     // continue route decides where to land, on the server.
-    window.location.assign("/sign-in/continue");
+    // It checks `next` there again.
+    const next = safeNextPath(
+      new URLSearchParams(window.location.search).get("next"),
+    );
+    window.location.assign(
+      next
+        ? `/sign-in/continue?next=${encodeURIComponent(next)}`
+        : "/sign-in/continue",
+    );
   };
 
   return (

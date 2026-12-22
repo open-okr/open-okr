@@ -329,7 +329,11 @@ export default function SignInPage() {
         <p className="text-sm text-ink-3">
           {t("auth.signIn.lostYourPhoneUse")}{" "}
           <Link
-            href="/backup-code"
+            href={
+              next
+                ? `/backup-code?next=${encodeURIComponent(next)}`
+                : "/backup-code"
+            }
             className="font-medium text-brand-text hover:underline"
           >
             {t("auth.signIn.backupCodePage")}

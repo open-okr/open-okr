@@ -65,6 +65,16 @@ test.afterAll(async () => {
   await context?.close();
 });
 
+test("a broken request never sends a signed-out visitor to the client's address", async () => {
+  const broken = new URL(AUTHORIZE, "http://instance.invalid");
+  broken.searchParams.set("response_type", "token");
+  const answer = await api.get(`${broken.pathname}${broken.search}`, {
+    maxRedirects: 0,
+  });
+  expect(answer.status()).toBe(307);
+  expect(answer.headers().location).toMatch(/^\/sign-in\?next=/);
+});
+
 test("a signed-out visitor continues with their email and ends at the client's redirect with a code, with no password", async () => {
   await goTo(page, AUTHORIZE);
   await expect(page).toHaveURL(/\/oauth\/authorize\?/);

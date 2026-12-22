@@ -208,15 +208,11 @@ async function signedOut(
     issuer,
     instanceName: await getInstanceName(),
   });
-  if (check.kind === "refused" && check.refusal.kind === "redirect") {
-    redirect(
-      redirectWith(oauth.redirectUri, {
-        error: check.refusal.error,
-        error_description: check.refusal.description,
-        state: oauth.state,
-      }),
-    );
-  }
+  // No refusal sends a signed-out visitor to the client's address. Anybody may
+  // register a client, so a link that is broken on purpose would otherwise turn
+  // this instance's own address into one that forwards strangers to a site of
+  // somebody else's choosing (RFC 9700 §4.11). After sign-in the member's own
+  // screen tells the client what was wrong, as it always has.
   const [settings, canSend] = await Promise.all([
     readAgentSignInSettings(pool),
     resolveCanSendMail(pool),

@@ -7,6 +7,8 @@ describe("safeNextPath accepts a path on this instance", () => {
     "/oauth/authorize?client_id=abc&state=x",
     "/account/device?code=ABCD-1234",
     "/goals/123#top",
+    "/goals?q=caf%C3%A9",
+    "/a/../b",
   ])("%s", (value) => {
     expect(safeNextPath(value)).toBe(value);
   });
@@ -29,6 +31,11 @@ describe("safeNextPath refuses, never repairs", () => {
     ["an encoded absolute URL", "https%3A%2F%2Fevil.example"],
     ["an encoded newline", "/a%0d%0aSet-Cookie:x"],
     ["an encoded null", "/a%00b"],
+    ["a path that climbs to two slashes", "/..//evil.example"],
+    ["a dot that leaves two slashes", "/.//evil.example"],
+    ["a deeper climb", "/a/..//evil.example"],
+    ["an encoded climb", "/%2e%2e//evil.example"],
+    ["a raw character no header can carry", "/caf\u00e9"],
     ["a raw newline", "/a\nb"],
     ["a raw tab", "/a\tb"],
     ["a malformed escape", "/a%zz"],
