@@ -31,7 +31,7 @@ catalog:
   # same change (Node's types are named in the base tsconfig, and one load's
   # return type is written out). Next.js 16.3 type-checks through the `tsc`
   # command by default, so the build runs on it too.
-  typescript: 7.0.2
+  typescript: 7.1.2
   # TypeScript 7 no longer exports the compiler API (`createSourceFile`,
   # `forEachChild`). The two web tests and the one script that walk a syntax
   # tree read it from 5.9 under this name, so nothing else can pick it up by
