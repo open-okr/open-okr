@@ -145,6 +145,11 @@ describe("the run table", () => {
   // `auth.purgeSignInAttempts` since plan 0.7.0 P10 (docs/design/
   // account-lockout.md D16): sign-in counters belong to no workspace and no
   // member, and letting a caller empty them would be a way to lift a hold.
+  // `auth.purgeAgentSignInRequests` since plan 0.12.0 S2 (agent-sign-up.md
+  // §3.2): a request has no workspace until it completes, and letting a caller
+  // empty the table would be a way to end somebody's sign-in.
+  // `cache.sweep` since plan 0.12.0: it deletes cache rows past their
+  // lifetime, which belong to no workspace and which nothing can read.
   // `alignment.fillScores` since plan 0.7.0 D2 (alignment-engine.md §10): it
   // walks every workspace storing the scores no write has stored yet, as the
   // system, and a reader already gets the same answer from `alignment.score`.
@@ -166,6 +171,8 @@ describe("the run table", () => {
     "cloud.remindErasure",
     "support.sweepExpired",
     "auth.purgeSignInAttempts",
+    "auth.purgeAgentSignInRequests",
+    "cache.sweep",
     "cloud.sweepTrials",
     "cycles.sweepEnded",
     "alignment.fillScores",
@@ -201,6 +208,8 @@ describe("the run table", () => {
       "cloud.remindErasure",
       "support.sweepExpired",
       "auth.purgeSignInAttempts",
+      "auth.purgeAgentSignInRequests",
+      "cache.sweep",
       "cloud.sweepTrials",
       "cycles.sweepEnded",
       "alignment.fillScores",
@@ -216,7 +225,9 @@ describe("the run table", () => {
       "account.runDeletions",
       "alignment.fillScores",
       "audit.chain",
+      "auth.purgeAgentSignInRequests",
       "auth.purgeSignInAttempts",
+      "cache.sweep",
       "cloud.measureUsage",
       "cloud.remindErasure",
       "cloud.sweepTrials",
@@ -281,6 +292,22 @@ describe("the run table", () => {
     );
     expect(fill?.instance).toBe(true);
     expect(fill?.cron).toBe("35 * * * *");
+  });
+
+  test("purges finished agent sign-in requests for the instance, hourly", () => {
+    const purge = SCHEDULED_RUNS.find(
+      (run) => run.action === "auth.purgeAgentSignInRequests",
+    );
+    expect(purge?.instance).toBe(true);
+    expect(purge?.cron).toBe("15 * * * *");
+  });
+
+  // A caller with no account can write one with every `initialize`, and reads
+  // only skip an expired row (agent-sign-up.md §7.2).
+  test("sweeps expired cache rows for the instance, every hour", () => {
+    const sweep = SCHEDULED_RUNS.find((run) => run.action === "cache.sweep");
+    expect(sweep?.instance).toBe(true);
+    expect(sweep?.cron).toBe("55 * * * *");
   });
 
   test("purges stale sign-in counters for the instance, once a day", () => {
@@ -406,6 +433,59 @@ describe("running a job across every workspace", () => {
       now: () => new Date(),
     });
     expect(outcome).toEqual({ ran: 0, skipped: 0, failed: 0 });
+  });
+});
+
+describe("a workspace that is not active (plan 0.11.1 Q6)", () => {
+  const mixed: SchedulableWorkspace[] = [
+    { id: "w1", slug: "open", timezone: "UTC", state: "active" },
+    { id: "w2", slug: "closed", timezone: "UTC", state: "frozen" },
+  ];
+
+  test("a job the freeze overlay would refuse is skipped, not failed", async () => {
+    const seen: string[] = [];
+    const outcome = await runScheduledJob(
+      {
+        job: "agents.champion.hourly",
+        action: "agents.runChampion",
+        cadence: "hourly",
+      },
+      {
+        listWorkspaces: async () => mixed,
+        runOne: async (workspace) => {
+          seen.push(workspace.id);
+        },
+        now: () => new Date("2026-09-07T09:00:00Z"),
+      },
+    );
+    expect(seen).toEqual(["w1"]);
+    expect(outcome).toEqual({ ran: 1, skipped: 1, failed: 0 });
+  });
+
+  test("audit.chain still runs for both", async () => {
+    const chain = SCHEDULED_RUNS.find((run) => run.action === "audit.chain");
+    const seen: string[] = [];
+    const outcome = await runScheduledJob(chain as ScheduledRun, {
+      listWorkspaces: async () => mixed,
+      runOne: async (workspace) => {
+        seen.push(workspace.id);
+      },
+      now: () => new Date(),
+    });
+    expect(seen).toEqual(["w1", "w2"]);
+    expect(outcome).toEqual({ ran: 2, skipped: 0, failed: 0 });
+  });
+
+  test("the retention purge of webhook deliveries still runs for both", async () => {
+    const purge = SCHEDULED_RUNS.find(
+      (run) => run.action === "webhooks.purgeDeliveries",
+    );
+    const outcome = await runScheduledJob(purge as ScheduledRun, {
+      listWorkspaces: async () => mixed,
+      runOne: async () => undefined,
+      now: () => new Date(),
+    });
+    expect(outcome).toEqual({ ran: 2, skipped: 0, failed: 0 });
   });
 });
 

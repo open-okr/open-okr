@@ -824,4 +824,137 @@ describe("every activity announces that the feed moved", () => {
     );
     expect(rows.rows).toHaveLength(0);
   });
+
+  it("says nothing for a private kind, and the feed never returns it (plan 0.12.0 Q5)", async () => {
+    const wb = await workerDb();
+    await wb.admin.query("delete from outbox where topic = $1", ["feed.added"]);
+
+    const housekeeping = [
+      { kind: "notifications.drained", payload: { claimed: 0 } },
+      {
+        kind: "blob.reaped",
+        payload: { discarded: 0, bytesLeft: 0, olderThanMinutes: 60 },
+      },
+      { kind: "channel.log_swept", payload: { deleted: 0, retentionDays: 30 } },
+    ] as const;
+    for (const item of housekeeping) {
+      await runOperation(
+        { pool: wb.appPool },
+        {
+          action: "test.feed",
+          workspaceId,
+          actor: { kind: "system" },
+          async execute() {
+            return {
+              result: {},
+              activity: {
+                kind: item.kind,
+                payload: item.payload,
+                subjectType: "workspace",
+                subjectId: workspaceId,
+              },
+              audit: { action: "test.feed", targetType: "workspace" },
+            };
+          },
+        },
+      );
+    }
+
+    const pings = await wb.admin.query(
+      "select id from outbox where topic = $1",
+      ["feed.added"],
+    );
+    expect(pings.rows).toHaveLength(0);
+
+    const feed = await withReadTx((tx) =>
+      queryFeed(tx, { workspaceId, memberId: ownerMemberId }),
+    );
+    for (const item of housekeeping) {
+      expect(feed.some((row) => row.kind === item.kind)).toBe(false);
+    }
+  });
+
+  it("hides a system agent run and keeps one a person started", async () => {
+    const wb = await workerDb();
+    await wb.admin.query("delete from outbox where topic = $1", ["feed.added"]);
+
+    const completed = (actor: "system" | "human") =>
+      runOperation(
+        { pool: wb.appPool },
+        {
+          action: "test.feed",
+          workspaceId,
+          actor:
+            actor === "system"
+              ? { kind: "system" }
+              : { kind: "human", userId: OWNER },
+          async execute() {
+            return {
+              result: {},
+              activity: {
+                kind: "agent.run_completed",
+                payload: { trigger: actor },
+                subjectType: "workspace",
+                subjectId: workspaceId,
+              },
+              audit: { action: "test.feed", targetType: "workspace" },
+            };
+          },
+        },
+      );
+    await completed("system");
+    const afterSystem = await wb.admin.query(
+      "select id from outbox where topic = $1",
+      ["feed.added"],
+    );
+    expect(afterSystem.rows).toHaveLength(0);
+
+    await completed("human");
+    const afterHuman = await wb.admin.query(
+      "select id from outbox where topic = $1",
+      ["feed.added"],
+    );
+    expect(afterHuman.rows).toHaveLength(1);
+
+    const feed = await withReadTx((tx) =>
+      queryFeed(tx, { workspaceId, memberId: ownerMemberId }),
+    );
+    const runs = feed.filter((row) => row.kind === "agent.run_completed");
+    expect(runs).toHaveLength(1);
+  });
+
+  it("wakes open screens for a system run that did something, and still hides it", async () => {
+    const wb = await workerDb();
+    await wb.admin.query("delete from outbox where topic = $1", ["feed.added"]);
+    await runOperation(
+      { pool: wb.appPool },
+      {
+        action: "test.feed",
+        workspaceId,
+        actor: { kind: "system" },
+        async execute() {
+          return {
+            result: {},
+            activity: {
+              kind: "agent.run_completed",
+              payload: { recorded: 1 },
+              subjectType: "workspace",
+              subjectId: workspaceId,
+              wakesScreens: true,
+            },
+            audit: { action: "test.feed", targetType: "workspace" },
+          };
+        },
+      },
+    );
+    const pings = await wb.admin.query(
+      "select id from outbox where topic = $1",
+      ["feed.added"],
+    );
+    expect(pings.rows).toHaveLength(1);
+    const feed = await withReadTx((tx) =>
+      queryFeed(tx, { workspaceId, memberId: ownerMemberId }),
+    );
+    expect(feed.some((row) => row.kind === "agent.run_completed")).toBe(false);
+  });
 });

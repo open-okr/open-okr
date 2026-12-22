@@ -1,10 +1,10 @@
 /**
- * `cycle_calibrations` is no longer read (plan 0.11.0 R1,
- * docs/design/adaptable-practice.md §3.1, CAL-3 to CAL-5).
+ * `cycle_calibrations` is gone (plan 0.11.0 R1 stopped reading it, plan
+ * 0.12.0 H2 dropped it, docs/design/adaptable-practice.md §3.1, CAL-3 to
+ * CAL-5).
  *
  * The workspace archive leaves the table out and an older archive that lists
- * it still imports. The person export keeps handing each author their notes
- * until 0.12.0 drops the table (R-Q3 a).
+ * it still imports. The person export no longer lists it.
  */
 import { withWorkspace } from "@openokr/db";
 import { workerDb } from "@openokr/test-support/db";
@@ -68,12 +68,6 @@ beforeEach(async () => {
       { on: "2030-02-15", mode: "quarterly" } as never,
     )) as { id: string }
   ).id;
-  // Written straight into the table, as a pre-0.2.0 instance left it.
-  await wb.admin.query(
-    `insert into cycle_calibrations (id, workspace_id, cycle_id, reason, author_member_id)
-     values (gen_random_uuid(), $1, $2, $3, $4)`,
-    [sourceWorkspaceId, cycleId, REASON, sourceMemberId],
-  );
 });
 
 afterAll(async () => {
@@ -105,7 +99,7 @@ function importIntoTarget(archive: ReadArchiveResult) {
   );
 }
 
-describe("cycle_calibrations is no longer read (0.11.0 R1)", () => {
+describe("cycle_calibrations is gone (0.11.0 R1, 0.12.0 H2)", () => {
   it("CAL-3: an archive of a workspace holding a calibration does not list the table", async () => {
     const archive = await exportSource();
     expect(archive.manifest.tables).not.toContain("cycle_calibrations");
@@ -151,14 +145,14 @@ describe("cycle_calibrations is no longer read (0.11.0 R1)", () => {
     expect(diff.skipped.cycle_calibrations).toBeUndefined();
     expect(diff.created.cycles).toBeGreaterThan(0);
     const wb = await workerDb();
+    // The table is dropped (0.12.0 H2): the row is ignored, not written.
     const { rows } = await wb.admin.query<{ n: string }>(
-      "select count(*)::text as n from cycle_calibrations where workspace_id = $1",
-      [targetWorkspaceId],
+      "select count(*)::text as n from information_schema.tables where table_name = 'cycle_calibrations'",
     );
     expect(rows[0]?.n).toBe("0");
   });
 
-  it("CAL-5: the author's personal export still holds the calibration note", async () => {
+  it("CAL-5: the author's personal export no longer lists calibration notes", async () => {
     const personal = await withWorkspace(
       drizzle(pool),
       sourceWorkspaceId,
@@ -168,9 +162,8 @@ describe("cycle_calibrations is no longer read (0.11.0 R1)", () => {
           memberId: sourceMemberId,
         }),
     );
-    const notes = personal.tables.find(
-      (table) => table.table === "cycle_calibrations",
-    );
-    expect(notes?.rows.map((row) => row.reason)).toEqual([REASON]);
+    expect(
+      personal.tables.some((table) => table.table === "cycle_calibrations"),
+    ).toBe(false);
   });
 });

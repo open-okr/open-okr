@@ -277,10 +277,12 @@ export {
   DEVICE_CODE_TTL_SECONDS,
   DEVICE_POLL_INTERVAL_SECONDS,
   type DeviceGrant,
+  type DeviceToken,
   generateDeviceCode,
   generateUserCode,
   hashDeviceCode,
   type PendingDevice,
+  parseDeviceAudiences,
   pendingDevice,
   pollDeviceAuthorisation,
   type StartedDevice,
@@ -307,6 +309,7 @@ export {
   type McpResource,
   type McpTool,
   RESEARCH_TOOLS,
+  SIGN_IN_TOOLS,
   toolNamed,
 } from "./api/mcp/catalogue.ts";
 export {
@@ -314,8 +317,17 @@ export {
   type DispatchResult,
   dispatchResource,
   dispatchTool,
+  holdsEveryScope,
   matchTemplate,
+  recordScopeRefusal,
+  scopeShortfall,
+  scopesToAsk,
+  stepUpRefusal,
 } from "./api/mcp/dispatch.ts";
+export {
+  agentInstructions,
+  INSTRUCTION_TOOLS,
+} from "./api/mcp/instructions.ts";
 export {
   type AgentPrincipal,
   type AgentRejection,
@@ -323,6 +335,9 @@ export {
   agentRateKey,
   type GrantPrincipal,
   resolveAgentPrincipal,
+  resolveSessionPrincipal,
+  type SessionPrincipal,
+  withSessionScopes,
 } from "./api/mcp/principal.ts";
 export {
   canonicalAddress,
@@ -347,11 +362,21 @@ export {
   originAllowed,
   recordSession,
   recordSessionFor,
+  type SessionBinding,
   type SessionRecord,
   SUPPORTED_PROTOCOL_VERSIONS,
   sessionFor,
+  sessionIdIssued,
   stampSessionUse,
+  stepUpScopesHeld,
 } from "./api/mcp/sessions.ts";
+export {
+  dispatchSignInTool,
+  dispatchStepUpTool,
+  type SignInToolOutcome,
+  signInInstructions,
+  tokenlessAllowed,
+} from "./api/mcp/sign-in.ts";
 export {
   ALWAYS_OFFERED,
   DEFAULT_TOOLSETS,
@@ -361,7 +386,11 @@ export {
   type ToolsetName,
 } from "./api/mcp/toolset-data.ts";
 export {
+  isInstanceTool,
+  NEEDS_APPROVAL_PREFIX,
+  offeredOnThisInstance,
   offeredTools,
+  offeredWithStepUp,
   parseToolsets,
   type ToolsetChoice,
   toolsetOf,
@@ -383,6 +412,7 @@ export {
   approveAuthorisationForMember,
   checkAuthoriseRequest,
   checkAuthoriseRequestFor,
+  checkAuthoriseRequestForVisitor,
   redirectWith,
   SCOPE_DESCRIPTIONS,
   scopesFrom,
@@ -546,6 +576,41 @@ export {
   type SignInAgainProvider,
   setOwnPassword,
 } from "./auth/account-self-service.ts";
+export {
+  type ConsentOAuthParams,
+  type ConsentSignInPoll,
+  type ConsentSignInStarted,
+  pollConsentSignIn,
+  startConsentSignIn,
+} from "./auth/agent-consent-sign-in.ts";
+export {
+  AGENT_SIGN_IN_OFF_MESSAGE,
+  AGENT_SIGN_IN_POLL_SECONDS,
+  type AgentSignedIn,
+  type AgentSignInCompletionDeps,
+  type AgentSignInDecided,
+  type AgentSignInDecision,
+  type AgentSignInDeps,
+  type AgentSignInPoll,
+  AgentSignInRefused,
+  type AgentSignInSession,
+  type AgentSignInSettings,
+  type AgentSignInStatus,
+  type AgentSignInView,
+  agentSignInEnabled,
+  agentSignInStatus,
+  cancelAgentSignIn,
+  completeAgentSignIn,
+  decideAgentSignIn,
+  pollAgentSignIn,
+  readAgentSignInSettings,
+  readAgentSignInSwitch,
+  type StartedAgentSignIn,
+  startAgentSignIn,
+  startAgentStepUp,
+  viewAgentSignInRequest,
+} from "./auth/agent-sign-in.ts";
+export { purgeFinishedAgentSignInRequests } from "./auth/agent-sign-in-purge.ts";
 export {
   type Auth,
   type AuthOptions,
@@ -1631,6 +1696,11 @@ export {
   createOwnWorkspace,
   mayCreateOwnWorkspace,
 } from "./workspaces/create-own.ts";
+export {
+  type InstanceAdministrator,
+  isInstanceAdministrator,
+  resolveInstanceAdministrator,
+} from "./workspaces/instance-administrator.ts";
 export {
   listMembershipsForUser,
   type Membership,

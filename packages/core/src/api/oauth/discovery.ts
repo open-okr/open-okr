@@ -131,7 +131,12 @@ export function openIdConfiguration(issuer: string): Record<string, unknown> {
  */
 export function challengeHeader(
   issuer: string,
-  input: { readonly error?: string; readonly description?: string } = {},
+  input: {
+    readonly error?: string;
+    readonly description?: string;
+    /** For `insufficient_scope` (RFC 6750 §3.1): what the call needs. */
+    readonly scope?: string;
+  } = {},
 ): string {
   const parts = [
     `Bearer realm="OpenOKR"`,
@@ -139,6 +144,9 @@ export function challengeHeader(
   ];
   if (input.error) {
     parts.push(`error="${input.error}"`);
+  }
+  if (input.scope) {
+    parts.push(`scope="${input.scope.replace(/"/g, "")}"`);
   }
   if (input.description) {
     // Quoted and stripped of quotes rather than escaped: a description is our

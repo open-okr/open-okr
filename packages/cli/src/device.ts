@@ -24,7 +24,12 @@ export interface DeviceStart {
 }
 
 export type DevicePoll =
-  | { readonly kind: "granted"; readonly token: string }
+  | {
+      readonly kind: "granted";
+      readonly token: string;
+      /** Present when the login asked for an agent token too and got one. */
+      readonly mcpToken?: string;
+    }
   | { readonly kind: "pending"; readonly slowDown: boolean }
   | { readonly kind: "ended"; readonly message: string };
 
@@ -48,15 +53,26 @@ function root(base: string): string {
   return base.slice(0, end);
 }
 
+/**
+ * Asks the instance to start a request.
+ *
+ * `audiences` is sent only when given, so a plain login sends exactly what an
+ * `okr` before 0.12 sent and the instance mints `rest` alone (agent-stdio.md §6).
+ */
 export async function startDevice(
   base: string,
   scopes: readonly string[],
   call: typeof globalThis.fetch = globalThis.fetch,
+  audiences?: readonly string[],
 ): Promise<{ started: DeviceStart } | { error: string }> {
   const response = await call(`${root(base)}/api/v1/cli/device`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ scopes, clientName: clientName() }),
+    body: JSON.stringify({
+      scopes,
+      clientName: clientName(),
+      ...(audiences ? { audiences } : {}),
+    }),
   });
   const text = await response.text();
   let body: Record<string, unknown> = {};
@@ -95,9 +111,13 @@ export async function pollDevice(
   }
 
   if (response.ok) {
-    const data = (body.data ?? {}) as { token?: string };
+    const data = (body.data ?? {}) as { token?: string; mcpToken?: string };
     return data.token
-      ? { kind: "granted", token: data.token }
+      ? {
+          kind: "granted",
+          token: data.token,
+          ...(data.mcpToken ? { mcpToken: data.mcpToken } : {}),
+        }
       : { kind: "ended", message: "The instance granted nothing." };
   }
 

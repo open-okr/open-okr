@@ -20,7 +20,38 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
-export interface ProvisioningAuthority {
+export type ProvisioningAuthority =
+  WorkspaceProvisioningAuthority | AgentSignInAuthority;
+
+/**
+ * An approved agent sign-in request (docs/design/agent-sign-up.md D7, plan
+ * 0.12.0 S3b). The person proved the mailbox by opening the one-use link and
+ * typing the number their agent showed, which is the proof a confirmation
+ * link gives, and the request service checked the registration policy again
+ * just before creating the account. No workspace is named: the after hook
+ * makes one, as it does for a sign-up on the web, under the name the person
+ * gave.
+ */
+interface AgentSignInAuthority {
+  readonly kind: "agent_sign_in";
+  /** The new workspace's name, when the person gave one. */
+  readonly workspaceName?: string;
+  /**
+   * The personal invitation the person joins through (plan 0.12.0 S6). The
+   * after hook accepts it, as it accepts a cookie invitation on the web, and
+   * makes no workspace of the person's own.
+   */
+  readonly join?: { readonly workspaceId: string; readonly linkId: string };
+  /**
+   * The setup code that claims an unclaimed instance (plan 0.12.0 S8,
+   * agent-sign-up.md §12). The hook checks it where it checks the wizard's
+   * header, so the first account still cannot be made without it. On a
+   * claimed instance an authority carrying it is refused outright.
+   */
+  readonly setupCode?: string;
+}
+
+interface WorkspaceProvisioningAuthority {
   /**
    * What authorised this, and the name says who may add.
    *

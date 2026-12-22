@@ -76,6 +76,33 @@ export function offeredTools(
   );
 }
 
+/** What a tool a session must ask for first begins its description with (T5). */
+export const NEEDS_APPROVAL_PREFIX = "Needs your approval first.";
+
+/**
+ * What a session that can step up is offered (agent-sign-up.md §14, Listing):
+ * the tools its scopes reach, then the rest of its toolsets' tools, each
+ * description beginning "Needs your approval first.", so the agent knows they
+ * exist and that calling one is how it learns what to ask for. Listing grants
+ * nothing: the call is still checked against the scopes held at the time.
+ */
+export function offeredWithStepUp(
+  tools: readonly McpTool[],
+  scopes: readonly string[],
+  chosen: ReadonlySet<ToolsetName>,
+): McpTool[] {
+  return tools
+    .filter((tool) => inChosen(tool.name, chosen))
+    .map((tool) =>
+      scopes.includes(tool.scope)
+        ? tool
+        : {
+            ...tool,
+            description: `${NEEDS_APPROVAL_PREFIX} ${tool.description}`,
+          },
+    );
+}
+
 /** Why a call to this tool is outside the connection's toolsets, or null. */
 export function toolsetRefusal(
   name: string,
@@ -86,4 +113,23 @@ export function toolsetRefusal(
   }
   const toolset = toolsetOf(name);
   return `${name} is in the ${toolset} toolset, which this connection did not choose. Add ?toolsets=${[...chosen, toolset].join(",")} to the server address.`;
+}
+
+/**
+ * An instance setting's tool (`actions/instance.ts`, plan 0.12.0 S8). These
+ * are the operator's on a cloud, so there they are neither listed nor
+ * callable (agent-sign-up.md §12).
+ */
+export function isInstanceTool(name: string): boolean {
+  return name.startsWith("instance.");
+}
+
+/** The tools this instance has, from the ones a connection would be shown. */
+export function offeredOnThisInstance<T extends Pick<McpTool, "name">>(
+  tools: readonly T[],
+  cloud: boolean,
+): T[] {
+  return cloud
+    ? tools.filter((tool) => !isInstanceTool(tool.name))
+    : [...tools];
 }

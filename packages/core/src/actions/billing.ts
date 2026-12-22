@@ -1,7 +1,14 @@
 /**
  * The billing actions (docs/design/billing.md §8).
  *
- * **None is on the agent surface.** An agent does not spend somebody's money.
+ * **An agent does not spend somebody's money, and that stays true.** Four of the
+ * six are on the agent surface (plan 0.12.0 T4): `billing.summary` reads the plan,
+ * and `billing.startCheckout`, `billing.buyCredits` and `billing.openPortal` only
+ * return the address of a page the payment provider hosts. The person opens it and
+ * pays there, so no call moves money. `billing.changePlan` (it tells the provider to
+ * change a live subscription) and `billing.settleEnded` (it moves the plan) stay off
+ * the surface. With no billing provider (self-hosted) all four refuse as the screens
+ * do: "Billing is not set up on this instance."
  *
  * The ones that talk to the provider are declared by hand rather than through the
  * write builder, because the write builder holds a transaction open across its work,
@@ -76,7 +83,6 @@ export const readBilling = defineReadAction({
     ),
   }),
   access: ACCESS_LEVELS.full,
-  agentSurface: false,
   async handler(context) {
     if (!context.billing) {
       throw new OperationError(
@@ -94,7 +100,6 @@ export const readBilling = defineReadAction({
 
 export const startCheckout = {
   name: "billing.startCheckout" as const,
-  agentSurface: false as const,
   summary: "An address to pay at, to start a subscription on this plan.",
   input: choosePlan,
   output: addressOnly,
@@ -118,6 +123,7 @@ export const startCheckout = {
     await recordBillingRequest(context.pool, {
       workspaceId: context.workspaceId,
       actor: context.actor,
+      ...(context.channel ? { channel: context.channel } : {}),
       action: "billing.startCheckout",
       payload: input,
     });
@@ -127,7 +133,6 @@ export const startCheckout = {
 
 export const buyCredits = {
   name: "billing.buyCredits" as const,
-  agentSurface: false as const,
   summary: "An address to pay at, for the provider's pack of AI credits.",
   input: z.object({}),
   output: addressOnly,
@@ -149,6 +154,7 @@ export const buyCredits = {
     await recordBillingRequest(context.pool, {
       workspaceId: context.workspaceId,
       actor: context.actor,
+      ...(context.channel ? { channel: context.channel } : {}),
       action: "billing.buyCredits",
       payload: {},
     });
@@ -158,7 +164,6 @@ export const buyCredits = {
 
 export const openPortal = {
   name: "billing.openPortal" as const,
-  agentSurface: false as const,
   summary: "An address to manage cards and invoices, and to cancel.",
   input: z.object({}),
   output: addressOnly,
@@ -179,6 +184,7 @@ export const openPortal = {
     await recordBillingRequest(context.pool, {
       workspaceId: context.workspaceId,
       actor: context.actor,
+      ...(context.channel ? { channel: context.channel } : {}),
       action: "billing.openPortal",
       payload: {},
     });
@@ -211,6 +217,7 @@ export const changeBillingPlan = {
     await recordBillingRequest(context.pool, {
       workspaceId: context.workspaceId,
       actor: context.actor,
+      ...(context.channel ? { channel: context.channel } : {}),
       action: "billing.changePlan",
       payload: { ...input, when: answer.when },
     });

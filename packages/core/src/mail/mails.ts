@@ -30,6 +30,11 @@ export function invitationMail(input: {
   readonly link: string;
   readonly inviterName: string | null;
   readonly expiresAt: Date | null;
+  /**
+   * The address an agent signs in at, when the instance takes sign-ins from
+   * agents (docs/design/agent-sign-up.md §11, plan 0.12.0 S6).
+   */
+  readonly agentAddress?: string;
 }): BuiltMail {
   const { mail } = input;
   const t = mail.words;
@@ -73,6 +78,14 @@ export function invitationMail(input: {
         ],
       },
       { kind: "action", label: t("invite.action"), href: input.link },
+      ...(input.agentAddress
+        ? [
+            {
+              kind: "paragraph" as const,
+              parts: [t("invite.agentJoin", { address: input.agentAddress })],
+            },
+          ]
+        : []),
       {
         kind: "notice",
         parts: [

@@ -12,10 +12,10 @@ import { useEffect, useState } from "react";
 import { authClient } from "../../../lib/auth-client";
 import { DemoPill } from "../../../lib/demo-pill";
 import { useInstanceName } from "../../../lib/instance-name-context";
+import { safeNextPath } from "../../../lib/safe-next";
 import { AuthCard, FormError } from "../auth-card";
 import { ResendLink, useLinkHours } from "../resend-link";
 import { VisitorLanguageMenu } from "../visitor-language-menu";
-import { pathAfterSignIn } from "./deletion-actions";
 
 /**
  * What Better Auth answers a sign-in with while the account is being erased
@@ -88,8 +88,12 @@ export default function SignInPage() {
   // A deletion was just asked for, and this is the day it runs (account-
   // deletion.md §3.1, plan 0.8.0 Y7). Read the same way, for the same reason.
   const [deletionOn, setDeletionOn] = useState<string | null>(null);
+  // Where the person was going before the proxy sent them here, when that is
+  // a path on this instance (lib/safe-next.ts). Kept for the sign-up link.
+  const [next, setNext] = useState<string | null>(null);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
+    setNext(safeNextPath(query.get("next")));
     setOpenLinkAgain(query.get("notice") === "email-change");
     const on = query.get("on");
     setDeletionOn(
@@ -173,6 +177,14 @@ export default function SignInPage() {
     secret?.focus();
   };
 
+  // Every sign-in, password, code, passkey, SSO or social, lands on the
+  // continue route, which applies the chosen language, notices a deletion
+  // just cancelled and checks `next` on the server. The value only ever sits
+  // after `?` here, so the browser never navigates to it directly.
+  const continuePath = next
+    ? `/sign-in/continue?next=${encodeURIComponent(next)}`
+    : "/sign-in/continue";
+
   const signIn = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     clearError();
@@ -230,8 +242,9 @@ export default function SignInPage() {
       return;
     }
     // A full load, not router.push: the root layout holds <html lang dir> and
-    // the catalogue, and a soft navigation keeps the signed-out one.
-    window.location.assign(await pathAfterSignIn());
+    // the catalogue, and a soft navigation keeps the signed-out one. The
+    // continue route decides where to land, on the server.
+    window.location.assign(continuePath);
   };
 
   // Called by the code field once its sixth digit is in, and by Verify.
@@ -254,8 +267,9 @@ export default function SignInPage() {
       return;
     }
     // A full load, not router.push: the root layout holds <html lang dir> and
-    // the catalogue, and a soft navigation keeps the signed-out one.
-    window.location.assign(await pathAfterSignIn());
+    // the catalogue, and a soft navigation keeps the signed-out one. The
+    // continue route decides where to land, on the server.
+    window.location.assign(continuePath);
   };
 
   const signInWithPasskey = async () => {
@@ -273,8 +287,9 @@ export default function SignInPage() {
       return;
     }
     // A full load, not router.push: the root layout holds <html lang dir> and
-    // the catalogue, and a soft navigation keeps the signed-out one.
-    window.location.assign(await pathAfterSignIn());
+    // the catalogue, and a soft navigation keeps the signed-out one. The
+    // continue route decides where to land, on the server.
+    window.location.assign(continuePath);
   };
 
   if (challenge) {
@@ -314,7 +329,11 @@ export default function SignInPage() {
         <p className="text-sm text-ink-3">
           {t("auth.signIn.lostYourPhoneUse")}{" "}
           <Link
-            href="/backup-code"
+            href={
+              next
+                ? `/backup-code?next=${encodeURIComponent(next)}`
+                : "/backup-code"
+            }
             className="font-medium text-brand-text hover:underline"
           >
             {t("auth.signIn.backupCodePage")}
@@ -332,7 +351,9 @@ export default function SignInPage() {
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            href="/sign-up"
+            href={
+              next ? `/sign-up?next=${encodeURIComponent(next)}` : "/sign-up"
+            }
             className="font-medium text-brand-text hover:underline"
           >
             {t("common.createAnAccount")}
@@ -445,11 +466,11 @@ export default function SignInPage() {
                     provider.kind === "saml"
                       ? await authClient.signIn.sso({
                           providerId: provider.id,
-                          callbackURL: "/sign-in/continue",
+                          callbackURL: continuePath,
                         })
                       : await authClient.signIn.social({
                           provider: provider.id as "github",
-                          callbackURL: "/sign-in/continue",
+                          callbackURL: continuePath,
                         });
                 } finally {
                   setActing(null);

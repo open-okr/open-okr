@@ -26,6 +26,8 @@ import {
   activeOnly,
   apiTokens,
   deviceAuthorisations,
+  TOKEN_AUDIENCES,
+  type TokenAudience,
   type TokenScope,
   withDeviceCode,
 } from "@openokr/db";
@@ -98,6 +100,38 @@ export function generateUserCode(): string {
   return formatDeviceUserCode(text);
 }
 
+/**
+ * The audiences a request names (agent-stdio.md §6, W2-1).
+ *
+ * Absent means `rest` alone, which is what every `okr` before 0.12 gets. A
+ * present value must be a non-empty list drawn from the token audiences with no
+ * repeats; anything else answers null so the route can refuse it before a row
+ * is written.
+ */
+export function parseDeviceAudiences(
+  value: unknown,
+): readonly TokenAudience[] | null {
+  if (value === undefined) {
+    return ["rest"];
+  }
+  if (!Array.isArray(value) || value.length === 0) {
+    return null;
+  }
+  const known = value.filter((one): one is TokenAudience =>
+    (TOKEN_AUDIENCES as readonly unknown[]).includes(one),
+  );
+  if (known.length !== value.length || new Set(known).size !== known.length) {
+    return null;
+  }
+  return known;
+}
+
+/** What a token of each audience is called on the tokens screen (W2-5). */
+const TOKEN_NAME_PREFIX: Readonly<Record<TokenAudience, string>> = {
+  rest: "Terminal",
+  mcp: "Agent",
+};
+
 export interface StartedDevice {
   /** Held by the terminal. Shown to nobody. */
   readonly deviceCode: string;
@@ -120,6 +154,8 @@ export async function startDeviceAuthorisation(
   input: {
     readonly clientName: string;
     readonly scopes: readonly TokenScope[];
+    /** Which tokens the approval mints. `rest` alone when not given. */
+    readonly audiences?: readonly TokenAudience[];
     readonly baseUrl: string;
     readonly now: Date;
   },
@@ -140,6 +176,7 @@ export async function startDeviceAuthorisation(
       userCodeHash: hashDeviceCode(userCode),
       clientName: input.clientName.slice(0, 120),
       requestedScopes: [...input.scopes],
+      requestedAudiences: [...(input.audiences ?? ["rest"])],
       expiresAt: new Date(input.now.getTime() + DEVICE_CODE_TTL_SECONDS * 1000),
     });
   });
@@ -158,6 +195,8 @@ export interface PendingDevice {
   readonly id: string;
   readonly clientName: string;
   readonly requestedScopes: readonly TokenScope[];
+  /** The kinds of token the approval mints, so the screen can say so. */
+  readonly requestedAudiences: readonly TokenAudience[];
   readonly expiresAt: string;
 }
 
@@ -200,12 +239,21 @@ export async function pendingDevice(
     id: row.id,
     clientName: row.clientName,
     requestedScopes: row.requestedScopes,
+    requestedAudiences: row.requestedAudiences,
     expiresAt: row.expiresAt.toISOString(),
   };
 }
 
+/** One token a grant hands over. */
+export interface DeviceToken {
+  readonly audience: TokenAudience;
+  readonly token: string;
+  readonly name: string;
+}
+
 export type DeviceGrant =
-  | { readonly kind: "granted"; readonly token: string; readonly name: string }
+  /** One token per audience the row asked for, in the row's order. */
+  | { readonly kind: "granted"; readonly tokens: readonly DeviceToken[] }
   /** RFC 8628's own words, so a client that speaks the protocol needs no case. */
   | {
       readonly kind: "pending" | "slow_down" | "expired" | "denied" | "invalid";
@@ -309,23 +357,31 @@ export async function pollDeviceAuthorisation(
       return { kind: "invalid" } as const;
     }
 
-    const minted = mintApiToken("rest");
-    const name = `Terminal: ${row.clientName}`;
-    // openokr:allow-mutation: the token this grant exists to issue, in the same
-    // transaction as the claim above so neither can happen without the other.
-    await tx.insert(apiTokens).values({
-      workspaceId: row.workspaceId,
-      memberId: row.approvedMemberId,
-      name,
-      audience: "rest",
-      tokenHash: minted.hash,
-      prefix: minted.prefix,
-      // Exactly what was asked, and there is no path by which it could be more:
-      // the approve action takes no scopes.
-      scopes: [...row.requestedScopes],
-      expiresAt: null,
-    });
+    // One token per audience the row names, never per anything the poll says:
+    // the poll body carries only the device code, so it cannot ask for more
+    // than the person saw on the approval screen (agent-stdio.md §6, W2-2).
+    const tokens: DeviceToken[] = [];
+    for (const audience of row.requestedAudiences) {
+      const minted = mintApiToken(audience);
+      const name = `${TOKEN_NAME_PREFIX[audience]}: ${row.clientName}`;
+      // openokr:allow-mutation: the tokens this grant exists to issue, in the
+      // same transaction as the claim above so neither can happen without the
+      // other.
+      await tx.insert(apiTokens).values({
+        workspaceId: row.workspaceId,
+        memberId: row.approvedMemberId,
+        name,
+        audience,
+        tokenHash: minted.hash,
+        prefix: minted.prefix,
+        // Exactly what was asked, and there is no path by which it could be
+        // more: the approve action takes no scopes.
+        scopes: [...row.requestedScopes],
+        expiresAt: null,
+      });
+      tokens.push({ audience, token: minted.raw, name });
+    }
 
-    return { kind: "granted", token: minted.raw, name } as const;
+    return { kind: "granted", tokens } as const;
   });
 }

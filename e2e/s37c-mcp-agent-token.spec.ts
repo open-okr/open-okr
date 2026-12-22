@@ -112,15 +112,18 @@ test("mint an agent token, shown inside the configuration an agent reads", async
   );
 });
 
-test("initialise with the agent token, and get no session", async () => {
+test("initialise with the agent token, and get a signed session", async () => {
   const response = await rpc("initialize", {
     protocolVersion: "2025-06-18",
     capabilities: {},
     clientInfo: { name: "a local agent", version: "1.0.0" },
   });
   expect(response.status()).toBe(200);
-  // A session is recorded against a grant, and an agent token has none.
-  expect(response.headers()["mcp-session-id"]).toBeUndefined();
+  // Every agent token connection gets a session row too, so a later step-up
+  // has one to act on (agent-sign-up.md D14). The id is signed, not a UUID.
+  expect(response.headers()["mcp-session-id"]).toMatch(
+    /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/,
+  );
   const result = (await bodyOf(response)).result as Record<string, unknown>;
   expect((result.serverInfo as Record<string, string>).name).toBe("OpenOKR");
 });

@@ -63,3 +63,4 @@ None. The change only refuses what a token was never granted; every path that wo
 | `ActionCallContext.scopes` | `packages/core/src/actions/define.ts`; set by `apps/web/app/api/v1/[[...path]]/route.ts` and `packages/core/src/api/mcp/dispatch.ts` |
 | `insufficient_scope` | `errorFor` in `packages/core/src/api/errors.ts` |
 | The agent endpoint's record | `dispatchTool` catches the refusal and records it with `auditScopeRefusal`, naming the nested action (C5) |
+| The agent endpoint's answer | A tool error for an agent token. For an OAuth grant, `dispatchTool` also returns the shortfall and the route answers HTTP 403 `insufficient_scope` with the `WWW-Authenticate` challenge, as for a tool above the grant's scopes (`agent-sign-up.md` §14) |

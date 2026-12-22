@@ -1,13 +1,13 @@
 "use server";
 
 import {
-  completeSetup,
+  callAction,
   INSTANCE_NAME_MAX_LENGTH,
-  instanceNameToStore,
+  OperationError,
   readSetupState,
+  resolveInstanceAdministrator,
 } from "@openokr/core";
 import { getPool } from "../../../lib/auth";
-import { getInstanceName } from "../../../lib/instance-name";
 import { getKeyRing } from "../../../lib/secrets";
 import { currentSession } from "../../../lib/session";
 import { getTranslations } from "../../../lib/translations";
@@ -59,7 +59,22 @@ export async function finishSetup(
   // window between the operator creating their account and clicking finish.
   // The wizard's own flow always has a session here, because signing up
   // signs you in.
-  if (!(await currentSession())) {
+  const session = await currentSession();
+  if (!session) {
+    return {
+      ok: false,
+      message: t("setup.account.actions.signInAsThatAccount"),
+    };
+  }
+  // **And that account must be the instance's administrator** (plan 0.12.0
+  // S8, agent-sign-up.md §19 Q4): a `full` member of the first workspace,
+  // which the claiming sign-up's hook made before this runs. A second account
+  // that slipped in under a variable that opened registration does not pass.
+  const administrator = await resolveInstanceAdministrator(
+    pool,
+    session.user.id,
+  );
+  if (administrator === null) {
     return {
       ok: false,
       message: t("setup.account.actions.signInAsThatAccount"),
@@ -79,23 +94,25 @@ export async function finishSetup(
     };
   }
 
-  // **Stored only when the operator changed it** (completeness review M-33).
-  // The field is pre-filled with the name this instance already resolves to,
-  // and a stored value beats `OPENOKR_INSTANCE_NAME`. Storing the untouched
-  // field copied the variable into the database, and changing the variable
-  // afterwards did nothing. Compared against the name resolved here rather
-  // than anything the browser says it pre-filled.
-  const name = instanceNameToStore(input.instanceName, await getInstanceName());
-
+  // The registry action finishes setup, as an agent's call does. It stores
+  // the name only when the operator changed it (completeness review M-33),
+  // compared against the name resolved on the server.
   try {
-    await completeSetup(pool, getKeyRing(), {
-      // No registration policy: the computed default closes a claimed
-      // self-hosted instance by itself, and a cloud stays open
-      // (registration-policy.md §9, plan 0.7.0 B1).
-      settings: name === null ? [] : [{ key: "instance.name", value: name }],
-    });
+    await callAction(
+      {
+        pool,
+        workspaceId: administrator.workspaceId,
+        actor: { kind: "human", userId: administrator.userId },
+        ring: getKeyRing(),
+      },
+      "instance.finishSetup",
+      { instanceName: input.instanceName },
+    );
     return { ok: true };
   } catch (error) {
+    if (error instanceof OperationError && error.code === "conflict") {
+      return { ok: false, message: t("setup.account.actions.alreadySetUp") };
+    }
     // The message reaches a browser, so only the first line, and never a
     // stack. Anything that references a credential is caught upstream by the
     // key ring, which never puts key material in an error.

@@ -12,6 +12,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { callAction } from "../src/actions/registry.ts";
 import { ScopeCeilingRefused } from "../src/actions/scope-ceiling.ts";
 import { errorFor } from "../src/api/errors.ts";
+import { dispatchTool } from "../src/api/mcp/dispatch.ts";
 import { provisionWorkspaceForUser } from "../src/workspaces/provisioning.ts";
 
 const OWNER = "scope-ceiling-owner";
@@ -188,5 +189,84 @@ describe("a write token applying a proposal", () => {
     await expect(
       call("goals.delete", { id: goalId }, ["read", "write"]),
     ).rejects.toBeInstanceOf(ScopeCeilingRefused);
+  });
+});
+
+describe("an OAuth grant applying a proposal at the agent endpoint", () => {
+  /** Every audit action and outbox row, to compare before and after. */
+  const written = async () => {
+    const wb = await workerDb();
+    const audit = await wb.admin.query<{ action: string }>(
+      "select action from audit_events where workspace_id = $1",
+      [workspaceId],
+    );
+    const outbox = await wb.admin.query<{ id: string; payload: string }>(
+      "select id, payload::text as payload from outbox",
+    );
+    return {
+      audit: audit.rows.map((row) => row.action),
+      outbox: outbox.rows,
+    };
+  };
+
+  // The principal the transport builds for a grant, less the connection: a
+  // grant row is not what this proves, and without one nothing but the audit
+  // row is recorded.
+  const grant = async (scopes: readonly string[]) => ({
+    workspaceId,
+    userId: OWNER,
+    scopes,
+  });
+
+  it("reports the shortfall for the route's 403, with nothing of the apply committed", async () => {
+    const goalId = await newGoal("Win the mid-market");
+    const id = await proposal("goals.delete", { id: goalId }, goalId);
+    const before = await written();
+    const wb = await workerDb();
+
+    const result = await dispatchTool(
+      wb.appPool,
+      await grant(["read", "write"]),
+      "proposals.apply",
+      { id },
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.scopeShortfall).toEqual({
+      needed: "destructive",
+      action: "goals.delete",
+    });
+    expect((await goalState(goalId))?.deleted).toBe(false);
+    expect(await proposalStatus(id)).toBe("pending");
+    const after = await written();
+    // Only the refusal's own record, never a row of the apply.
+    const added = [...after.audit];
+    for (const action of before.audit) {
+      added.splice(added.indexOf(action), 1);
+    }
+    expect(added).toEqual(["agent.scope_refused"]);
+    const known = new Set(before.outbox.map((row) => row.id));
+    for (const row of after.outbox.filter((row) => !known.has(row.id))) {
+      expect(row.payload).not.toContain(id);
+      expect(row.payload).not.toContain(goalId);
+    }
+  });
+
+  it("applies it once the grant holds the destructive scope", async () => {
+    const goalId = await newGoal("Win the mid-market");
+    const id = await proposal("goals.delete", { id: goalId }, goalId);
+    const wb = await workerDb();
+
+    const result = await dispatchTool(
+      wb.appPool,
+      await grant(["read", "write", "destructive"]),
+      "proposals.apply",
+      { id },
+    );
+
+    expect(result.isError).toBe(false);
+    expect(result.scopeShortfall).toBeUndefined();
+    expect((await goalState(goalId))?.deleted).toBe(true);
+    expect(await proposalStatus(id)).toBe("applied");
   });
 });

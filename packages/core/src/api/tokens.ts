@@ -160,6 +160,23 @@ export function scopeFor(safety: SafetyClass): TokenScope {
 }
 
 /**
+ * Whether a token stopped working for being unused (agent-sign-up.md D12,
+ * migration 0178). Null `unused_expiry_days`, every token minted before 0.12.0
+ * and every one minted by hand, never does. The clock starts at the last use,
+ * or at minting for a token never used.
+ */
+function unusedTooLong(
+  row: Pick<ApiToken, "unusedExpiryDays" | "lastUsedAt" | "createdAt">,
+  now: Date,
+): boolean {
+  if (row.unusedExpiryDays === null) {
+    return false;
+  }
+  const since = (row.lastUsedAt ?? row.createdAt).getTime();
+  return now.getTime() - since > row.unusedExpiryDays * 86_400_000;
+}
+
+/**
  * Turns a presented token into a principal, or a refusal.
  *
  * Runs in the pre-tenant transaction described in migration 0058: the only row
@@ -192,6 +209,45 @@ export async function resolveApiToken(
     return found as ApiToken | undefined;
   });
 
+  return checkTokenRow(db, row, input.audience, input.now);
+}
+
+/**
+ * Resolves a token by its id inside a workspace already known, from scratch,
+ * with every rule a presented token meets.
+ *
+ * For an MCP session bound to a token (agent-sign-up.md D13): the session
+ * holds the token's id, never its secret, and each request through it is
+ * judged as if the token itself had been presented.
+ */
+export async function resolveApiTokenById(
+  pool: Pool,
+  input: {
+    readonly workspaceId: string;
+    readonly tokenId: string;
+    readonly audience: TokenAudience;
+    readonly now: Date;
+  },
+): Promise<TokenResolution> {
+  const db = drizzle(pool);
+  const row = await withWorkspace(db, input.workspaceId, async (tx) => {
+    const [found] = await tx
+      .select()
+      .from(apiTokens)
+      .where(activeOnly(apiTokens, eq(apiTokens.id, input.tokenId)))
+      .limit(1);
+    return found as ApiToken | undefined;
+  });
+  return checkTokenRow(db, row, input.audience, input.now);
+}
+
+async function checkTokenRow(
+  db: ReturnType<typeof drizzle>,
+  row: ApiToken | undefined,
+  audience: TokenAudience,
+  now: Date,
+): Promise<TokenResolution> {
+  const input = { audience, now };
   if (!row) {
     return { kind: "rejected", reason: "invalid" };
   }
@@ -199,6 +255,9 @@ export async function resolveApiToken(
     return { kind: "rejected", reason: "revoked" };
   }
   if (row.expiresAt && row.expiresAt.getTime() <= input.now.getTime()) {
+    return { kind: "rejected", reason: "expired" };
+  }
+  if (unusedTooLong(row, input.now)) {
     return { kind: "rejected", reason: "expired" };
   }
   if (row.audience !== input.audience) {

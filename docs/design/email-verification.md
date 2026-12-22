@@ -527,3 +527,16 @@ Built on 12 November 2026 on `release-0.8.1`.
 joins unconfirmed through the same invitation. It cannot: `acceptLink` already
 refuses a personal invitation from any other address, on every surface. The
 criterion now says so.
+
+## 14. An approved agent sign-in proves the address (release 0.12.0, S1)
+
+Designed in [agent-sign-up](agent-sign-up.md), waiting for "design approved".
+
+| Rule | Why |
+|---|---|
+| An account created by an approved agent sign-in request arrives with `emailVerified: true`, and no confirmation link is queued | The person opened a one-use link that reached that mailbox and typed the number their agent showed. That proves the inbox exactly as a confirmation link does, like a personal invitation (§12) |
+| The same holds for an invited address that joins from its agent with the invitation's own token | §12's rule: the personal invitation for that address is the proof |
+| The first account claimed from an agent with the setup code arrives verified | As the wizard's claim does (BUG-028) |
+| `auth.emailVerification` set to `off` does not let the agent path skip the mail | The mail is the agent path's only proof of who is asking, not a confirmation step. Without a mail transport the path offers only the setup code and invitation tokens (agent-sign-up §15) |
+
+A sign-up through the web that waits for a confirmation mail now carries `next` through the mail: the form passes `callbackURL: /email-confirmed?next=<path>` when `safeNextPath` accepts it, and the confirmed page's button goes there (agent-sign-up §13).

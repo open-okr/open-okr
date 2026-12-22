@@ -1,9 +1,11 @@
 import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_TOOLSETS,
   dispatchTool,
   MCP_PROMPTS,
   MCP_TOOLS,
+  offeredOnThisInstance,
   offeredTools,
   parseToolsets,
   TOOLSET_NAMES,
@@ -16,7 +18,7 @@ import {
  * A catalogue an agent can hold (docs/design/mcp-toolsets.md, MCP UAT BUG-004).
  *
  * The agent endpoint offered all 415 tools to every connection. These hold the
- * design's acceptance criteria: the default is the 61 `core` tools, a token is
+ * design's acceptance criteria: the default is the `core` and `setup` tools, a token is
  * shown only what its scopes can call, the importer's and the scheduler's
  * actions are not tools, and the list and the call agree.
  */
@@ -63,6 +65,12 @@ const NOT_FOR_AGENTS = [
   "sessions.narrateDigest",
   "imports.proposeMapping",
   "copilot.availability",
+  // Billing that moves money or the plan itself (plan 0.12.0 T4). The four
+  // that only return a hosted payment address are offered, below.
+  "billing.changePlan",
+  "billing.settleEnded",
+  "workspace.changePlan",
+  "workspace.setLifecycle",
 ];
 
 const chosen = (raw: string | null): ReadonlySet<ToolsetName> => {
@@ -92,6 +100,72 @@ describe("placement", () => {
       const offered = offeredTools(MCP_TOOLS, FULL, new Set([toolset]));
       expect(offered.length, toolset).toBeLessThanOrEqual(128);
     }
+  });
+
+  it("puts the first-day setup tools in setup, apart from admin", () => {
+    // plan 0.12.0 T2: a connection made by sign-up cannot have chosen
+    // ?toolsets= in advance, so the steps of a new workspace are offered by
+    // default.
+    for (const name of [
+      "workspace.setupChecklist",
+      "workspace.applyStartingTemplate",
+      "workspace.rename",
+      "workspace.finishOnboarding",
+      "settings.updateWorkspaceGeneral",
+      "rhythm.update",
+      "practice.applyProfile",
+      "invitations.createPersonalLink",
+      "people.updateOwnProfile",
+    ]) {
+      expect(TOOLSETS.setup.has(name), name).toBe(true);
+    }
+    expect(TOOLSETS.admin.has("workspace.rename")).toBe(false);
+    expect(TOOLSETS.facilitation.has("rhythm.update")).toBe(false);
+  });
+
+  it("lists the instance settings in setup on a self-hosted instance, and nowhere on a cloud", () => {
+    // plan 0.12.0 S8, agent-sign-up.md §12: on a cloud they are the operator's.
+    const instance = [
+      "instance.finishSetup",
+      "instance.setRegistrationPolicy",
+      "instance.setEmailVerification",
+      "instance.rename",
+      "instance.setLanguage",
+      "instance.setAgentSignIn",
+    ];
+    for (const name of instance) {
+      expect(TOOLSETS.setup.has(name), name).toBe(true);
+    }
+    const all = new Set(TOOLSET_NAMES);
+    const listed = (cloud: boolean) =>
+      offeredOnThisInstance(offeredTools(MCP_TOOLS, FULL, all), cloud).map(
+        (tool) => tool.name,
+      );
+    expect(listed(false)).toEqual(expect.arrayContaining(instance));
+    expect(listed(true).filter((name) => name.startsWith("instance."))).toEqual(
+      [],
+    );
+    // Nothing else changes on a cloud.
+    expect(listed(true).length).toBe(listed(false).length - instance.length);
+  });
+
+  it("offers the plan read and the three payment links, in setup", () => {
+    // plan 0.12.0 T4: the tools only return a hosted payment address, so
+    // nothing is spent by a call.
+    const names = new Set(MCP_TOOLS.map((tool) => tool.name));
+    for (const name of [
+      "billing.summary",
+      "billing.startCheckout",
+      "billing.openPortal",
+      "billing.buyCredits",
+    ]) {
+      expect(names.has(name), name).toBe(true);
+      expect(TOOLSETS.setup.has(name), name).toBe(true);
+    }
+  });
+
+  it("offers core and setup when no toolset is named", () => {
+    expect([...DEFAULT_TOOLSETS].sort()).toEqual(["core", "setup"]);
   });
 
   it("puts the live room's own moves in room, apart from facilitation", () => {
@@ -171,12 +245,17 @@ describe("placement", () => {
 });
 
 describe("what a connection is offered", () => {
-  it("is the core toolset when it names none", () => {
+  it("is the core and setup toolsets when it names none", () => {
     const offered = offeredTools(MCP_TOOLS, FULL, chosen(null)).map(
       (tool) => tool.name,
     );
-    // 63 since plan 0.7.0 O4 added the quick confidence update.
-    expect(offered).toHaveLength(63);
+    // 63 core tools since plan 0.7.0 O4, and the 19 of `setup`: 13 from plan
+    // 0.12.0 T2 and T4, and the six instance settings from S8, which a cloud
+    // drops (`offeredOnThisInstance`).
+    expect(offered).toHaveLength(82);
+    expect(offered).toEqual(
+      expect.arrayContaining(["workspace.setupChecklist", "workspace.rename"]),
+    );
     expect(offered).toEqual(expect.arrayContaining(["search", "fetch"]));
   });
 
@@ -203,7 +282,7 @@ describe("choosing toolsets", () => {
     const choice = parseToolsets("core,nonsense");
     expect(choice.kind).toBe("unknown");
     expect(choice.kind === "unknown" && choice.message).toBe(
-      "There is no toolset called nonsense. Choose from core, work, facilitation, room, admin, integrations, all.",
+      "There is no toolset called nonsense. Choose from core, setup, work, facilitation, room, admin, integrations, all.",
     );
   });
 
@@ -227,7 +306,7 @@ describe("a call outside the chosen toolsets", () => {
     );
     expect(result).toEqual({
       isError: true,
-      text: "sessions.advanceStage is in the facilitation toolset, which this connection did not choose. Add ?toolsets=core,facilitation to the server address.",
+      text: "sessions.advanceStage is in the facilitation toolset, which this connection did not choose. Add ?toolsets=core,setup,facilitation to the server address.",
     });
   });
 
@@ -241,6 +320,20 @@ describe("a call outside the chosen toolsets", () => {
     expect(result.isError).toBe(true);
     expect(result.text).toBe(
       'There is no tool called "comments.importComment".',
+    );
+  });
+  it("is not a tool at all when it is an instance setting and the instance is not shown to be self-hosted", async () => {
+    // plan 0.12.0 S8: refused on a cloud as an unknown tool is. A pool that
+    // cannot answer reads as a cloud, the safe side.
+    const result = await dispatchTool(
+      NO_POOL,
+      { workspaceId: "w", userId: "u", scopes: FULL, toolsets: chosen("all") },
+      "instance.setRegistrationPolicy",
+      { policy: "open" },
+    );
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe(
+      'There is no tool called "instance.setRegistrationPolicy".',
     );
   });
 });
