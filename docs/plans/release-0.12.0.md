@@ -2,7 +2,9 @@
 
 Written on 18 December 2026, from a review of `main` at `f860f30a` (release 0.11.0) and a second reading of a hosted instance. Release owner: Akmal.
 
-Status on 21 December 2026, end of day: built in PR #269: Q2, Q5, Q6, Q11, W1, W2, W4, W5, T1 to T5, H1 to H3, S1 (design), S1-Q4 (instance settings for the first workspace's full members only), S2 to S9. Designs S1, W2, Q9 and H3 approved by Agung on 21 December 2026 with every open question as recommended. Still open: Q9 waits for D5; Q1, Q3, Q4, Q7, Q8, Q10, W3 and H4 wait for D1 to D6; W-Q1 and the H6 sentence wait for Akmal; H5 waits for B-Q3 and B-Q5 of the 0.11.0 plan; W6 is not decided. Follow-ups found while building, not yet rows, are listed at the end of the file. Before that, the status was: **nothing built.** Akmal answered N1 to N11 on 18 December 2026, each as recommended (section 6.1). On the same day he folded the [0.11.1 plan](release-0.11.1.md) into this release, so there is no 0.11.1. Its six open decisions, D1 to D6, are still open (section 6.2). Rows Q2, Q5, Q6, Q11, W1, W4, T1, T2, H1 and H2 need no decision and can start now. Every S row waits for the design in S1 and an explicit "design approved": agreeing to the decisions is not that approval, because the design is not written yet.
+Status on 23 December 2026: **every decision is answered, and fourteen rows are left to build, in twelve steps. Start at section 0.** PR #269 is merged (`a21a7077`). It built Q2, Q5, Q6, Q11, W1, W2, W4, W5, T1 to T5, H1 to H3, S1 (the design), S1-Q4 (instance settings for the first workspace's full members only) and S2 to S9. Akmal answered D1 to D6, W-Q1, H6, B-Q3, B-Q5 and W6 on 23 December 2026, several of them with a condition (sections 6.2 and 6.3).
+
+Earlier: Akmal answered N1 to N11 on 18 December 2026, each as recommended (section 6.1), and on the same day folded the [0.11.1 plan](release-0.11.1.md) into this release, so there is no 0.11.1. Agung approved the designs S1, W2, Q9 and H3 on 21 December 2026 with every open question as recommended. Follow-ups found while building, not yet rows, are listed at the end of the file.
 
 This release does two things.
 
@@ -15,6 +17,32 @@ The release also carries what earlier plans held for 0.12.0.
 Each numbered row is one change in the CLAUDE.md change loop. **S** is under a day, **M** is a few days, **L** is about a week or more. Line numbers are those of `main` at `f860f30a` and will drift, so every row also names the function.
 
 The two halves belong in this order. An agent that creates a workspace and then goes quiet would otherwise add to exactly the noise the Q rows remove. Folding them in has one cost: a hosted instance keeps writing that noise until 0.12.0 is deployed, where a patch would have stopped it sooner. Section 7 says where the release can be cut early so that cost stays small.
+
+## 0. Continue here
+
+What is left, in the order to build it. Each row is one change in the CLAUDE.md change loop.
+
+| Order | Row | Size | Can it start? | Where the detail is |
+|---|---|---|---|---|
+| 1 | H5, the AI prompts | M | **Now, and first.** The drafting key result it serves closes with the quarter, on 31 December. Each prompt change waits for Akmal's yes before it merges | Section 4, H5 |
+| 2 | Q1 with W3 | S | Now | [0.11.1](release-0.11.1.md) Q1, and W3 in section 4 |
+| 3 | Q3, then H4 | M, S | Now. H4 follows on the same lines | 0.11.1 Q3. H4 in section 4 |
+| 4 | Q4 | M | After Q1 and Q3 are merged | 0.11.1 Q4 |
+| 5 | Q7 | S to M | Now | 0.11.1 Q7 |
+| 6 | Q8 | M | After Q7, because it uses Q7's test of who can receive a nudge | 0.11.1 Q8 |
+| 7 | Q10 | M | Now | 0.11.1 Q10 |
+| 8 | W7, the untouched confidence | S | Now | Section 4, W7 |
+| 9 | Q9 | M | After Agung reads the rows that changed in `agents.md` §15 and says "design approved" again. Decision and METHOD.md text are both approved | [agents.md](../design/agents.md) §15 |
+| 10 | H6 | S to M | After its design section and "design approved". The METHOD.md text is approved | Section 4, H6 |
+| 11 | W6 | S | After a short design and "design approved": it is a migration | Section 4, W6 |
+| 12 | Q12, the duplicate items already written | S | After Q3 and Q10 are merged, a short design and "design approved": it changes stored user data | Section 4, Q12 |
+
+| Also worth knowing | |
+|---|---|
+| Rows that changed on 23 December | **Q1, Q3, Q8, Q9 and Q10 are not what they were on 21 December.** Build from the amended tables, not from an older copy |
+| Rows that do not hold the release | H5, Q9, H6, W6 and Q12. A row that is not ready moves to the next release |
+| METHOD.md | Not edited yet. The approved text for §7.4 and §11 lands with Q9, and for §7.1 with H6, because `pnpm method:check` compares the document with the code |
+| Next free numbers on 23 December | Migration 0182, data change 0040. Check again before using one |
 
 ## 1. What the reading showed
 
@@ -68,21 +96,22 @@ AI-NATIVE-PLAN §8 also says "Admin tools need admin scope", and the code has no
 
 ### 3a. A quiet workspace, carried from the 0.11.1 plan
 
-The detail of each row, with its files, tests and documents, is in [release-0.11.1.md](release-0.11.1.md) §3 and is built from there, unchanged. What changes by being in this release is in section 4.
+The detail of each row, with its files, tests and documents, is in [release-0.11.1.md](release-0.11.1.md) §3 and is built from there. Q1, Q3, Q8, Q9 and Q10 were amended there on 23 December 2026, with Akmal's answers. What changes by being in this release is in section 4. Q12 is new and its detail is in section 4.
 
 | # | What a person meets | Change | Design first | Size | Depends on |
 |---|---|---|---|---|---|
-| Q1 | Nothing visible. An idle workspace stops gaining audit rows | The four housekeeping sweeps record nothing when they changed nothing | No | S | D1 |
+| Q1 | Nothing visible. An idle workspace stops gaining audit rows | The four housekeeping sweeps record nothing when they changed nothing, and say so | No | S | D1, answered |
 | Q2 | Nothing visible. AI credits are not spent on drafts nobody sees | The Champion drafts a check-in once for each due date, not once an hour | No | S to M | None |
-| Q3 | The inbox holds one item for an overdue check-in, not one an hour | A held or deduplicated nudge is recorded once in the deduplication window, and makes one inbox item for each subject | No | M | D2 |
-| Q4 | Nothing visible. Admin > Agents lists runs that did something | A scheduled agent run that did nothing leaves no run row, activity, audit row or outbox row. `runId` becomes nullable | No | M | D1, Q2, Q3 |
+| Q3 | The inbox holds one item for an overdue check-in, not one an hour | A held or deduplicated nudge is recorded once in the deduplication window, and makes one inbox item for each subject | No | M | D2, answered |
+| Q4 | Nothing visible. Admin > Agents lists runs that did something | A scheduled agent run that did nothing leaves no run row, activity, audit row or outbox row. `runId` becomes nullable | No | M | Q1, Q3 |
 | Q5 | The activity feed no longer shows housekeeping | Housekeeping kinds and scheduled run completions stay out of the feed and send no live ping | No | S | None |
 | Q6 | Nothing visible. A scheduler log where "failed" means something | The scheduler skips a workspace that is not active, and its log names the workspace by id | No | S | None |
-| Q7 | A sample person or an agent is never "reminded" | Nudge recipients are people with somebody behind them | No | S to M | D3 |
-| Q8 | In a workspace of one, a late check-in is one reminder a day | An escalation step counts only when it reaches somebody new | No | M | D4 |
-| Q9 | Somebody who stopped using the product stops getting mail from it | Mail and chat are held for a member with no activity for a set number of days | **Yes.** A METHOD.md §11 threshold, a new suppression reason, a migration | M | D5 |
-| Q10 | A reminder goes away when the check-in is published | Publishing a check-in marks its reminders acted and their inbox items read | No | M | D6 |
+| Q7 | A sample person or an agent is never "reminded" | Nudge recipients are people with somebody behind them | No | S to M | D3, answered |
+| Q8 | In a workspace of one, a late check-in is one reminder a day, and it says "overdue" | A check-in ladder step past the owner's own counts only when it reaches somebody new | No | M | D4, answered. Q7 |
+| Q9 | Somebody who stopped using the product stops getting mail from it | Mail and chat are held for a member with no activity for 14 days or two check-in periods, whichever is longer. The weekly digest is not held | **Yes.** `agents.md` §15, approved 21 December and changed 23 December. A METHOD.md §11 threshold, a new suppression reason, a migration | M | D5, answered. The changed design |
+| Q10 | A reminder goes away when the check-in is published | Publishing the check-in a period owed marks its reminders acted and their inbox items read | No | M | D6, answered |
 | Q11 | Admin sees which agent client connected | The MCP session records the client's name and version | No | S | None |
+| Q12 | An inbox full of old reminders shows one for each subject | A data change marks the duplicate unread items read, keeping the newest for each subject | **Yes, short.** It changes stored user data | S | D6, answered. Q3, Q10 |
 
 ### 3b. Repairs to what is already there
 
@@ -90,10 +119,11 @@ The detail of each row, with its files, tests and documents, is in [release-0.11
 |---|---|---|---|---|---|
 | W1 | Somebody who is sent to sign in comes back to where they were going. An agent's connection request survives the sign-in | Sign-in, the link to sign-up, the sign-up form and the welcome wizard carry `next` and return to it | No. The rule for a safe return address is written into the design that owns the sign-in page in the same change | S to M | None |
 | W2 | `okr login` can give `okr mcp` its token. Nobody copies a token by hand | The device login can ask for an agent token as well as a script token | Yes, short. It changes what a device approval may mint | S to M | None |
-| W3 | Nothing visible. Looking at a check-in again is not an audited write | `goals.startCheckIn` records nothing when it reopened a draft that already exists | No | S | D1 |
+| W3 | Nothing visible. Looking at a check-in again is not an audited write | `goals.startCheckIn` records nothing when it reopened a draft that already exists | No | S | D1, answered. Q1 |
 | W4 | A person who opens the check-in composer can finish | Find out why opened check-ins are not published, report it, then fix what the report names | Not for the finding | S to find | None |
 | W5 | The composer says what it needs before Publish, and a goal with no key results points to adding one | The narrative is marked required and checked before submit. The no-key-results note links to adding a key result | No | S | W4 |
-| W6 | Nothing visible. Spent device requests are never removed | A purge for spent and expired `device_authorisations` rows, found while designing S1 (agent-sign-up.md §0). Follow-up, not decided | Not decided | S | None |
+| W6 | Nothing visible. Spent device requests are removed | An hourly purge for spent, refused and expired `device_authorisations` rows, found while designing S1 (agent-sign-up.md §0) | **Yes, short.** A migration with a delete policy | S | Answered: build it |
+| W7 | A check-in never records a confidence nobody gave | In the composer, a key result never rated starts empty, and the objective's own dial starts at the last check-in's confidence | No | S | W-Q1, answered. W5 |
 
 ### 3c. Sign-up and sign-in from an agent
 
@@ -127,8 +157,8 @@ The detail of each row, with its files, tests and documents, is in [release-0.11
 | H2 | Nothing visible. An API client no longer receives `calibration` | The migration drops `cycle_calibrations`. `workflow.read` loses the key. The person export stops reading the table | Designed, `adaptable-practice.md` §3.1 | S | None |
 | H3 | An owner who loaded the sample company can remove it | A removal path for sample data | Yes. It deletes stored data | M | N9 |
 | H4 | A session reminder is filed as a session reminder | An inbox item a nudge creates carries the reason of its own rule | No | S | Q3 |
-| H5 | An AI reply comes back in the member's language | The built-in prompts, with B4 of the 0.11.0 plan | No | M | B-Q3 and B-Q5 of the 0.11.0 plan |
-| H6 | The first check-in is due when the cycle is running, not while it is being planned | A METHOD.md change. It was D7 of the 0.11.1 plan and is N10 here | Yes. Practice | S to M | N10, and Akmal's sentence for METHOD.md §7.1 |
+| H5 | An AI reply comes back in the member's language, and more drafts pass the quality checks | The built-in prompts, with B4 of the 0.11.0 plan | No | M | B-Q3 and B-Q5, answered. Akmal's yes on each change |
+| H6 | The first check-in is due when the cycle is running, not while it is being planned | A METHOD.md change. It was D7 of the 0.11.1 plan and is N10 here | Yes. Practice | S to M | N10 and the METHOD.md §7.1 text, both approved. The design |
 
 ## 4. Each row in detail
 
@@ -143,7 +173,7 @@ Each row is built from its own table in [release-0.11.1.md](release-0.11.1.md) �
 | Line numbers | Those of `main` at `b4a7f65e` | The same commits are on `main`, with later ones on top. Find each function by name |
 | Changesets | "Patch" on every row | Still a patch changeset for each row. The release is a minor because other rows are |
 | Q4's contract change | Named in the 0.11.1 upgrade notes | Named in "0.11 to 0.12.0", with H2's: a scheduled run with nothing to do answers `runId: null` |
-| Q9 | "Moves to 0.12.0 if it would hold the patch" | It is here. Design, then "design approved", then code, and it does not hold the release if D5 has no answer: see section 7 |
+| Q9 | "Moves to 0.12.0 if it would hold the patch" | It is here. The design changed on 23 December, so it needs "design approved" once more, then code. It does not hold the release |
 | Q11 | Its own row | Still its own row, and S5 widens it. Build Q11 first |
 | The checks before the release | 0.11.1 §6 | Section 8 of this plan, which carries them |
 
@@ -179,9 +209,9 @@ Each row is built from its own table in [release-0.11.1.md](release-0.11.1.md) �
 | | |
 |---|---|
 | Branch | `fix/reopened-draft-records-nothing` |
-| Needs | D1, which decides whether an operation that changed nothing may record nothing. Build it with Q1: it is the same rule applied to a fifth action |
+| Needs | D1, answered. Build it with Q1: it is the same rule applied to a fifth action |
 | What is wrong | `apps/web/app/check-in/page.tsx`, about 320 to 326, calls `goals.startCheckIn` whenever a due goal's composer is rendered. The action (`packages/core/src/actions/check-ins.ts`, about 138 to 187) returns an activity and an audit row even when `draft.reopened` is true. So reading a page writes two rows, every time |
-| Change | When `reopened` is true, return `{ result }` alone |
+| Change | When `reopened` is true, return the result with Q1's marker, and no activity or audit |
 | Tests first | In the check-in tests of `packages/core/test/`: open a draft, count `activities` and `audit_events`, open it again, count again. The first opening still records one of each |
 | Changeset | Patch, `@openokr/core` and `@openokr/web` |
 
@@ -202,8 +232,34 @@ Each row is built from its own table in [release-0.11.1.md](release-0.11.1.md) �
 | Branch | `fix/check-in-composer-finishable` |
 | The W4 finding, 21 December 2026, read from code | `goals.publishCheckIn` refuses only an empty narrative or a check-in already published. No METHOD.md gate refuses a goal with no key results. The narrative is the only field a person must write, its label does not say so, and its error appears only after Publish. A goal with no key results shows a note that sounds finished and names no next step. Opening the composer creates a draft on render (`check-in/page.tsx`, `goals.startCheckIn`), so "opened" counts page views, not attempts |
 | Change | The narrative field is marked required and Publish says what is missing before it submits, through the kit's field error. The no-key-results note links to adding a key result to that goal. Copy through the catalogue |
-| Not this row | Drafts made on render: W3, after D1. Per-key-result confidence posted at 0.5 when untouched: changes what a check-in records, so it is W-Q1 in section 6.2. Any publish gate: METHOD.md's |
+| Not this row | Drafts made on render: W3, after D1. Per-key-result confidence posted at 0.5 when untouched: it is W7. Any publish gate: METHOD.md's |
 | Tests | A component or unit test for the empty-narrative message before submit. `e2e` spec that reads the composer, if one exists, updated for the new copy |
+| Changeset | Patch, `@openokr/web` |
+
+### W6. Spent device logins are removed
+
+| | |
+|---|---|
+| Branch | `fix/purge-device-logins` |
+| What is wrong | Nothing removes a `device_authorisations` row. `POST /api/v1/cli/device` answers a caller with no account, limited by address only, so anybody can add rows that stay for good |
+| Design first | The table forces row-level security, and no policy lets a purge that holds no code delete anything. So this is a migration and a new policy. A short section in `docs/design/agent-stdio.md`, then "design approved" |
+| Starting point | What migration 0178 did for `agent_sign_in_requests`: a `for delete` policy under a key of its own, which admits only a row that was consumed, refused or expired more than an hour ago. Hard delete. Run it hourly beside `auth.purgeAgentSignInRequests` in `apps/web/lib/scheduler.ts` |
+| The design must say | What the person export shows afterwards. `packages/core/src/people/export.ts` lists the device logins a person approved. The token and the audit event of the approval both stay |
+| Tests first | A live request is never deleted, whatever the statement says. The purge without its key deletes nothing. A row consumed, refused or expired two hours ago is gone after one run |
+| Run | `pnpm --filter @openokr/db test` and `pnpm db:lint` |
+
+### W7. A confidence nobody gave is not saved
+
+| | |
+|---|---|
+| Branch | `fix/untouched-confidence-saves-nothing` |
+| Decided | W-Q1, 23 December 2026, widened to the objective's own dial |
+| What is wrong | `apps/web/app/check-in/composer.tsx`. A key result's slider starts at `keyResult.confidence ?? 0.5` and is always posted, so one that was never rated is saved as 0.5. On a committed objective 0.5 is under the METHOD.md §3.2 floor, so the owner is sent `quality.committed_floor` about a number nobody gave. The objective's own dial starts at a fixed 0.5, whatever the last check-in said |
+| Change, key results | One never rated starts empty and posts nothing until somebody sets it. One already rated starts at its own confidence, as today. `composerValues` in `apps/web/app/check-in/actions.ts` already skips an empty field |
+| Change, the objective | The dial starts at the last published check-in's confidence. With no earlier check-in it starts at 0.5, as the goal drawer does. The contract needs a value here, so it cannot be left out |
+| Copy from | The goal drawer, `apps/web/app/goals/okr-check-in.tsx`, which already does both |
+| Not this row | The vote panel and the correction form in `timeline.tsx`. Asking for a confidence on every key result stays: METHOD.md §3.2 |
+| Tests first | A key result with no confidence, published untouched, still has none, and a committed objective raises no `quality.committed_floor`. A key result at 0.8, published untouched, is still at 0.8. An objective last checked in at 0.8 opens the composer at 0.8 |
 | Changeset | Patch, `@openokr/web` |
 
 ### S1. The design
@@ -382,13 +438,57 @@ Each row is built from its own table in [release-0.11.1.md](release-0.11.1.md) �
 | Evidence | An owner loaded the sample company, erased its people one at a time, and then closed the workspace. A second workspace loaded it and holds it still |
 | The design must say | What counts as sample data and how a row is known to be sample, what happens to something a real person wrote on a sample objective, whether removal is one step or a choice, and what the audit trail records |
 
-### H4, H5, H6
+### H4
 
 | Row | Where it is written |
 |---|---|
 | H4 | [release-0.11.1.md](release-0.11.1.md) §7. `packages/core/src/nudges/deliver.ts` about line 378 and `held.ts` about line 85. After Q3, which rewrites the same lines |
-| H5 | [0.11.0](release-0.11.0.md) §11.5 and the [live runs report](../report/ai-live-runs-0.11.0.md). Waits on B-Q3 and B-Q5 |
-| H6 | N10. A METHOD.md change, so it starts with Akmal's sentence for §7.1, then the cadence engine's design |
+
+### H5. The built-in prompts
+
+Two changes, each its own branch and commit.
+
+| | Writing language | Drafting (B4) |
+|---|---|---|
+| Branch | `fix/ai-writing-language` | `feat/objective-draft-prompt` |
+| Where | `withWritingLanguage` and `copilotMessages` in `packages/agents/src/drafter.ts` | The `draft.objective` text in `packages/core/src/ai/prompts.ts` |
+| Baseline | 20 of 285 fixtures fail, every one because the reply is not in the language asked for. Worst in Indonesian and Malay | 14 of 30 requests pass. KR-1, the number of key results, fails 11 of them |
+| Measure with | `pnpm ai:evaluate --provider openrouter --model openai/gpt-6-luna` | `pnpm ai:benchmark --provider openrouter --model openai/gpt-6-luna` |
+| Reaches | Every workspace. The sentence is added to whichever prompt is sent | Every workspace that has not saved a version of its own |
+| Aim | No language failure | 24 of 30, the 80% of the key result |
+
+| | |
+|---|---|
+| Approval (B-Q3) | Each prompt change that reaches `main` needs Akmal's yes, written in its pull request before the merge. The merge itself is not that yes. Trials on a branch need no approval |
+| The pull request shows | The old text, the new text, and the numbers before and after on the same model |
+| Both baselines | [ai-live-runs-0.11.0.md](../report/ai-live-runs-0.11.0.md) |
+| Must stay green | `pnpm ai:evaluate` against the mock, which the unit suite runs |
+| Changeset | Patch for each |
+
+### H6. The first check-in waits for the cycle
+
+| | |
+|---|---|
+| Branch | `feat/first-check-in-when-running` |
+| Approved text, METHOD.md §7.1 | "An objective's first check-in is counted from the day its cycle is running, not from the day it was written. A cycle is running once it has started and the objective's set is published (§2.2) or, where nobody publishes it, once the team publication window (§11) has closed. An objective written after that, or outside any cycle, is counted from the day it is written. *Source:* OpenOKR default." Akmal, 23 December 2026. It goes after the paragraph that begins "A check-in may be posted on any day" |
+| Do not use the cycle's status | A cycle turns `active` only when somebody publishes it (`packages/core/src/cycles/service.ts` and `generation.ts`). One nobody publishes stays `planning` all quarter, so a rule read from the status would stop its check-ins for good |
+| Design first | `docs/design/cadence-engine.md` §3 and the table in §8. Then stop for "design approved" |
+| Starting point | No new sweep. When the objective is written in an unpublished cycle, count from the later of today and the last day of the window, which `planningWindow` in `packages/method/src/policy.ts` already works out. When the set is published, count again for its objectives that have no published check-in, from the later of that day and the cycle's first day |
+| The design must answer | The company set, which is published on its own first (`companyPublishedAt`). Every caller of `stampFirstDue`, so that a reopened, carried or re-paced objective is not brought forward. The case where the only check-in is deleted. An objective moved to another cycle. A cycle whose dates change. Objectives that already have a due date at the upgrade (recommended: leave them) |
+| Tests first | Given a cycle that starts in three weeks, when an objective is written, then nothing is due before it starts. Given an unpublished cycle on its second day, then the first check-in is the first anchor day after the window closes. Given it is then published on day five, then it is the first anchor day after day five. Given a cycle in its sixth week that nobody published, then it is the next anchor day, as today |
+| Run | `pnpm method:check` as well as the local tier |
+
+### Q12. The duplicate reminders already written
+
+| | |
+|---|---|
+| Branch | `fix/duplicate-reminders-read` |
+| Decided | The second half of D6, 23 December 2026 |
+| Design first | A short section in `docs/design/agents.md`, then "design approved" |
+| Change | A script for the data-change runner. Among unread inbox items that a nudge made (`nudge_id` is set), for one recipient and one subject, the newest stays unread and the rest are marked read. Mentions, comments and every other item are left alone |
+| After | Q3 and Q10, so no new duplicates arrive behind it |
+| The design must say | How it opens each workspace under its own tenant setting, as data change 0038 does. That it writes no activity row, so Q9 does not read it as somebody being active. Its batches, and that a second run changes nothing |
+| Ask first | Marking read the newest item too, where the objective has since been checked in or closed. The decision keeps the newest for every subject |
 
 ## 5. Starting point for the design in S1
 
@@ -477,21 +577,33 @@ Answered by Akmal on 18 December 2026: every row as recommended.
 | N10 | D7 of the 0.11.1 plan: the first check-in is due from the day an objective is created, whatever the cycle's phase | Should the first due date wait for the cycle to be running? | a) Yes, with a METHOD.md change. b) Leave | **a)**. It is practice, so it needs your sentence for METHOD.md §7.1 before anybody touches the cadence engine | H6 | As recommended, 18 December 2026 |
 | N11 | The 0.11.0 plan also held two larger items for 0.12.0: the KPI tree edit panel on S-18, and workspace archives over 512 MB | Do they stay in this release? | a) Both move to 0.13.0. b) Both stay. c) Name one | **a)**. Nothing in the reading asks for either, and each is a week or more | Scope | As recommended, 18 December 2026 |
 
-### 6.2 Still open, carried from the 0.11.1 plan
+### 6.2 Answered on 23 December 2026, carried from the 0.11.1 plan
 
-The full context of each is in [release-0.11.1.md](release-0.11.1.md) §4. Write the answer in the last column: "as recommended", another letter, or a sentence. D7 of that plan is N10 above, and answered.
+The full context of each is in [release-0.11.1.md](release-0.11.1.md) §4. D7 of that plan is N10 above. Where an answer carries a condition, the condition is already written into the row that builds it.
 
 | # | Question | Recommended | Blocks | Akmal's answer |
 |---|---|---|---|---|
-| D1 | May an operation that changed nothing record nothing, as a stated rule in `operation-pipeline.md`? | **a) Yes.** An audit trail that is 99% "nothing happened" is harder to read, not safer, and it can never be pruned | Q1, Q4, W3 | |
-| D2 | Record a suppressed nudge once in the deduplication window for each reason, and make one inbox item for each subject? | **a) Yes.** It is what "one nudge per subject per member per day" already says | Q3, and H4 after it | |
-| D3 | Only a human or guest member with an account receives a nudge? | **a) Yes.** A placeholder has nobody to read it | Q7 | |
-| D4 | Should an escalation step count only when it reaches somebody new? | **a) Yes.** METHOD.md's days and steps do not change, only who a step is recorded for | Q8 | |
-| D5 | Hold mail and chat for a member with no activity for some days? | **a) After 14 days**, every channel but the inbox, until they do anything. A new METHOD.md §11 threshold | Q9 | |
-| D6 | May publishing a check-in settle its reminders? And may a data change mark the existing duplicate unread items read, keeping the newest for each subject? | **a) Yes to both.** The data change touches stored user data, so it also needs a short design | Q10, and the follow-up to Q3 | |
-| W-Q1 | A key result's confidence slider left untouched is posted as 0.5 and written on publish (W4). Should an untouched slider record nothing, so the key result keeps its last confidence? | **a) Record nothing when untouched.** 0.5 reads as a judgement nobody made | A row after W5 | |
+| D1 | May an operation that changed nothing record nothing, as a stated rule in `operation-pipeline.md`? | **a) Yes.** An audit trail that is 99% "nothing happened" is harder to read, not safer, and it can never be pruned | Q1, Q4, W3 | **Yes, with a condition.** An operation that records nothing says so with a marker. Today one that forgot its audit row looks the same as one that changed nothing |
+| D2 | Record a suppressed nudge once in the deduplication window for each reason, and make one inbox item for each subject? | **a) Yes.** It is what "one nudge per subject per member per day" already says | Q3, and H4 after it | **Yes** |
+| D3 | Only a human or guest member with an account receives a nudge? | **a) Yes.** A placeholder has nobody to read it | Q7 | **Yes** |
+| D4 | Should an escalation step count only when it reaches somebody new? | **a) Yes.** METHOD.md's days and steps do not change, only who a step is recorded for | Q8 | **Yes, changed.** The check-in ladder only, and the owner's own steps stay, so a late check-in stops at step 2, "overdue". Held at step 1 it would say "due today" eight days late |
+| D5 | Hold mail and chat for a member with no activity for some days? | **a) After 14 days**, every channel but the inbox, until they do anything. A new METHOD.md §11 threshold | Q9 | **Yes, changed.** 14 days or two check-in periods, whichever is longer, because a person on a monthly rhythm would otherwise be held while on time. The weekly digest is not held |
+| D6 | May publishing a check-in settle its reminders? And may a data change mark the existing duplicate unread items read, keeping the newest for each subject? | **a) Yes to both.** The data change touches stored user data, so it also needs a short design | Q10, and the follow-up to Q3 | **Yes to both, changed.** Publishing settles reminders only when it answers the period that was due. It settles "Your check-ins this week" too. Q9 no longer counts a read item as activity, or settling would make people who left look active |
+| W-Q1 | A key result's confidence slider left untouched is posted as 0.5 and written on publish (W4). Should an untouched slider record nothing, so the key result keeps its last confidence? | **a) Record nothing when untouched.** 0.5 reads as a judgement nobody made | A row after W5 | **Yes, widened** to the objective's own dial. Row W7 |
+
+### 6.3 The other answers of 23 December 2026
+
+| # | Question | Akmal's answer |
+|---|---|---|
+| H6 | The sentence for METHOD.md §7.1 | Approved. The text is in section 4, H6 |
+| D5, METHOD.md | The text for METHOD.md §7.4 and §11 | Approved. The text is in [agents.md](../design/agents.md) §15.3 |
+| B-Q3 (0.11.0 plan) | Does each change to a built-in prompt need Akmal's approval? | **Yes, each one that reaches `main`**, with the scores before and after. Trials on a branch need none |
+| B-Q5 (0.11.0 plan) | Does B4 change the built-in prompt or only OKRGoal's own? | **The built-in prompt**, as a normal change |
+| W6 | Build a purge for spent and expired device logins? | **Yes**, hourly, after a short design |
 
 ## 7. Suggested order
+
+Written before the build. Steps 1, 6, 8, 9 and 10 are done, and W2, T3 and H3 of steps 7 and 11. What is left, and its order, is in section 0.
 
 | Step | Rows | Note |
 |---|---|---|
@@ -531,10 +643,11 @@ There are two places to cut early.
 | A fresh self-hosted instance | `sh deploy/docker/smoke-test.sh` still passes unchanged. Then claim a second fresh instance through `/api/mcp` with the setup code and no mail transport |
 | Closed doors stay closed | With `invite_only`: an uninvited address gets no approvable request and the agent's answer is the same as for an invited one. With the instance setting off: the sign-in tools are not listed |
 | Nothing leaks | Call the start tool for an address with an account and one without, a hundred times each. The answers have the same shape and the same range of times |
+| A slow rhythm is not held (Q9) | A member whose objectives are checked in monthly, last active 25 days ago, still gets their mail. A member on a weekly rhythm, last active 15 days ago, does not |
 | AI off | All of the above with no provider configured |
 | The limits | The sixth request in an hour from one caller address is refused, and the refusal does not say why in a way that names the address |
 | Air gap | `pnpm check:air-gap`. The approval page loads nothing from another host |
-| Upgrade notes | `docs/runbooks/upgrade.md` gets "0.11 to 0.12.0": the housekeeping rows already written stay, a scheduled run with nothing to do answers `runId: null` (Q4), the two dropped tables, the `calibration` key, the new settings and their defaults, and that the agent path follows the registration policy the instance already has |
+| Upgrade notes | `docs/runbooks/upgrade.md` gets "0.11 to 0.12.0": the housekeeping rows already written stay, a scheduled run with nothing to do answers `runId: null` (Q4), the two dropped tables, the `calibration` key, the new settings and their defaults, and that the agent path follows the registration policy the instance already has. When they are built, also: who mail and chat are held for and how to turn it off (Q9), when a first check-in is due (H6), and the duplicate reminders marked read (Q12) |
 | Full suites | CI |
 
 ## 9. Not in this release

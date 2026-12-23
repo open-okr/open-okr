@@ -166,9 +166,9 @@ Agung decided on 30 November 2026: a pass is no Block and no Warn, `draftObjecti
 | # | Context | Question | Options | Recommended | Blocks | Akmal's answer |
 |---|---|---|---|---|---|---|
 | B-Q2 | The benchmark sends 30 requests to a real model. The baseline should use the model OKRGoal runs in production | Which provider and model, and which key? | Free answer | The production model, about 1 US dollar a run | B3 | |
-| B-Q3 | B4 improves the built-in drafting prompt. A built-in prompt change reaches every workspace | Does each prompt change need Akmal's approval? | a) Yes, each one. b) Only the final one | **a)** | B4 | |
+| B-Q3 | B4 improves the built-in drafting prompt. A built-in prompt change reaches every workspace | Does each prompt change need Akmal's approval? | a) Yes, each one. b) Only the final one | **a)** | B4 | **a)**, each one that reaches `main`, with the scores before and after. Trials on a branch need none. Akmal, 23 December 2026 |
 | B-Q4 | B5 wants the latest benchmark on the AI usage card, and B2 says the command writes nothing | Where does the number live? | a) A file committed with the prompt change, shipped in the image, the same on every instance. b) A table, with a migration and a design. c) Drop B5 and keep the number in the key result's check-in | **a)** or **c)**. b) is a lot of schema for one number | B2, B5 | **c)**, Agung, 4 December 2026: B5 dropped |
-| B-Q5 | `ai.updatePrompt` changes one workspace's prompt, not the built-in one | Does B4 change the built-in prompt in code, or only OKRGoal's own workspace prompt? | a) The built-in prompt, as a normal change. b) One workspace only | **a)**, because the key result is about what the product drafts | B4 | |
+| B-Q5 | `ai.updatePrompt` changes one workspace's prompt, not the built-in one | Does B4 change the built-in prompt in code, or only OKRGoal's own workspace prompt? | a) The built-in prompt, as a normal change. b) One workspace only | **a)**, because the key result is about what the product drafts | B4 | **a)**. Akmal, 23 December 2026 |
 
 ## 8. Suggested order
 
@@ -221,7 +221,7 @@ Three Dependabot pull requests merged after the review (#258, #261, #262). `main
 | F10 | Done | #239, #240, #241, #243 merged |
 | F5 | **Not done** | A manual run with the relay and the worker on. Moves to [0.11.1](release-0.11.1.md) |
 | F9 | **Not done** | Waits for a Malay speaker. Not tied to a release |
-| B4 | **Not done** | Waits for B-Q3 and B-Q5. Moves to 0.12.0 with the writing-language fix |
+| B4 | **Not done** | B-Q3 and B-Q5 were answered on 23 December 2026. It is H5 of [0.12.0](release-0.12.0.md), with the writing-language fix |
 | O2, O3, O4 | **Not started** | Wait for okri.io to serve the export (O-Q1). Not tied to this release, as A-Q1 b) recommends |
 | K13 | 0.12.0 | As planned |
 
@@ -270,7 +270,7 @@ Where each unbuilt row goes:
 |---|---|---|
 | F5 | 0.11.1, as a check before that release | It is a manual verification, not a change |
 | F9 | Whenever a Malay speaker answers the 13 items | Catalogue-only. Any release can carry it |
-| F3's finding (replies in English) and B4 | 0.12.0 | Both change the built-in prompts, which B-Q3 and B-Q5 govern. Those have no answer yet |
+| F3's finding (replies in English) and B4 | 0.12.0 | Both change the built-in prompts, which B-Q3 and B-Q5 govern. Both were answered on 23 December 2026 |
 | O2, O3, O4 | When okri.io serves the export | Another team's deploy |
 | K13 and the `cycle_calibrations` drop | 0.12.0 | Two-release rule |
 
