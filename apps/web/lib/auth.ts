@@ -189,6 +189,10 @@ function buildAuth(
       ]);
       await sendMail({ to, ...(await resetPasswordMail(to, url)) });
     },
+    // The "your password was reset" mail, in the language of the page it was
+    // reset on (languages.md L-D17). Lazy for the same reason as above.
+    requestLanguage: async () =>
+      (await import("./locale")).visitorLocaleFromRequest(),
     // The address limiter's count in Postgres, so every replica shares one
     // (account-lockout.md D10).
     rateLimitStorage: authLimiterStorage(getCache()),

@@ -175,7 +175,10 @@ import {
   WEBHOOK_TURNED_OFF_TOPIC,
   webhookRetrySeconds,
 } from "../webhooks/jobs.ts";
-import { timezoneForAccount } from "../workspaces/memberships.ts";
+import {
+  languageForAccount,
+  timezoneForAccount,
+} from "../workspaces/memberships.ts";
 import { PermanentDispatchError } from "./permanent.ts";
 
 /** One delivered outbox row, as a handler sees it. */
@@ -713,9 +716,13 @@ const sendPasswordChanged: OutboxHandler = async (delivery, deps) => {
     return;
   }
 
-  const language = await resolveInstanceDefaultLanguage(deps.pool).catch(
-    () => "en",
-  );
+  // The reset's own request, then the person's language, then the instance's
+  // (languages.md L-D17).
+  const asked = asString(delivery.payload.language);
+  const language = isShippedLocale(asked)
+    ? asked
+    : ((await languageForAccount(deps.pool, userId).catch(() => undefined)) ??
+      (await resolveInstanceDefaultLanguage(deps.pool).catch(() => "en")));
   const built = passwordChangedMail({
     instanceName: instanceNameOr(deps.instanceName),
     locale: mailLocale(language),
