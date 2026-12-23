@@ -756,7 +756,7 @@ The tests are `packages/core/test/coach-mention.test.ts` and
 | Q9-2 | 14 days for everybody | 14 days or two check-in periods, whichever is longer | Two-weekly and monthly rhythms are valid (METHOD.md §7.1). At 14 days a person on time with a monthly check-in would have had the next reminder held |
 | Q9-3 | Every mail is held | The weekly digest is not | It is sent only when somebody closed a weekly session, so an abandoned workspace never sends one, and it is where a sponsor sees stale goals (METHOD.md §11) |
 
-**The code waits for one more "design approved", on these three rows and what follows from them.**
+**Agung approved the changed design on 23 December 2026.**
 
 It adds a METHOD.md §11 threshold and a migration, so it is designed first. METHOD.md is not edited until the code lands, because `pnpm method:check` compares the two.
 
@@ -839,3 +839,56 @@ The last row matters for the design. "Every channel but the inbox" cannot be a p
 | D5 | Hold mail and chat for a member with no activity for some days? (answered) | a) After 14 days, every channel but the inbox, until they do anything. b) After 14 days go weekly, after 30 stop. c) Leave | **a)**, changed. Akmal, 23 December 2026: 14 days or two check-in periods, whichever is longer, and the weekly digest is not held |
 | Q9-Q1 | A member who only reads (signs in, looks, writes nothing, never opens an inbox item) leaves no trace inside the tenant and would be held | a) Accept it for now. b) Stamp a `last_seen_on` date on the member once a day on any signed-in page (a second column, a write on read) | **a)**, and revisit after one release of nudge volume data. Since W3, looking at a check-in draft that already exists leaves no row either. b) is a write on every read, which W3 is removing elsewhere |
 | Q9-Q2 | A member who reads the digest email every morning but never clicks would be held. Their email is their only use of the product | a) Accept: the inbox keeps everything and one click resumes it. b) Count a click on a link in a mail as activity (needs a tracked link, which the product does not have) | **a)**. Tracked links are a privacy decision of their own |
+
+## 16. The duplicate reminders already written (0.12.0 Q12)
+
+**Design approved by Agung on 23 December 2026**, with both open questions
+answered as recommended. It was designed first because it changes stored user data. Akmal decided the principle on 23 December 2026 (D6).
+Runs after Q3 and Q10, so no new duplicates arrive behind it.
+
+### 16.1 What it does
+
+A script for the data-change runner. Among unread inbox items made by a nudge,
+the newest in each group stays unread and the older ones get `read_at`.
+
+| Part | Detail |
+|---|---|
+| Rows considered | `notifications` with `nudge_id` set, `read_at` null, `deleted_at` null |
+| Group | Recipient, subject and rule family. See Q12-Q1 |
+| Subject and family | Read from the nudge the item points at, because items written before migration 0074 have no subject of their own |
+| Newest | By `created_at`, then `id` |
+| Snoozed items | Neither changed nor counted as the newest. The person asked to see them again |
+| Everything else | Untouched: mentions, comments, and any item with no nudge. No row is deleted |
+
+### 16.2 How it runs
+
+| Part | Detail |
+|---|---|
+| Tenant floor | Workspaces are listed through the read-only scan setting, then each is opened under its own `app.workspace_id`, as data change 0038 does |
+| Batches | 100 workspaces, resumed by workspace id |
+| A second run | Changes nothing: each group has one unread item left |
+| Activity | It writes no activity row, so Q9 does not read it as somebody being active |
+| The nudge row | `acted_at` is not set. Nobody acted |
+| When | With the other data changes at an upgrade. No migration requires it |
+| Reversal | None. The items stay in the inbox as read |
+
+### 16.3 Acceptance criteria
+
+- Given five unread check-in reminders about one objective for one person, then
+  the newest is unread and four are read.
+- Given the same for two people, then each keeps their own newest.
+- Given a mention and a comment about the same objective, then both stay unread.
+- Given an unread quality question and a newer check-in reminder about the same
+  objective, then both stay unread (Q12-Q1 a).
+- Given a snoozed reminder and an older unread one, then neither changes.
+- Given two workspaces, then neither affects the other.
+- Given a second run, then it reports 0 rows changed.
+- Given a member who left, whose items the script marked read, then they are
+  still dormant (§15).
+
+### 16.4 Open questions
+
+| # | Question | Options | Recommended |
+|---|---|---|---|
+| Q12-Q1 | D6 says "the newest for each subject". Different rules write about one objective: a late check-in, a quality question, a blocker | a) Keep the newest for each subject and rule family (the part of the rule key before the dot). b) Keep the newest for each subject only | **a)**. With b) a newer check-in reminder marks an unanswered quality question read, and the person never sees it |
+| Q12-Q2 | Mark the newest read too, where the objective has since been checked in or closed? | a) No. b) Yes | **a)**, as decided. The next publication settles it (Q10). A closed objective keeps one item at most |

@@ -92,6 +92,102 @@ goal created at 4pm on Monday has not had a period to report on yet.
 | quarterly, anchor already past this month | quarterly | 1 | 2026-08-11 | 2026-11-01 |
 | quarterly, anchor still ahead this month | quarterly | 20 | 2026-08-11 | 2026-08-20 |
 
+## 3b. The first check-in waits for the cycle (0.12.0 H6)
+
+**Design approved by Agung on 23 December 2026.** The METHOD.md
+§7.1 text is approved (Akmal, 23 December 2026) and lands with the code.
+
+**What is wrong.** `stampFirstDue` counts from the day an objective is written.
+An objective written three weeks before its cycle starts is overdue before the
+cycle begins.
+
+### The rule
+
+One pure function, `rhythmStartsOn`, in `packages/method/src/policy.ts` beside
+`planningWindow`, because when a cycle is running is practice. It takes the
+date the caller counts from, and the cycle's facts or null. It returns the date
+`firstDue` counts from.
+
+| Input | `rhythmStartsOn` |
+|---|---|
+| No cycle | `from` |
+| Cycle, set published | The later of `from` and `running` |
+| Cycle, set not published | The later of `from` and `closed` |
+
+| Name | Meaning |
+|---|---|
+| `closed` | The later of the cycle's first day and `planningWindow().closesOn`, and never after the cycle's last day |
+| `running` | The later of the publication day and the cycle's first day, but never after `closed` |
+| Set published | For a company objective, `companyPublishedAt` or `publishedAt`. For every other level, `publishedAt` |
+
+The cycle's `status` is not read. A cycle nobody publishes stays `planning` all
+quarter, and its objectives still owe check-ins.
+
+The result is never earlier than `from`, so no caller can bring a date forward
+to before its own starting point.
+
+### Who applies it
+
+`stampFirstDue` applies it, so every caller gets the same rule. **It applies
+only while the objective has no published check-in.** After the first one the
+rhythm belongs to the objective (§8), whatever the cycle does.
+
+| Event | Counted from | With no published check-in | With one |
+|---|---|---|---|
+| Written, or a draft goes live | Today | The rule | Does not occur |
+| Carried into a new cycle | Today | The rule, with the new cycle | Does not occur: the copy has none |
+| Frequency changed, its own or its space's | Today | The rule | Today, as now |
+| Reopened | Today | The rule | Today, as now |
+| Its only check-in is deleted | The day it was written | The rule | The previous check-in's date, as now |
+| Moved to another cycle | Today | The rule, but only when either cycle is not running yet. Otherwise unchanged, so a move does not excuse an overdue objective | Unchanged, as now |
+
+### When the set is published
+
+`cycles.publish` counts again, from the publication day, for the objectives the
+step publishes: the company level on the company step, the other levels on the
+teams step, all of them when published in one go. It takes only an objective
+that is open, has a due date, and has no published check-in. A draft has no due
+date and gets none.
+
+**It does nothing when the window has already closed.** The cycle has been
+running since then, and publishing late must not wipe out check-ins that are
+already owed.
+
+A blocker follows its objective's new date through `followGoalDueInTx`, as it
+does when a space changes its frequency.
+
+### What does not change
+
+| Case | Answer |
+|---|---|
+| A cycle's dates change | Cannot happen. `cycles.update` takes neither date |
+| Objectives with a due date at the upgrade | Left as they are. One with no check-in is counted again if its set is published inside the window |
+| Holidays | `clearOfHolidays` runs after the rule, as today |
+| Migration, setting, threshold | None. The window is `cadence.teamPublicationWindowWeeks` |
+
+### Acceptance criteria
+
+All with a weekly rhythm anchored to Monday and a two-week window.
+
+- Given a cycle that starts in three weeks, when an objective is written, then
+  nothing is due before the window closes.
+- Given an unpublished cycle on its second day, then the first check-in is due
+  on the first Monday after the window closes.
+- Given that set is published on day five, then it is due on the first Monday
+  after day five.
+- Given a set published a week before the cycle starts, then nothing is due
+  until the first Monday after the first day.
+- Given only the company set is published, then company objectives are counted
+  again and team objectives are not.
+- Given a cycle in its sixth week that nobody published, when an objective is
+  written, then it is due on the next Monday, as today.
+- Given that cycle is published in week six, then an overdue objective stays
+  overdue.
+- Given an objective with a published check-in, when its set is published, it
+  is reopened or its frequency changes, then this rule changes nothing.
+- Given an objective outside any cycle, then it is counted from the day it is
+  written.
+
 ## 4. Advancing after a publication
 
 Two rules, and the order matters.
