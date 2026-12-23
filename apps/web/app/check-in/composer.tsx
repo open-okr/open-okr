@@ -57,6 +57,7 @@ export async function Composer({
   kind,
   thresholds,
   display,
+  lastConfidence,
   keyResults,
   nextGoalId,
   update = false,
@@ -69,6 +70,8 @@ export async function Composer({
   readonly thresholds: ResolvedThresholds;
   /** The workspace's "Confidence shown as" (METHOD.md §12). */
   readonly display: ConfidenceDisplay;
+  /** The last published check-in's objective confidence, null before one. */
+  readonly lastConfidence: number | null;
   readonly keyResults: readonly ComposerKeyResult[];
   /** The goal the walker moves to after this one, when there is one. */
   readonly nextGoalId: string | null;
@@ -121,10 +124,15 @@ export async function Composer({
                 posted as the stored 0.0 to 1.0. The slider this replaces
                 never showed its value. */}
             <ConfidenceInput
+              // The walker moves between goals on one page, and the field
+              // keeps its own value, so each draft gets a new one.
+              key={checkInId}
               id="confidence"
               label={t("common.confidence")}
               name="confidence"
-              defaultValue={0.5}
+              // The contract needs a value, so a first check-in starts at
+              // 0.5, as the goal drawer does.
+              defaultValue={lastConfidence ?? 0.5}
               display={display}
               thresholds={thresholds}
             />
@@ -241,7 +249,9 @@ export async function Composer({
                         title: keyResult.title,
                       })}
                       name={`confidence:${keyResult.id}`}
-                      defaultValue={keyResult.confidence ?? 0.5}
+                      // A confidence nobody gave is not invented (release 0.12.0
+                      // W7): unrated starts empty and posts nothing.
+                      defaultValue={keyResult.confidence}
                       kind={kind}
                       thresholds={thresholds}
                       display={display}
