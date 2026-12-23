@@ -914,7 +914,7 @@ inbox's check-in filter lists all of them.
 |---|---|---|
 | H4-1 | Two new reasons, `session` and `reminder` | The row asks for the session one. One for each rule family would add seven chips and filters for rows that are rare |
 | H4-2 | One map from rule family to reason, used by both files | They cannot disagree |
-| H4-3 | Items already written are not changed | Which rule made them can still be read from the nudge, and Q12 already clears most of them |
+| H4-3 | Items already written are corrected by data change 0041 (§17.5). First decided the other way, changed by Agung on 23 December 2026 | The renamed chip made the old filing visible: an old KPI reminder read "Check-in" |
 | H4-4 | No notification preference changes | Routing by reason is read only for activity fan-out (`notifications/create.ts`). A nudge takes the member's primary channel |
 
 | Rule family | Reason |
@@ -928,7 +928,7 @@ inbox's check-in filter lists all of them.
 
 | Part | Change |
 |---|---|
-| Migration | Widens `notifications_reason_check` and `subscriptions_reason_check`, as 0167 did. No data change, row-level security untouched |
+| Migration | Widens `notifications_reason_check` and `subscriptions_reason_check`, as 0167 did. Row-level security untouched. The older items are data change 0041 (§17.5) |
 | Contract | The reason list of the notification actions gains two values, so `contract/*.json` is regenerated |
 | Inbox and digest mail | A chip label for each, through the catalogue in every language. In the mail both read amber, as obligations do |
 | Rolling upgrade | An older release has no label for the new values and falls back rather than failing. Confirmed: no action output is parsed at runtime (`callAction`, REST, the agent endpoint and the command line). The inbox shows the raw word as the chip and "Something happened here." only where the rule gives no sentence. The digest mail leaves the chip out |
@@ -944,3 +944,14 @@ inbox's check-in filter lists all of them.
 - Given a blocker reminder held by the ceiling and released later, then the
   reason is `reminder`, the same as one delivered at once.
 - Given every rule key in the catalogue, then the map returns a reason.
+- Given an item written before 0.12.0 by a KPI rule, when 0041 has run, then
+  its reason is `reminder`, and it is read or unread as before.
+
+### 17.5 Data change 0041
+
+Found in the browser on a copy of the demo data: 925 of 1,186 older items were
+filed as `check_in` by a rule that is not about a check-in. 0041 sets `reason`
+from the nudge's rule family, one workspace at a time inside its tenant
+setting. Nothing else moves, nothing is deleted, and an item with no nudge is
+left alone. No migration requires it. A second run changes 0 rows, and a test
+holds its families equal to the map the server uses.
