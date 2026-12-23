@@ -1,6 +1,7 @@
 import { callAction } from "@openokr/core";
 import { NOTIFICATION_REASONS } from "@openokr/db";
 import { Card, CardBody, CardHeader } from "@openokr/ui";
+import { getInstanceName } from "../../../lib/instance-name";
 import { pageTitle } from "../../../lib/page-title.ts";
 import { getPool } from "../../../lib/pool";
 import { getTranslations } from "../../../lib/translations";
@@ -113,6 +114,17 @@ export default async function AccountChannelsPage() {
         <p className="max-w-prose text-sm text-ink-3">
           {t("account.channels.yourRemindersAlwaysAppear")}
         </p>
+        {cadence.mailPausedDays === null ? null : (
+          <p
+            className="max-w-prose text-sm text-ink-2"
+            data-testid="channels-mail-paused"
+          >
+            {t("account.channels.mailPaused", {
+              days: String(cadence.mailPausedDays),
+              instanceName: await getInstanceName(),
+            })}
+          </p>
+        )}
       </header>
 
       <DeliveryForm

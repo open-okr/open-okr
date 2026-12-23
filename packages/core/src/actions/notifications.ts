@@ -42,6 +42,8 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { ACCESS_LEVELS } from "../access/levels.ts";
 import { renderActivity } from "../activities/renderers.ts";
+import { resolveRhythm } from "../cycles/rhythm.ts";
+import { readRhythmRow, workspaceTimeZone } from "../cycles/service.ts";
 import { subjectAddress } from "../ids/address.ts";
 import { claimDueBatches } from "../notifications/drain.ts";
 import { roleHolders } from "../notifications/recipients.ts";
@@ -56,6 +58,7 @@ import {
   subscribeMember,
 } from "../notifications/subscriptions.ts";
 import { readerMaySeeSubject } from "../notifications/visibility.ts";
+import { dormantMembersInTx } from "../nudges/dormant.ts";
 import { OperationError, type OperationTx } from "../operations/operation.ts";
 import { resolveMemberLanguage } from "../settings/member-language.ts";
 import { defineReadAction, defineWriteAction } from "./define.ts";
@@ -738,7 +741,13 @@ export const getNotificationSettings = defineReadAction({
   name: "notifications.getSettings",
   summary: "The signed-in member's own notification settings.",
   input: z.object({}),
-  output: settingsOutput,
+  output: settingsOutput.extend({
+    /**
+     * Idle days while mail and chat are held for dormancy (METHOD.md §11),
+     * null otherwise.
+     */
+    mailPausedDays: z.number().int().nullable(),
+  }),
   access: ACCESS_LEVELS.view,
   async handler(context) {
     const db = drizzle(context.pool);
@@ -761,13 +770,24 @@ export const getNotificationSettings = defineReadAction({
       if (!member) {
         throw new OperationError("not_found", "No such member.");
       }
-      return settingsView(
-        await getOrCreateNotificationSettings(
-          tx,
-          context.workspaceId,
-          member.id,
+      const dormant = await dormantMembersInTx(tx, {
+        workspaceId: context.workspaceId,
+        now: new Date(),
+        timeZone: await workspaceTimeZone(tx, context.workspaceId),
+        thresholds: resolveRhythm(await readRhythmRow(tx, context.workspaceId))
+          .thresholds,
+        memberIds: [member.id],
+      });
+      return {
+        ...settingsView(
+          await getOrCreateNotificationSettings(
+            tx,
+            context.workspaceId,
+            member.id,
+          ),
         ),
-      );
+        mailPausedDays: dormant.get(member.id) ?? null,
+      };
     });
   },
 });

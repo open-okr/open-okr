@@ -36,6 +36,7 @@ const REASON_LABEL_KEYS: Record<string, string> = {
   ceiling: "admin.nudges.reason.ceiling",
   holiday: "admin.nudges.reason.holiday",
   leave: "admin.nudges.reason.leave",
+  dormant: "admin.nudges.reason.dormant",
 };
 
 /**

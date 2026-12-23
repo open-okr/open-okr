@@ -334,7 +334,7 @@ reads what actually shipped.
 | `sent_at` | timestamp, nullable | When it did. Two columns because quiet hours and batching move delivery without changing the decision, and one timestamp could not tell "held until morning" from "never sent" |
 | `acted_at` | timestamp, nullable | When the recipient did the thing it asked for. This is what makes a nudge measurable rather than merely countable |
 | `escalation_step` | smallint | 0 for non-escalating, 1+ for ladder |
-| `suppressed_reason` | string, nullable | `dedup`, `quiet_hours`, `snooze`, `disabled`, `ceiling`, `holiday`, `leave`. Null when it was sent. Each is a decision the product made rather than an accident, which is why they are recorded |
+| `suppressed_reason` | string, nullable | `dedup`, `quiet_hours`, `snooze`, `disabled`, `ceiling`, `holiday`, `leave`, `dormant`. Null when it was sent. Each is a decision the product made rather than an accident, which is why they are recorded |
 | `fallback_reason` | text, nullable | Why it went to a channel other than the one it was routed to (migration 0102) |
 | `snoozed_until` | timestamp, nullable | |
 | `proposal_id` | uuid, nullable | The proposal this nudge carries (migration 0040) |
@@ -789,7 +789,7 @@ The last row matters for the design. "Every channel but the inbox" cannot be a p
 | Q9-9 | **No new screen in this change.** The member's notification settings page shows one line when they are held: "Mail and chat are paused because you have not used OpenOKR for N days. Anything you do here resumes them." The line goes through the message catalogue | The member can see why mail stopped. An administrator sees the reason in the nudge volume view, which already lists reasons |
 | Q9-10 | **Agents and members with no person behind them** are already skipped by the digest (`kind = 'agent'`). Q7 covers the rest. This rule adds nothing for them | No overlap with Q7 |
 
-### 15.3 METHOD.md text (approved by Akmal on 23 December 2026, not applied yet)
+### 15.3 METHOD.md text (approved by Akmal on 23 December 2026)
 
 | Where | Approved text |
 |---|---|
@@ -799,12 +799,12 @@ The last row matters for the design. "Every channel but the inbox" cannot be a p
 
 `pnpm method:check` compares the §11 table against the registry, so both land in one change, with the code.
 
-### 15.4 Migration (described, not written)
+### 15.4 Migration (0183)
 
 | Part | Detail |
 |---|---|
 | Constraint | Drop and re-add `nudges_suppressed_reason_check` with `'dormant'` added to the list, as migration 0132 did for `leave`. Row-level security untouched. No new table |
-| Index | `activities (workspace_id, actor_member_id, at desc) where actor_kind = 'human'`, because the existing indexes are by time and by subject and the sweep asks per member. On a large `activities` table this may need `create index concurrently`, which cannot run inside the migration transaction; the build decides and says which |
+| Index | `activities (workspace_id, actor_member_id, at desc) where actor_kind = 'human'`, because the existing indexes are by time and by subject and the sweep asks per member. Built as a plain `create index`: a migration runs in one transaction, and no earlier index was built concurrently. It blocks writes to `activities` while it builds |
 | Data change | None. Nothing is backfilled: dormancy is computed at sweep time |
 | Rolling upgrade | A 0.11 pod never writes `dormant`, and the wider check accepts every old value |
 | Also updated | `NUDGE_SUPPRESSION_REASONS` in `packages/db/src/schema/nudges.ts`, `SuppressionReason` in `packages/method/src/suppression.ts`, §7 of this document, DATABASE.md |

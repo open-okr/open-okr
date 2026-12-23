@@ -933,6 +933,15 @@ export async function recordNudgesInTx(
         held.push(row.id);
         heldFor.set(nudge.recipientMemberId, held);
       }
+      // The summary is what carries held messages into the inbox. With it held
+      // for dormancy they go in now, so the inbox still fills.
+      if (suppressedReason === "dormant") {
+        await releaseHeldInTx(tx, {
+          workspaceId: input.workspaceId,
+          memberId: nudge.recipientMemberId,
+          now: input.at,
+        });
+      }
     }
   }
 
@@ -1311,6 +1320,8 @@ export async function decideSuppression(
     readonly now: Date;
     readonly context: SuppressionContext;
     readonly thresholds: ResolvedThresholds;
+    /** Whether the recipient has stopped (`dormantMembersInTx`). */
+    readonly dormant?: boolean;
   },
 ): Promise<SuppressionReason | null> {
   const rule = input.context.rules.get(input.nudge.ruleKey);
@@ -1347,6 +1358,7 @@ export async function decideSuppression(
         input.context.sentThisWeek.get(input.nudge.recipientMemberId) ?? 0,
       onHoliday: input.nudge.onHoliday ?? false,
       onLeave: input.nudge.onLeave ?? false,
+      dormant: input.dormant ?? false,
     },
     input.thresholds,
   );

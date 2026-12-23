@@ -14792,6 +14792,18 @@
                           "additionalProperties": {
                             "type": "string"
                           }
+                        },
+                        "mailPausedDays": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -14800,7 +14812,8 @@
                         "batchWindowMinutes",
                         "dailySummary",
                         "dailySummaryTime",
-                        "routing"
+                        "routing",
+                        "mailPausedDays"
                       ],
                       "additionalProperties": false
                     }

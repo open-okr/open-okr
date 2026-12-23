@@ -767,6 +767,8 @@ Each member also has their own streak: the periods in a row in which they posted
 
 A member marks their own leave, with a delegate. While they are away nobody nudges them, their reviews and acknowledgements go to the delegate, and a check-in on a goal they own is the delegate's to post, so their absence never breaks the space's streak. Leave never moves a role for good: that is a reassignment, recorded as one.
 
+A member who has done nothing in the workspace for that long (§11) is treated as away without a delegate for mail and chat. Their inbox still fills, and the ladder still escalates past them. Anything they do ends it.
+
 ### 7.5 Monthly review
 
 | Item | Recorded as |
@@ -1021,6 +1023,7 @@ Every numeric value the product enforces, computes with or fires on is a paramet
 | Blocker ladder | Owner reminded 1 day before the next check-in, coordinator when the check-in passes with the action open |
 | Nudge deduplication window | 1 nudge per subject per member per day unless the escalation step increases |
 | Nudge volume ceiling | 5 per member per week. Anything past the ceiling waits for the next digest |
+| Dormant member hold | 14 days without activity, or two check-in periods of the slowest rhythm among the objectives they own, where that is longer. Mail and chat wait until the member does anything; the inbox still fills. The weekly digest is not held |
 | Due-soon lead | 1 day before the anchor day |
 | Planning-open lead | 6 weeks before an annual cycle starts, 4 weeks before a quarterly |
 | Team publication window | 2 weeks after the cycle starts |

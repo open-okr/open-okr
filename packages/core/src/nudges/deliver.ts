@@ -22,7 +22,7 @@ import {
   nudges,
   type WorkspaceTx,
 } from "@openokr/db";
-import { trigger } from "@openokr/method";
+import { CEILING_CARRIER, trigger } from "@openokr/method";
 import { and, asc, desc, eq, isNotNull, isNull, lte } from "drizzle-orm";
 import { buildMessage } from "../channels/builder.ts";
 import type { ChannelProviderKey } from "../channels/capabilities.ts";
@@ -60,7 +60,13 @@ export interface DeliveryResult {
 }
 
 /** The trigger key §6.4 gives the morning summary. */
-const DAILY_DIGEST_RULE = "digest.daily";
+const DAILY_DIGEST_RULE = CEILING_CARRIER;
+
+/**
+ * Sent to a dormant member all the same (§11): it follows a session somebody
+ * closed, so an abandoned workspace never sends one.
+ */
+const WEEKLY_DIGEST_RULE = "digest.weekly";
 
 /**
  * The morning summary's own message: the member's own unread rows (P6-G01b).
@@ -226,6 +232,8 @@ export async function deliverDueNudges(
      * so a rename reaches the next nudge. Absent says "OpenOKR".
      */
     readonly instanceName?: string;
+    /** Idle days of each dormant member (`dormantMembersInTx`). */
+    readonly dormant?: ReadonlyMap<string, number>;
   },
 ): Promise<DeliveryResult> {
   const named = input.instanceName ? { instanceName: input.instanceName } : {};
@@ -320,7 +328,22 @@ export async function deliverDueNudges(
       continue;
     }
 
-    const delivery = resolveDelivery({
+    const idleDays = input.dormant?.get(row.recipientMemberId);
+    if (idleDays !== undefined && row.ruleKey === DAILY_DIGEST_RULE) {
+      // Queued while they were still active, and due now that they are not.
+      // openokr:allow-mutation: the calling Operation's own transaction.
+      await tx
+        .update(nudges)
+        .set({ suppressedReason: "dormant", updatedAt: input.now })
+        .where(activeOnly(nudges, eq(nudges.id, row.id)));
+      metrics.count(METRIC.nudgesTotal, {
+        rule: row.ruleKey,
+        outcome: "dormant",
+      });
+      continue;
+    }
+
+    const routed = resolveDelivery({
       member,
       // An escalation past the owner is what earns a quiet hour, and the
       // ladder position is what says so. Step 3 is where §6.3 widens.
@@ -329,6 +352,17 @@ export async function deliverDueNudges(
       channelOverride: overrides.get(row.ruleKey) ?? null,
       now: input.now,
     });
+    // A dormant member keeps the inbox row and loses mail and chat (§11).
+    const delivery =
+      idleDays !== undefined &&
+      row.ruleKey !== WEEKLY_DIGEST_RULE &&
+      routed.channel !== "in_app"
+        ? {
+            ...routed,
+            channel: "in_app" as const,
+            fallbackReason: `Held from mail and chat: no activity for ${idleDays} days`,
+          }
+        : routed;
 
     if (delivery.sendAt.getTime() > input.now.getTime()) {
       // Still inside the member's night. Pushed to the window's edge and left
@@ -350,7 +384,7 @@ export async function deliverDueNudges(
       continue;
     }
 
-    if (delivery.fallbackReason) {
+    if (delivery.fallbackReason && idleDays === undefined) {
       unreachable.add(member.memberId);
       // A fixed word and the channel it landed on. The reason itself is a
       // sentence naming a provider, and since a rule's own channel can fail

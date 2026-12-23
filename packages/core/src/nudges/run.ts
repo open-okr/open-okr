@@ -52,6 +52,7 @@ import { resolveRhythm } from "../cycles/rhythm.ts";
 import { readRhythmRow, workspaceTimeZone } from "../cycles/service.ts";
 import { leavesOnInTx } from "../people/leave.ts";
 import { deliverDueNudges, unreachableRecipients } from "./deliver.ts";
+import { dormantMembersInTx } from "./dormant.ts";
 import { resolveRhythmWithLadders } from "./ladders.ts";
 import { dueQualityNudges } from "./quality.ts";
 import {
@@ -544,13 +545,24 @@ export async function recordAndDeliverInTx(
     now: at,
     workspaceTimeZone: timeZone,
   });
+  // Once for the run: delivery also sends rows an earlier run queued, so this
+  // covers everybody rather than only who is due now.
+  const dormant = await dormantMembersInTx(tx, {
+    workspaceId,
+    now: at,
+    timeZone,
+    thresholds,
+  });
   // The reconnect notice, raised before suppression is decided so it goes
   // through the same deduplication, ceiling and quiet-hours rules as anything
   // else the product says (P5-T01b-b). One per member per day falls out of
   // §11’s own rule rather than being counted here.
   const unreachable = await unreachableRecipients(tx, {
     workspaceId,
-    memberIds: [...new Set(deliverable.map((n) => n.recipientMemberId))],
+    // Somebody held for dormancy is not somebody a channel failed to reach.
+    memberIds: [...new Set(deliverable.map((n) => n.recipientMemberId))].filter(
+      (id) => !dormant.has(id),
+    ),
     now: at,
   });
   // Typed rather than cast, so the rule key is checked against the catalogue
@@ -580,6 +592,7 @@ export async function recordAndDeliverInTx(
       now: at,
       context,
       thresholds,
+      dormant: dormant.has(nudge.recipientMemberId),
     });
     const member = context.members.get(nudge.recipientMemberId);
     // Inside the member’s own night the row is written now and delivered
@@ -623,6 +636,7 @@ export async function recordAndDeliverInTx(
   const delivery = await deliverDueNudges(tx, {
     workspaceId,
     now: at,
+    dormant,
     ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}),
     ...(input.instanceName ? { instanceName: input.instanceName } : {}),
   });
