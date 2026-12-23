@@ -47,6 +47,8 @@ import { nudgeDraft } from "./message.ts";
 export interface DeliveryResult {
   /** Nudges stamped as sent on this pass. */
   readonly delivered: number;
+  /** Queued rows this pass wrote to: sent, deferred or switched off. */
+  readonly touched: number;
   /** Of those, the ones that went to a provider rather than in-app only. */
   readonly toChannel: number;
   /**
@@ -257,7 +259,7 @@ export async function deliverDueNudges(
     .limit(input.limit ?? 200);
 
   if (due.length === 0) {
-    return { delivered: 0, toChannel: 0, unreachable: [] };
+    return { delivered: 0, touched: 0, toChannel: 0, unreachable: [] };
   }
 
   const memberIds = [...new Set(due.map((row) => row.recipientMemberId))];
@@ -552,6 +554,7 @@ export async function deliverDueNudges(
 
   return {
     delivered: delivered.length,
+    touched: due.length,
     toChannel,
     unreachable: [...unreachable],
   };

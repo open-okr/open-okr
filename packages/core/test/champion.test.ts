@@ -263,6 +263,57 @@ describe("the hourly run, with AI off", () => {
     expect(second.recorded).toBe(0);
     expect(await runs()).toHaveLength(2);
   });
+
+  /** A run as the scheduler makes it, or as a person pressing the button. */
+  const runNow = async (who: "scheduler" | "person") => {
+    const wb = await workerDb();
+    return callAction(
+      {
+        pool: wb.appPool,
+        ...context(),
+        ...(who === "scheduler" ? { actor: { kind: "system" as const } } : {}),
+      },
+      "agents.runChampion",
+      { now: `${dueOn}T12:00:00.000Z` },
+    );
+  };
+
+  /** Everything one recorded run would add to. */
+  const trail = async () => {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query(
+      `select (select count(*) from agent_runs)::int as runs,
+              (select count(*) from activities)::int as activities,
+              (select count(*) from audit_events)::int as audits,
+              (select count(*) from outbox)::int as outbox`,
+    );
+    return rows[0];
+  };
+
+  it("leaves nothing for a scheduled run that only repeats a held nudge", async () => {
+    // The first run sends, the second records why it holds the repeat, and
+    // from the third on there is nothing left to say or to write.
+    await runNow("scheduler");
+    await runNow("scheduler");
+    const before = await trail();
+
+    const third = await runNow("scheduler");
+
+    expect(third.runId).toBeNull();
+    expect(third.recorded).toBe(0);
+    expect(await trail()).toEqual(before);
+  });
+
+  it("keeps the row of an empty run a person started", async () => {
+    await runNow("scheduler");
+    await runNow("scheduler");
+    const before = await runs();
+
+    const manual = await runNow("person");
+
+    expect(manual.runId).not.toBeNull();
+    expect(await runs()).toHaveLength(before.length + 1);
+  });
 });
 
 describe("an escalation step reaches somebody new", () => {

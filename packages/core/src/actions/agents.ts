@@ -915,7 +915,8 @@ export const runChampion = defineWriteAction({
     cadence: z.enum(["hourly", "daily", "weekly", "cycle"]).optional(),
   }),
   output: z.object({
-    runId: z.uuid(),
+    /** Null when a scheduled run had nothing to do and left no row. */
+    runId: z.uuid().nullable(),
     status: z.string(),
     recorded: z.number().int(),
     suppressed: z.number().int(),
@@ -1149,6 +1150,29 @@ export const runChampion = defineWriteAction({
       // deterministic run.
       const spent = _context.drafter?.spentUsd() ?? 0;
 
+      // Checked hourly, so most scheduled runs find nothing, and recording
+      // each would bury the ones that did something. Somebody who pressed the
+      // button still gets a row: they asked and should see that it ran. The
+      // trigger cannot tell the two apart, the actor can.
+      if (_context.actor.kind === "system" && !run.wrote && spent === 0) {
+        // openokr:allow-mutation: the row this execute inserted above.
+        await tx.delete(agentRuns).where(eq(agentRuns.id, runId));
+        return {
+          result: {
+            runId: null,
+            status: "completed",
+            recorded: 0,
+            suppressed: 0,
+            ruleKeys: [] as string[],
+            staleFlipped: 0,
+            proposed: 0,
+            diverged: 0,
+            reviewed: 0,
+          },
+          unchanged: true as const,
+        };
+      }
+
       await tx
         .update(agentRuns)
         .set({
@@ -1235,7 +1259,8 @@ export const runCoach = defineWriteAction({
     now: z.string().optional(),
   }),
   output: z.object({
-    runId: z.uuid(),
+    /** Null when a scheduled run had nothing to do and left no row. */
+    runId: z.uuid().nullable(),
     status: z.string(),
     recorded: z.number().int(),
     suppressed: z.number().int(),
@@ -1355,6 +1380,25 @@ export const runCoach = defineWriteAction({
         });
       }
 
+      const spent = _context.drafter?.spentUsd() ?? 0;
+      // As the Champion's: a scheduled run that did nothing leaves nothing.
+      if (_context.actor.kind === "system" && !run.wrote && spent === 0) {
+        // openokr:allow-mutation: the row this execute inserted above.
+        await tx.delete(agentRuns).where(eq(agentRuns.id, runId));
+        return {
+          result: {
+            runId: null,
+            status: "completed",
+            recorded: 0,
+            suppressed: 0,
+            ruleKeys: [] as string[],
+            diverged: 0,
+            reviewed: 0,
+          },
+          unchanged: true as const,
+        };
+      }
+
       // openokr:allow-mutation: the operation's own execute. Not `activeOnly`:
       // `agent_runs` carries no `deleted_at`.
       await tx
@@ -1365,7 +1409,7 @@ export const runCoach = defineWriteAction({
           finishedAt: at,
           // Zero without a provider, which is why the note above about this
           // run never spending held until §5.3's review arrived.
-          cost: String(_context.drafter?.spentUsd() ?? 0),
+          cost: String(spent),
         })
         .where(eq(agentRuns.id, runId));
 

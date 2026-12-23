@@ -52,6 +52,8 @@ import { reconcileFindingsInTx, type WantedFinding } from "./service.ts";
 export interface DivergenceSweepResult {
   readonly examined: number;
   readonly found: number;
+  /** Findings this sweep retracted. */
+  readonly cleared?: number;
 }
 
 /**
@@ -236,7 +238,7 @@ export async function sweepDivergenceInTx(
     });
   }
 
-  await reconcileFindingsInTx(tx, {
+  const cleared = await reconcileFindingsInTx(tx, {
     workspaceId: input.workspaceId,
     cycleId: input.cycleId,
     scope: "workspace",
@@ -249,7 +251,7 @@ export async function sweepDivergenceInTx(
       : {}),
   });
 
-  return { examined: open.length, found: wanted.length };
+  return { examined: open.length, found: wanted.length, cleared };
 }
 
 /**

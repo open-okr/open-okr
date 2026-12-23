@@ -17,7 +17,13 @@
  * It takes a transaction and writes on it. Both callers are Operations, so the
  * nudge rows, the inbox rows and the audit row commit together or not at all.
  */
-import { activeOnly, blockers, cycles, type WorkspaceTx } from "@openokr/db";
+import {
+  activeOnly,
+  blockers,
+  cycles,
+  proposedChanges,
+  type WorkspaceTx,
+} from "@openokr/db";
 import {
   DELEGATED_TRIGGERS,
   deferralFor,
@@ -27,6 +33,7 @@ import {
   standInFor,
 } from "@openokr/method";
 import {
+  and,
   desc,
   eq,
   isNull,
@@ -173,6 +180,11 @@ export interface NudgeRunResult {
    * means nothing was read, the second means nothing was found.
    */
   readonly reviewed: number;
+  /**
+   * Whether the run wrote any row, including writes no count above shows: a
+   * deferred delivery, a blocker escalation, a retracted finding.
+   */
+  readonly wrote: boolean;
 }
 
 /**
@@ -220,6 +232,7 @@ export async function runDueNudgesInTx(
   let staleFlipped = 0;
   let diverged = 0;
   let reviewed = 0;
+  let cleared = 0;
   // Whether the semantic review ran this time, which is what lets a conflict
   // finding become a message (plan 0.7.0 A5).
   let semanticReviewed = false;
@@ -330,15 +343,15 @@ export async function runDueNudgesInTx(
     // transaction, so the finding and the nudge about it commit together.
     const cycleId = (await openCycleId(tx, workspaceId)).cycleId;
     if (cycleId) {
-      diverged = (
-        await sweepDivergenceInTx(tx, {
-          workspaceId,
-          cycleId,
-          thresholds,
-          now: at,
-          ...scoped,
-        })
-      ).found;
+      const divergence = await sweepDivergenceInTx(tx, {
+        workspaceId,
+        cycleId,
+        thresholds,
+        now: at,
+        ...scoped,
+      });
+      diverged = divergence.found;
+      cleared += divergence.cleared ?? 0;
       // §5.3's semantic review, the one part of the Coach that needs a
       // provider. With none it writes nothing **and clears nothing**, so a
       // workspace that turns AI off keeps the findings it already had.
@@ -349,6 +362,7 @@ export async function runDueNudgesInTx(
         ...scoped,
       });
       reviewed = semantic.found;
+      cleared += semantic.cleared ?? 0;
       semanticReviewed = !semantic.skipped;
     }
     due.push(
@@ -395,7 +409,7 @@ export async function runDueNudgesInTx(
     );
   }
 
-  const { ids, decided, delivery } = await recordAndDeliverInTx(tx, {
+  const { ids, decided, delivery, stamped } = await recordAndDeliverInTx(tx, {
     workspaceId,
     at,
     timeZone,
@@ -407,7 +421,33 @@ export async function runDueNudgesInTx(
   });
 
   const sent = ids.filter((written) => written.sent).length;
+  const changed =
+    ids.length +
+      delivery.touched +
+      stamped +
+      staleFlipped +
+      diverged +
+      reviewed +
+      cleared >
+    0;
+  // A nudge already held writes no row, but its proposal is written first.
+  const wrote =
+    changed ||
+    (input.runId !== undefined &&
+      (
+        await tx
+          .select({ id: proposedChanges.id })
+          .from(proposedChanges)
+          .where(
+            and(
+              eq(proposedChanges.workspaceId, workspaceId),
+              eq(proposedChanges.runId, input.runId),
+            ),
+          )
+          .limit(1)
+      ).length > 0);
   return {
+    wrote,
     recorded: sent,
     suppressed: ids.length - sent,
     delivered: delivery.delivered,
@@ -461,7 +501,13 @@ export async function recordAndDeliverInTx(
     readonly nudge: DueNudge;
     readonly suppressedReason: SuppressionReason | null;
   }[];
-  readonly delivery: { readonly delivered: number; readonly toChannel: number };
+  readonly delivery: {
+    readonly delivered: number;
+    readonly touched: number;
+    readonly toChannel: number;
+  };
+  /** Blockers this pass recorded as escalated. */
+  readonly stamped: number;
 }> {
   const { workspaceId, at, timeZone, thresholds, due } = input;
   // Somebody on leave is nudged about nothing (§7.4, P9-T19b-b). The check-in
@@ -562,7 +608,12 @@ export async function recordAndDeliverInTx(
     thresholds,
     ...(input.runId ? { runId: input.runId } : {}),
   });
-  await stampBlockerEscalations(tx, workspaceId, withNotices, at);
+  const stamped = await stampBlockerEscalations(
+    tx,
+    workspaceId,
+    withNotices,
+    at,
+  );
 
   // Routing, the inbox row and the channel message, for everything now due:
   // what this run just wrote, and anything an earlier run deferred into this
@@ -576,7 +627,7 @@ export async function recordAndDeliverInTx(
     ...(input.instanceName ? { instanceName: input.instanceName } : {}),
   });
 
-  return { ids, decided, delivery };
+  return { ids, decided, delivery, stamped };
 }
 
 /**
@@ -593,14 +644,15 @@ async function stampBlockerEscalations(
   workspaceId: string,
   due: readonly DueNudge[],
   at: Date,
-): Promise<void> {
+): Promise<number> {
+  let stamped = 0;
   for (const nudge of due) {
     if (!nudge.escalatesBlocker || nudge.subjectType !== "blocker") {
       continue;
     }
     // openokr:allow-mutation: the run's own transaction, which the Champion's
     // Operation opened; the escalation commits with the nudge that states it.
-    await tx
+    const rows = await tx
       .update(blockers)
       .set({
         escalatedToId: nudge.recipientMemberId,
@@ -618,8 +670,11 @@ async function stampBlockerEscalations(
             ne(blockers.escalatedToId, nudge.recipientMemberId),
           ),
         ),
-      );
+      )
+      .returning({ id: blockers.id });
+    stamped += rows.length;
   }
+  return stamped;
 }
 
 /**

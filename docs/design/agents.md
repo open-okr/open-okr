@@ -489,8 +489,11 @@ to be offered again.
 "a snooze never hides a review-inbox obligation", seen from the other side.
 
 **The run row is written before the work.** A proposal's `run_id` is not null, so
-a run inserting its own row last could not attach one. It is also more honest: a
-run that crashes now leaves a `running` row rather than nothing at all.
+a run inserting its own row last could not attach one. A scheduled run that then
+wrote nothing and spent nothing deletes its row in the same transaction, and
+records no activity, audit or outbox row. It answers `runId: null`. A run a
+person started keeps its row, and so does a cost cap halt. The whole run is one
+transaction, so a run that fails leaves no row.
 
 `nudges.run`, the hourly queue an administrator can call by hand, passes no run
 id and therefore proposes nothing. It is not an agent run and does not invent one
