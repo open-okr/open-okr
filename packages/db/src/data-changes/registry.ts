@@ -48,6 +48,7 @@ import { sessionRolePermissions } from "./0036_session_role_permissions.ts";
 import { kpiAccessContexts } from "./0037_kpi_access_contexts.ts";
 import { kpiContextsSweep } from "./0038_kpi_contexts_sweep.ts";
 import { backfillSampleRecords } from "./0039_backfill_sample_records.ts";
+import { duplicateRemindersRead } from "./0040_duplicate_reminders_read.ts";
 
 export function registeredDataChanges(
   encryptionKey: string | undefined,
@@ -110,5 +111,8 @@ export function registeredDataChanges(
     kpiAccessContexts,
     kpiContextsSweep,
     backfillSampleRecords,
+    // 0.12.0 Q12: the duplicate reminders written before a nudge made only one
+    // inbox item (agents.md §16). No migration requires it.
+    duplicateRemindersRead,
   ];
 }
