@@ -329,6 +329,11 @@ export interface PublishResult {
   readonly valuesWritten: number;
   /** Null where nobody owes an acknowledgement (P9-T04). */
   readonly reviewerMemberId: string | null;
+  /**
+   * Whether the due date moved. False for an extra update, which leaves the
+   * period owed (METHOD.md §7.1).
+   */
+  readonly periodAnswered: boolean;
 }
 
 /** Publication, in §6.2's order. */
@@ -463,16 +468,20 @@ export async function publishCheckInInTx<
 
   // Never due in a period the space marked as a holiday (§7.4, P9-T19b-a).
   const holidays = await spaceHolidaysInTx(tx, input.workspaceId, goal.spaceId);
+  const currentDue = goal.nextCheckInAt
+    ? formatDate(localDateIn(new Date(goal.nextCheckInAt), timeZone))
+    : null;
+  const advanced = currentDue
+    ? cadence.nextAfterPublication(
+        currentDue,
+        formatDate(publishedOn),
+        frequency,
+        anchor,
+        input.thresholds["cadence.toleranceDays"],
+      ).next
+    : formatDate(firstDue(publishedOn, frequency, anchor));
   const nextDue = cadence.clearOfHolidays(
-    goal.nextCheckInAt
-      ? cadence.nextAfterPublication(
-          formatDate(localDateIn(new Date(goal.nextCheckInAt), timeZone)),
-          formatDate(publishedOn),
-          frequency,
-          anchor,
-          input.thresholds["cadence.toleranceDays"],
-        ).next
-      : formatDate(firstDue(publishedOn, frequency, anchor)),
+    advanced,
     frequency,
     anchor,
     holidays,
@@ -510,6 +519,9 @@ export async function publishCheckInInTx<
     snapshotId,
     valuesWritten,
     reviewerMemberId: reviewerOfRecord,
+    // Read before holidays are cleared: a holiday marked since the date was set
+    // can move an extra update's date without answering anything.
+    periodAnswered: advanced !== currentDue,
   };
 }
 

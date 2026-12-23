@@ -210,6 +210,14 @@ nowhere to put it"). Before that, an early check-in used up the next period.
 A publication before the due date is never missed. The blocker clock is stored
 as the goal's next due date, so an extra update does not shorten it.
 
+**Settling the reminders.** When `goals.publishCheckIn` or
+`goals.publishDraftedCheckIn` moves the due date, the same transaction sets
+`acted_at` on the objective's open `checkin.*` nudges, every recipient's, and
+reads their inbox items. A champion's `checkin.week` is settled once none of
+their open objectives is due today or earlier. An extra update, an edit of a
+published check-in and an imported check-in settle nothing. Snoozes and the
+review inbox are not touched.
+
 <!-- golden: cadence.after-publication -->
 
 | case | frequency | anchor | current_due | published_on | tolerance_days | expected_next | expected_missed |

@@ -248,6 +248,8 @@ export async function deliverDueNudges(
         eq(nudges.workspaceId, input.workspaceId),
         isNull(nudges.sentAt),
         isNull(nudges.suppressedReason),
+        // Settled while it waited: the check-in it asks for is published (Q10).
+        isNull(nudges.actedAt),
         lte(nudges.scheduledFor, input.now),
       ),
     )

@@ -52,6 +52,8 @@ export async function releaseHeldInTx(
           eq(nudges.workspaceId, input.workspaceId),
           eq(nudges.recipientMemberId, input.memberId),
           eq(nudges.suppressedReason, "ceiling"),
+          // Settled while it waited: the check-in it asks for is published (Q10).
+          isNull(nudges.actedAt),
           isNull(nudges.sentAt),
           input.nudgeIds === undefined
             ? gt(

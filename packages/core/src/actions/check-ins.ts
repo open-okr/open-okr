@@ -42,6 +42,7 @@ import { resolveRhythm } from "../cycles/rhythm.ts";
 import { readRhythmRow, workspaceTimeZone } from "../cycles/service.ts";
 import { ADDRESS } from "../ids/address.ts";
 import { assertLegacyKeyFree, legacyKey } from "../imports/legacy.ts";
+import { settleCheckInRemindersInTx } from "../nudges/settle.ts";
 import { OperationError, type OperationTx } from "../operations/operation.ts";
 import { leavesOnInTx } from "../people/leave.ts";
 import { richTextSchema } from "../rich-text/field-schema.ts";
@@ -270,6 +271,13 @@ export const publishDraftedCheckIn = defineWriteAction({
         thresholds: rhythm.thresholds,
         now,
       });
+      if (published.periodAnswered) {
+        await settleCheckInRemindersInTx(tx, {
+          workspaceId,
+          goalId: published.goalId,
+          now,
+        });
+      }
 
       await recomputeForGoal(
         tx,
@@ -366,6 +374,13 @@ export const publishCheckIn = defineWriteAction({
         thresholds: rhythm.thresholds,
         now,
       });
+      if (published.periodAnswered) {
+        await settleCheckInRemindersInTx(tx, {
+          workspaceId,
+          goalId: published.goalId,
+          now,
+        });
+      }
 
       // Health rule 3 now has a status to read, so the recompute after this is
       // what turns a published `caution` into the goal's own health.
