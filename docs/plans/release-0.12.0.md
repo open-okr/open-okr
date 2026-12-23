@@ -640,6 +640,8 @@ There are two places to cut early.
 
 ## 8. Checks before the release
 
+Run on 23 December 2026. The results, the counts and the findings are in [release-checks-0.12.0.md](../report/release-checks-0.12.0.md). Not done: the hosted chat client, a real chat provider, and the Champion's draft, which needs an AI provider.
+
 | Check | How |
 |---|---|
 | An idle workspace is quiet | Start a fresh instance, run `pnpm db:seed --quarter`, sign nobody in, leave the server and the scheduler running for two hours. Count the seeded workspace's audit rows of those two hours by action. Expect none from `notifications.drainBatches`, the three sweeps or a scheduled `agents.runChampion`, apart from runs that did something. Put the counts in the release pull request |
