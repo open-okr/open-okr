@@ -25,7 +25,8 @@ const HELD_WINDOW_MS = 7 * 86_400_000;
 
 /**
  * Writes an inbox row for each held nudge of this member that has none yet,
- * from the last week, or for the named nudges only. Returns how many.
+ * from the last week, or for the named nudges only. A subject with an unread
+ * item already gets none. Returns how many.
  */
 export async function releaseHeldInTx(
   tx: WorkspaceTx,
@@ -69,13 +70,42 @@ export async function releaseHeldInTx(
         ),
       ),
     );
-  if (held.length === 0) {
+  // One unread item for a subject is enough to bring the member to it.
+  const unread = await tx
+    .select({
+      subjectType: notifications.subjectType,
+      subjectId: notifications.subjectId,
+    })
+    .from(notifications)
+    .where(
+      activeOnly(
+        notifications,
+        and(
+          eq(notifications.workspaceId, input.workspaceId),
+          eq(notifications.recipientMemberId, input.memberId),
+          isNull(notifications.readAt),
+        ),
+      ),
+    );
+  const covered = new Set(
+    unread.map((row) => `${row.subjectType}:${row.subjectId}`),
+  );
+  const fresh = held.filter((row) => {
+    const key = `${row.subjectType}:${row.subjectId}`;
+    if (covered.has(key)) {
+      return false;
+    }
+    // Two rules held about one subject make one item too.
+    covered.add(key);
+    return true;
+  });
+  if (fresh.length === 0) {
     return 0;
   }
   // openokr:allow-mutation: called inside the Operation that delivered the
   // summary or recorded the hold, so the rows commit with it.
   await tx.insert(notifications).values(
-    held.map((row) => ({
+    fresh.map((row) => ({
       workspaceId: input.workspaceId,
       recipientMemberId: input.memberId,
       nudgeId: row.id,
@@ -87,5 +117,5 @@ export async function releaseHeldInTx(
       sentAt: input.now,
     })),
   );
-  return held.length;
+  return fresh.length;
 }

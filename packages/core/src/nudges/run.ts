@@ -560,6 +560,7 @@ export async function recordAndDeliverInTx(
     workspaceId,
     due: decided,
     at,
+    thresholds,
     ...(input.runId ? { runId: input.runId } : {}),
   });
   await stampBlockerEscalations(tx, workspaceId, withNotices, at);

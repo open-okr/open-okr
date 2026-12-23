@@ -200,6 +200,7 @@ Every inbound message is signature-verified, resolved to a linked member, rate-l
 - Each member has a primary channel and quiet hours in their own timezone.
 - A nudge outside quiet hours goes to the primary channel. Inside them it queues to the next open window, unless it is urgent: an escalation that has widened past the owner, step 3 or later.
 - One nudge per subject per member per day, except when the escalation step increases.
+- A held nudge is recorded once in that window for each rule and reason, and adds no inbox item while an unread one for the same subject exists.
 - A workspace quiet mode silences everything except escalations.
 - Snoozing a nudge never silences the review inbox. The obligation stays visible in the product.
 

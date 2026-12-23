@@ -265,6 +265,73 @@ describe("the hourly run, with AI off", () => {
   });
 });
 
+describe("a member past the weekly ceiling", () => {
+  /** What is on record about the goal, for the member past the ceiling. */
+  const held = async () => {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query<{ rows: number; items: number }>(
+      `select
+         (select count(*)::int from nudges
+           where workspace_id = $1 and recipient_member_id = $2
+             and subject_type = 'goal' and rule_key = 'checkin.due'
+             and suppressed_reason = 'ceiling') as rows,
+         (select count(*)::int from notifications n
+            join goals g on g.id = n.subject_id
+           where n.workspace_id = $1 and n.recipient_member_id = $2) as items`,
+      [workspaceId, ownerMemberId],
+    );
+    return rows[0];
+  };
+
+  const runAtHour = async (hour: number) => {
+    const wb = await workerDb();
+    const at = new Date(`${dueOn}T00:00:00Z`);
+    at.setUTCHours(hour);
+    await callAction({ pool: wb.appPool, ...context() }, "agents.runChampion", {
+      now: at.toISOString(),
+    });
+  };
+
+  it("has one held row and one inbox item after a day of hourly runs, and one more row when the step rises", async () => {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update workspace_members set quiet_hours = null where workspace_id = $1",
+      [workspaceId],
+    );
+    // No summary to wait for, so what is held goes to the inbox at once.
+    await wb.admin.query(
+      `insert into notification_settings (id, workspace_id, member_id, daily_summary)
+       values (gen_random_uuid(), $1, $2, false)`,
+      [workspaceId, ownerMemberId],
+    );
+    // Well past the ceiling, about other subjects.
+    await wb.admin.query(
+      `insert into nudges
+         (id, workspace_id, kind, subject_type, subject_id,
+          recipient_member_id, rule_key, channel, scheduled_for, sent_at)
+       select gen_random_uuid(), $1, 'rhythm', 'goal', gen_random_uuid(), $2,
+              'checkin.due', 'in_app', $3::timestamptz, $3::timestamptz
+         from generate_series(1, 10)`,
+      [workspaceId, ownerMemberId, `${dueOn}T00:00:00Z`],
+    );
+
+    for (let hour = 0; hour < 24; hour += 1) {
+      await runAtHour(hour);
+    }
+    expect(await held()).toEqual({ rows: 1, items: 1 });
+
+    // Put the recorded step one lower, so the next run stands above it.
+    await wb.admin.query(
+      `update nudges set escalation_step = escalation_step - 1
+        where workspace_id = $1 and suppressed_reason = 'ceiling'`,
+      [workspaceId],
+    );
+    await runAtHour(23);
+    // The new row is on record, and the unread item still covers the goal.
+    expect(await held()).toEqual({ rows: 2, items: 1 });
+  });
+});
+
 describe("the cost cap", () => {
   it("halts the run and says so, rather than failing", async () => {
     const wb = await workerDb();

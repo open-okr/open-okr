@@ -759,6 +759,8 @@ export async function recordNudgesInTx(
       readonly deliverAt?: Date;
     }[];
     readonly at: Date;
+    /** For the deduplication window, which also bounds held rows. */
+    readonly thresholds: ResolvedThresholds;
     /**
      * The agent run these proposals belong to (P4-T05c-a).
      *
@@ -809,6 +811,21 @@ export async function recordNudgesInTx(
             proposal: nudge.proposal,
           })
         : null;
+    // Held once in the window, or a member past the ceiling gains a row and an
+    // inbox item every hour. The proposal above is written either way: holding
+    // the message does not withdraw the change it offers.
+    if (
+      suppressedReason !== null &&
+      (await alreadyHeld(tx, {
+        workspaceId: input.workspaceId,
+        nudge,
+        reason: suppressedReason,
+        at: input.at,
+        windowHours: input.thresholds["cadence.nudgeDeduplicationHours"],
+      }))
+    ) {
+      continue;
+    }
     // openokr:allow-mutation: runs on the transaction the calling Operation
     // opened, so the nudge rows and that Operation's audit row commit together.
     const [row] = await tx
@@ -874,6 +891,47 @@ export async function recordNudgesInTx(
     }
   }
   return written;
+}
+
+/**
+ * Whether this silence is already on record: the same rule, subject, recipient
+ * and reason inside the deduplication window, at this escalation step or a
+ * higher one. A step that rises is new and gets its own row.
+ */
+async function alreadyHeld(
+  tx: WorkspaceTx,
+  input: {
+    readonly workspaceId: string;
+    readonly nudge: DueNudge;
+    readonly reason: SuppressionReason;
+    readonly at: Date;
+    readonly windowHours: number;
+  },
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: nudges.id })
+    .from(nudges)
+    .where(
+      activeOnly(
+        nudges,
+        and(
+          eq(nudges.workspaceId, input.workspaceId),
+          eq(nudges.ruleKey, input.nudge.ruleKey),
+          eq(nudges.subjectType, input.nudge.subjectType),
+          eq(nudges.subjectId, input.nudge.subjectId),
+          eq(nudges.recipientMemberId, input.nudge.recipientMemberId),
+          eq(nudges.suppressedReason, input.reason),
+          gte(nudges.escalationStep, input.nudge.escalationStep),
+          // `scheduledFor` rather than `createdAt`: it carries the run's clock.
+          gt(
+            nudges.scheduledFor,
+            new Date(input.at.getTime() - input.windowHours * 3_600_000),
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /**

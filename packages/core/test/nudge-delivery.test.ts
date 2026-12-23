@@ -462,7 +462,7 @@ describe("a channel that cannot be reached", () => {
     expect(notices.filter((row) => row.sent_at !== null)).toHaveLength(1);
     expect(
       notices.filter((row) => row.suppressed_reason === "dedup"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
   });
 
   it("says nothing when the primary channel works", async () => {
