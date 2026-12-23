@@ -42,6 +42,7 @@ import { primaryChannelSchema } from "../settings/registry.ts";
 import { defaultMetrics, METRIC } from "../telemetry/recorder.ts";
 import { blockerDraft, isBlockerRule } from "./blocker-card.ts";
 import { releaseHeldInTx } from "./held.ts";
+import { inboxReasonFor } from "./inbox-reason.ts";
 import { nudgeDraft } from "./message.ts";
 
 export interface DeliveryResult {
@@ -410,10 +411,8 @@ export async function deliverDueNudges(
       // of them is a subject the access getter can resolve.
       subjectType: row.subjectType,
       subjectId: row.subjectId,
-      // One reason across every cadence. The inbox is a list of obligations,
-      // not a taxonomy of clocks; the rule key on the nudge row says which
-      // trigger fired.
-      reason: "check_in",
+      // The chip and the filter follow the rule's family (agents.md §17).
+      reason: inboxReasonFor(row.ruleKey),
       channel: delivery.channel,
       sentAt: input.now,
     });

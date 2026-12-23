@@ -302,7 +302,7 @@ function reasonTone(reason: Row["reason"]): "info" | "warn" | "neutral" {
   if (reason === "mentioned" || reason === "review") {
     return "warn";
   }
-  if (reason === "check_in") {
+  if (reason === "check_in" || reason === "session" || reason === "reminder") {
     return "info";
   }
   return "neutral";

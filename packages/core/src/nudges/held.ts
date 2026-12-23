@@ -19,6 +19,7 @@ import {
   type WorkspaceTx,
 } from "@openokr/db";
 import { and, eq, gt, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { inboxReasonFor } from "./inbox-reason.ts";
 
 /** How far back a summary reaches for what was held: the ceiling's own week. */
 const HELD_WINDOW_MS = 7 * 86_400_000;
@@ -41,6 +42,7 @@ export async function releaseHeldInTx(
   const held = await tx
     .select({
       id: nudges.id,
+      ruleKey: nudges.ruleKey,
       subjectType: nudges.subjectType,
       subjectId: nudges.subjectId,
     })
@@ -113,8 +115,8 @@ export async function releaseHeldInTx(
       nudgeId: row.id,
       subjectType: row.subjectType,
       subjectId: row.subjectId,
-      // One reason across every cadence, as the delivered nudges use.
-      reason: "check_in" as const,
+      // The same reason the nudge would have had if it had been delivered.
+      reason: inboxReasonFor(row.ruleKey),
       channel: "in_app",
       sentAt: input.now,
     })),

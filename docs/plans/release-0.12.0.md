@@ -20,11 +20,10 @@ The two halves belong in this order. An agent that creates a workspace and then 
 
 ## 0. Continue here
 
-**Built on 23 December 2026, on `agung`:** Q1 with W3, Q3, Q4, Q7, Q8, Q9, Q10, Q12, W6, W7 and H6. Agung approved the designs of Q9, H6, W6 and Q12 the same day.
+**Built on 23 December 2026, on `agung`:** Q1 with W3, Q3, Q4, Q7, Q8, Q9, Q10, Q12, W6, W7, H4 and H6. Agung approved the designs of Q9, H6, W6, Q12 and H4 the same day.
 
 | Left | What it waits for |
 |---|---|
-| H4 | "Design approved" on [agents.md](../design/agents.md) §17. A new inbox reason is a migration, which the row did not expect |
 | H5 | A model key for the measurements, then Akmal's yes on each prompt change |
 | Section 8 | The checks before the release |
 

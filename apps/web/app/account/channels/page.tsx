@@ -50,6 +50,14 @@ const REASON_LABELS: Readonly<Record<string, string>> = {
   self_deleted: "account.channels.reasonSelfDeleted",
 };
 
+/**
+ * Reasons only a nudge writes get no routing row. A nudge takes the member's
+ * primary channel and never reads routing by reason, which is for activity
+ * fan-out (`notifications/create.ts`). A row here would set nothing
+ * (agents.md §17, H4-4).
+ */
+const NUDGE_ONLY_REASONS = new Set<string>(["session", "reminder"]);
+
 const CHOICES = [
   {
     id: "app",
@@ -187,7 +195,9 @@ export default async function AccountChannelsPage() {
         action={saveCadence}
         settings={cadence}
         timezone={settings.timezone}
-        reasons={NOTIFICATION_REASONS.map((reason) => {
+        reasons={NOTIFICATION_REASONS.filter(
+          (reason) => !NUDGE_ONLY_REASONS.has(reason),
+        ).map((reason) => {
           const labelKey = REASON_LABELS[reason];
           return { id: reason, label: labelKey ? t(labelKey) : reason };
         })}

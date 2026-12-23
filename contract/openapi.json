@@ -14208,7 +14208,9 @@
                               "support_request",
                               "support_ended",
                               "connection_ended",
-                              "self_deleted"
+                              "self_deleted",
+                              "session",
+                              "reminder"
                             ]
                           },
                           "channel": {
@@ -14355,7 +14357,9 @@
                 "support_request",
                 "support_ended",
                 "connection_ended",
-                "self_deleted"
+                "self_deleted",
+                "session",
+                "reminder"
               ]
             }
           },
@@ -14984,7 +14988,9 @@
                         "support_request",
                         "support_ended",
                         "connection_ended",
-                        "self_deleted"
+                        "self_deleted",
+                        "session",
+                        "reminder"
                       ]
                     },
                     "additionalProperties": {
@@ -15048,7 +15054,9 @@
                                 "support_request",
                                 "support_ended",
                                 "connection_ended",
-                                "self_deleted"
+                                "self_deleted",
+                                "session",
+                                "reminder"
                               ]
                             },
                             {
@@ -15332,7 +15340,9 @@
                       "support_request",
                       "support_ended",
                       "connection_ended",
-                      "self_deleted"
+                      "self_deleted",
+                      "session",
+                      "reminder"
                     ]
                   }
                 },

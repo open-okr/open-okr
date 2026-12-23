@@ -898,9 +898,9 @@ the newest in each group stays unread and the older ones get `read_at`.
 
 ## 17. An inbox item says which kind of reminder it is (0.12.0 H4)
 
-Status: proposed 23 December 2026. Waits for "design approved". The plan row
-expected no design. It needs one, because the reasons are a check constraint,
-so a new one is a migration.
+Status: approved 23 December 2026 by Agung ("design approved H4"), built the
+same day. The plan row expected no design. It needed one, because the reasons
+are a check constraint, so a new one is a migration.
 
 ### 17.1 What is wrong today
 
@@ -931,7 +931,9 @@ inbox's check-in filter lists all of them.
 | Migration | Widens `notifications_reason_check` and `subscriptions_reason_check`, as 0167 did. No data change, row-level security untouched |
 | Contract | The reason list of the notification actions gains two values, so `contract/*.json` is regenerated |
 | Inbox and digest mail | A chip label for each, through the catalogue in every language. In the mail both read amber, as obligations do |
-| Rolling upgrade | An older release has no label for the new values. The build confirms that it falls back rather than failing |
+| Rolling upgrade | An older release has no label for the new values and falls back rather than failing. Confirmed: no action output is parsed at runtime (`callAction`, REST, the agent endpoint and the command line). The inbox shows the raw word as the chip and "Something happened here." only where the rule gives no sentence. The digest mail leaves the chip out |
+| Chip wording | The `check_in` chip read "Reminder", the word the new reason needs. It now reads the language's word for a check-in, in the inbox and the mail. In the mail, Italian, Malay and Arabic say "check-in reminder", because their word for a check-in is also the chip of `joined` |
+| Channels card | `session` and `reminder` get no routing row. A nudge never reads routing by reason, so the row would set nothing |
 
 ### 17.4 Acceptance criteria
 
