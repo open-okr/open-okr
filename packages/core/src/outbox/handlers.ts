@@ -28,6 +28,7 @@ import {
   TOKEN_SCOPES,
   type TokenScope,
   users,
+  type WorkspaceTx,
   withWorkspace,
   workspaceMembers,
 } from "@openokr/db";
@@ -84,6 +85,11 @@ import {
   runScanJob,
   type ScanFile,
 } from "../blobs/scan.ts";
+import { buildMessage } from "../channels/builder.ts";
+import { queueChannelMessageInTx } from "../channels/log.ts";
+import { connectedProviders, loadRoutingMembers } from "../channels/members.ts";
+import { type Delivery, resolveDelivery } from "../channels/routing.ts";
+import { insideConversationWindow } from "../channels/whatsapp-window.ts";
 import { parseCopilotRunJob, runCopilotAnswer } from "../copilot/background.ts";
 import type { EmbedFunction } from "../embeddings/service.ts";
 import { EMBED_TOPIC } from "../embeddings/subjects.ts";
@@ -136,9 +142,11 @@ import { mailLocale, mailWords } from "../mail/words.ts";
 import { workspaceMail, workspaceMailInTx } from "../mail/workspace.ts";
 import { digestItemsFor } from "../notifications/digest.ts";
 import { DIGEST_TOPIC } from "../notifications/drain.ts";
+import { renderDigest } from "../notifications/templates.ts";
 import { parseIndexJob, runIndexJob } from "../search/worker.ts";
 import { instanceNameOr } from "../secrets/instance-registry.ts";
 import type { KeyRing } from "../secrets/key-ring.ts";
+import { primaryChannelSchema } from "../settings/registry.ts";
 import { resolveInstanceDefaultLanguage } from "../settings/workspace-defaults.ts";
 import { defaultMetrics, METRIC } from "../telemetry/recorder.ts";
 import {
@@ -1000,6 +1008,48 @@ function cancelReasonOf(
 }
 
 /**
+ * Where one batch goes: the channel it was collected for, or the next one that
+ * reaches this member. Null when the member is gone.
+ */
+async function digestRoute(
+  tx: WorkspaceTx,
+  input: {
+    readonly workspaceId: string;
+    readonly memberId: string;
+    readonly chosen: string | null;
+    readonly now: Date;
+  },
+): Promise<Pick<Delivery, "channel" | "fallbackReason"> | null> {
+  const { workspaceId, memberId, now } = input;
+  const member = (
+    await loadRoutingMembers(tx, { workspaceId, memberIds: [memberId], now })
+  ).get(memberId);
+  if (!member) {
+    return null;
+  }
+  const chosen = primaryChannelSchema.safeParse(input.chosen);
+  const route = resolveDelivery({
+    member,
+    urgent: true,
+    connectedProviders: await connectedProviders(tx, workspaceId),
+    channelOverride: chosen.success ? chosen.data : null,
+    now,
+  });
+  // Outside WhatsApp's window only an approved template may go, and a list of
+  // updates has none.
+  if (
+    route.channel === "whatsapp" &&
+    !(await insideConversationWindow(tx, { workspaceId, memberId, now }))
+  ) {
+    return {
+      channel: "email",
+      fallbackReason: "whatsapp is outside its conversation window",
+    };
+  }
+  return route;
+}
+
+/**
  * Sends one closed batch as a digest (P6-G01b).
  *
  * **Safe to run twice in the only sense mail can be.** The batch is claimed
@@ -1015,6 +1065,11 @@ function cancelReasonOf(
  * does not read its title in their inbox. And a digest built at claim time
  * would have to be stored somewhere, which is a payload of unbounded size on a
  * queue row.
+ *
+ * **By the channel the member chose**, resolved now by the rule a reminder
+ * follows (`resolveDelivery`): "In the product only" sends nothing, a chat
+ * account that cannot be reached falls back to their own route and then to
+ * mail. Quiet hours are not applied, as they never were to these.
  *
  * A batch whose items all fail the access filter sends nothing and says so.
  * That is a normal outcome rather than a failure: the rows are still in the
@@ -1033,29 +1088,38 @@ const sendDigest: OutboxHandler = async (delivery, deps) => {
       "A digest needs a workspace, a batch and a member, and this row is missing one.",
     );
   }
-  if (!deps.sendMail || !deps.baseUrl) {
-    // Not a failure. An instance with no mail configured has an in-app inbox,
-    // and the rows are in it.
-    deps.onSkipped?.(delivery, "no mail transport is configured");
-    return;
-  }
-
-  const to = await memberEmail(deps.pool, workspaceId, memberId);
-  if (!to) {
-    // An agent member, or somebody removed between the claim and now. Both are
-    // ordinary and neither is worth a retry.
-    deps.onSkipped?.(delivery, "the member has no address");
+  const baseUrl = deps.baseUrl;
+  if (!baseUrl) {
+    deps.onSkipped?.(delivery, "the instance has no address for its links");
     return;
   }
 
   const db = drizzle(deps.pool);
+  const now = new Date();
+  const route = await withWorkspace(db, workspaceId, (tx) =>
+    digestRoute(tx, {
+      workspaceId,
+      memberId,
+      chosen: asString(delivery.payload.channel),
+      now,
+    }),
+  );
+  if (!route) {
+    deps.onSkipped?.(delivery, "the member is gone");
+    return;
+  }
+  if (route.channel === "in_app") {
+    deps.onSkipped?.(delivery, "the member reads these in the product only");
+    return;
+  }
+
   const digestMail = await workspaceMail(deps.pool, workspaceId, memberId);
   const contents = await withWorkspace(db, workspaceId, (tx) =>
     digestItemsFor(tx, {
       workspaceId: workspaceId,
       memberId,
       batchId,
-      baseUrl: withoutTrailingSlashes(deps.baseUrl as string),
+      baseUrl: withoutTrailingSlashes(baseUrl),
       locale: digestMail.locale,
     }),
   );
@@ -1065,13 +1129,57 @@ const sendDigest: OutboxHandler = async (delivery, deps) => {
     return;
   }
 
+  if (route.channel !== "email") {
+    const chat = renderDigest(contents, digestMail.locale);
+    const more =
+      contents.omitted > 0
+        ? `\n\n${digestMail.words("digest.more", { count: contents.omitted })}`
+        : "";
+    const channel = route.channel;
+    // Queued in the message log like every other chat message, so a failure
+    // is on record there. The batch is the key, so a repeat queues nothing.
+    await withWorkspace(db, workspaceId, (tx) =>
+      queueChannelMessageInTx(tx, {
+        workspaceId,
+        memberId,
+        channel,
+        message: buildMessage(
+          {
+            subject: chat.subject,
+            text: `${chat.subject}\n\n${chat.text}${more}`,
+          },
+          channel,
+        ),
+        idempotencyKey: `digest:${batchId}`,
+        ...(route.fallbackReason
+          ? { fallbackReason: route.fallbackReason }
+          : {}),
+      }),
+    );
+    return;
+  }
+
+  if (!deps.sendMail) {
+    // Not a failure. An instance with no mail configured has an in-app inbox,
+    // and the rows are in it.
+    deps.onSkipped?.(delivery, "no mail transport is configured");
+    return;
+  }
+  const to = await memberEmail(deps.pool, workspaceId, memberId);
+  if (!to) {
+    // An agent member, or somebody removed between the claim and now. Both are
+    // ordinary and neither is worth a retry.
+    deps.onSkipped?.(delivery, "the member has no address");
+    return;
+  }
+
   // Never silently truncated. A digest is capped at twenty lines because a
   // hundred-line mail is not read, and saying how many were left is what keeps
   // the cap from hiding them. Both parts say it now: the line used to be in
   // the text part only.
   const built = notificationDigestMail({
     mail: digestMail,
-    baseUrl: deps.baseUrl,
+    baseUrl,
     items: contents.items,
     omitted: contents.omitted,
   });

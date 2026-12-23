@@ -13,6 +13,8 @@ import { digestItemsFor } from "../src/notifications/digest.ts";
 import { DIGEST_TOPIC } from "../src/notifications/drain.ts";
 import { renderDigest } from "../src/notifications/templates.ts";
 import { runOperation } from "../src/operations/operation.ts";
+import { dispatchOutbox } from "../src/outbox/handlers.ts";
+import { parseKeyRing } from "../src/secrets/key-ring.ts";
 import { provisionWorkspaceForUser } from "../src/workspaces/provisioning.ts";
 
 /**
@@ -477,5 +479,99 @@ describe("an idle drain", () => {
     );
 
     expect(await recorded()).toEqual(before);
+  });
+});
+
+/**
+ * Every batch went out by mail, whatever the member had chosen (release checks
+ * 0.12.0, finding 6).
+ */
+describe("the channel one batch goes by", () => {
+  async function deliver(channel: string) {
+    const batchId = await openBatch(1);
+    await addToBatch(batchId, {
+      subjectType: null,
+      subjectId: null,
+      reason: "joined",
+    });
+    const mails: string[] = [];
+    const skipped: string[] = [];
+    const delivery = {
+      id: "digest",
+      topic: DIGEST_TOPIC,
+      payload: { workspaceId, batchId, memberId: ownerMemberId, channel },
+    } as unknown as Parameters<typeof dispatchOutbox>[0];
+    const deps = {
+      pool: await pool(),
+      baseUrl: BASE,
+      sendMail: async (mail: { to: string }) => {
+        mails.push(mail.to);
+      },
+      onSkipped: (_: unknown, reason: string) => skipped.push(reason),
+    } as unknown as Parameters<typeof dispatchOutbox>[1];
+    // Twice, as a relay that died before its commit would.
+    await dispatchOutbox(delivery, deps);
+    const once = mails.length;
+    await dispatchOutbox(delivery, deps);
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query<{
+      provider: string;
+      payload: { text: string };
+    }>(
+      "select provider, payload from channel_messages where direction = 'out'",
+    );
+    return { mails: once, skipped, chat: rows };
+  }
+
+  async function link(provider: "slack" | "whatsapp") {
+    const wb = await workerDb();
+    const ring = parseKeyRing({
+      current: "5UB2Ez1oQ0Rr8sT1n5x7yWl4qKcM9vHfJbGdApXeZi0=",
+    });
+    await callAction(
+      { pool: wb.appPool, ring, ...context(OWNER) },
+      "channels.connect",
+      { provider, credentials: "token" },
+    );
+    await callAction(
+      { pool: wb.appPool, ring, ...context(OWNER) },
+      "channels.linkIdentity",
+      { provider, externalId: "U-owner" },
+    );
+  }
+
+  it("mails a batch collected for email", async () => {
+    const sent = await deliver("email");
+    expect(sent.mails).toBe(1);
+    expect(sent.chat).toEqual([]);
+  });
+
+  it("sends nothing for a member who reads in the product only", async () => {
+    const sent = await deliver("app");
+    expect(sent.mails).toBe(0);
+    expect(sent.chat).toEqual([]);
+    expect(sent.skipped[0]).toMatch(/product only/);
+  });
+
+  it("queues one chat message on a linked channel, and no mail", async () => {
+    await link("slack");
+    const sent = await deliver("slack");
+    expect(sent.mails).toBe(0);
+    expect(sent.chat).toHaveLength(1);
+    expect(sent.chat[0]?.provider).toBe("slack");
+    expect(sent.chat[0]?.payload.text).toMatch(/^1 update\n\n- /);
+  });
+
+  it("falls back to mail when the chat account cannot be reached", async () => {
+    const sent = await deliver("slack");
+    expect(sent.mails).toBe(1);
+    expect(sent.chat).toEqual([]);
+  });
+
+  it("falls back to mail outside WhatsApp's window, which takes templates only", async () => {
+    await link("whatsapp");
+    const sent = await deliver("whatsapp");
+    expect(sent.mails).toBe(1);
+    expect(sent.chat).toEqual([]);
   });
 });
