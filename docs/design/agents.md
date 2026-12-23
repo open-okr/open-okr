@@ -895,3 +895,50 @@ the newest in each group stays unread and the older ones get `read_at`.
 |---|---|---|---|
 | Q12-Q1 | D6 says "the newest for each subject". Different rules write about one objective: a late check-in, a quality question, a blocker | a) Keep the newest for each subject and rule family (the part of the rule key before the dot). b) Keep the newest for each subject only | **a)**. With b) a newer check-in reminder marks an unanswered quality question read, and the person never sees it |
 | Q12-Q2 | Mark the newest read too, where the objective has since been checked in or closed? | a) No. b) Yes | **a)**, as decided. The next publication settles it (Q10). A closed objective keeps one item at most |
+
+## 17. An inbox item says which kind of reminder it is (0.12.0 H4)
+
+Status: proposed 23 December 2026. Waits for "design approved". The plan row
+expected no design. It needs one, because the reasons are a check constraint,
+so a new one is a migration.
+
+### 17.1 What is wrong today
+
+`deliver.ts` and `held.ts` write `check_in` on every inbox item a nudge makes.
+So a session, blocker or KPI reminder carries the check-in chip, and the
+inbox's check-in filter lists all of them.
+
+### 17.2 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| H4-1 | Two new reasons, `session` and `reminder` | The row asks for the session one. One for each rule family would add seven chips and filters for rows that are rare |
+| H4-2 | One map from rule family to reason, used by both files | They cannot disagree |
+| H4-3 | Items already written are not changed | Which rule made them can still be read from the nudge, and Q12 already clears most of them |
+| H4-4 | No notification preference changes | Routing by reason is read only for activity fan-out (`notifications/create.ts`). A nudge takes the member's primary channel |
+
+| Rule family | Reason |
+|---|---|
+| `checkin.*` | `check_in`, as today |
+| `ack.*` | `review`, which already means the reviewer's own obligation |
+| `session.*` | `session` |
+| Everything else | `reminder` |
+
+### 17.3 What moves with it
+
+| Part | Change |
+|---|---|
+| Migration | Widens `notifications_reason_check` and `subscriptions_reason_check`, as 0167 did. No data change, row-level security untouched |
+| Contract | The reason list of the notification actions gains two values, so `contract/*.json` is regenerated |
+| Inbox and digest mail | A chip label for each, through the catalogue in every language. In the mail both read amber, as obligations do |
+| Rolling upgrade | An older release has no label for the new values. The build confirms that it falls back rather than failing |
+
+### 17.4 Acceptance criteria
+
+- Given a session reminder, then its inbox item has the reason `session` and
+  the check-in filter does not list it.
+- Given a check-in reminder, then nothing changes.
+- Given an acknowledgement reminder, then the reason is `review`.
+- Given a blocker reminder held by the ceiling and released later, then the
+  reason is `reminder`, the same as one delivered at once.
+- Given every rule key in the catalogue, then the map returns a reason.
