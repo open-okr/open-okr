@@ -20,6 +20,16 @@ The two halves belong in this order. An agent that creates a workspace and then 
 
 ## 0. Continue here
 
+**Built on 23 December 2026, on `agung`:** Q1 with W3, Q3, Q4, Q7, Q8, Q9, Q10, Q12, W6, W7 and H6. Agung approved the designs of Q9, H6, W6 and Q12 the same day.
+
+| Left | What it waits for |
+|---|---|
+| H4 | "Design approved" on [agents.md](../design/agents.md) §17. A new inbox reason is a migration, which the row did not expect |
+| H5 | A model key for the measurements, then Akmal's yes on each prompt change |
+| Section 8 | The checks before the release |
+
+The table below is the order the rows were built in.
+
 What is left, in the order to build it. Each row is one change in the CLAUDE.md change loop.
 
 | Order | Row | Size | Can it start? | Where the detail is |
@@ -674,5 +684,6 @@ There are two places to cut early.
 | Found in | What | Why it waits |
 |---|---|---|
 | S7 | The consent-screen sign-in is audited with channel `oauth`, not `mcp` | A naming choice for Akmal |
+| Q8 | An objective with no space never reaches its cycle's sponsor, even where the workspace puts the sponsor in the ladder. `memberForRole` in `packages/core/src/nudges/service.ts` returns before it reads the cycle | The fix changes who receives messages |
 | S1-Q4 | If the first workspace is deleted, nobody may change instance settings from the screen | Fails closed on purpose; a recovery path is a product decision |
 
