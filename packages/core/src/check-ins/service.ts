@@ -40,6 +40,7 @@ import {
   firstDue,
 } from "../cadence/engine.ts";
 import { spaceHolidaysInTx } from "../cadence/holidays.ts";
+import { rhythmStartInTx } from "../cadence/service.ts";
 import { localDateIn } from "../cycles/generation.ts";
 import { readRhythmRow, workspaceTimeZone } from "../cycles/service.ts";
 import { doneAtFor } from "../goals/service.ts";
@@ -664,6 +665,8 @@ export async function deleteCheckInInTx<
       checkInFrequency: goals.checkInFrequency,
       createdAt: goals.createdAt,
       spaceId: goals.spaceId,
+      cycleId: goals.cycleId,
+      level: goals.level,
     })
     .from(goals)
     .where(
@@ -768,10 +771,20 @@ export async function deleteCheckInInTx<
   const frequency =
     goal.checkInFrequency ?? thresholds["cadence.checkInFrequency"];
   const anchor = thresholds["cadence.anchorDay"];
-  const from = localDateIn(
-    new Date(previous?.publishedAt ?? goal.createdAt),
-    timeZone,
-  );
+  // With none left, the objective is back to never having reported, so its
+  // count waits for the cycle again (cadence design §3b).
+  const from = previous?.publishedAt
+    ? localDateIn(new Date(previous.publishedAt), timeZone)
+    : parseDate(
+        await rhythmStartInTx(tx, {
+          workspaceId,
+          cycleId: goal.cycleId,
+          level: goal.level,
+          from: new Date(goal.createdAt),
+          timeZone,
+          thresholds,
+        }),
+      );
 
   // openokr:allow-mutation: same transaction.
   await tx

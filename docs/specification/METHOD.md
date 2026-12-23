@@ -716,6 +716,8 @@ Daily, every two weeks and monthly are also valid check-in frequencies (§11). T
 
 A check-in may be posted on any day. One posted earlier than the cadence tolerance (§11) before its due date is an extra update: it moves health and progress, and the due date, its nudge and the blocker clock stay where they were, so the period is still owed. *Source:* OpenOKR default, decided after the OKRGoal UX review of October 2026.
 
+An objective's first check-in is counted from the day its cycle is running, not from the day it was written. A cycle is running once it has started and the objective's set is published (§2.2) or, where nobody publishes it, once the team publication window (§11) has closed. An objective written after that, or outside any cycle, is counted from the day it is written. *Source:* OpenOKR default.
+
 Keep check-ins forward-looking. Status lives in the product. The meeting is for decisions. *Source:* Wodtke: if only a third of the time is presentations "you are doing it right".
 
 ### 7.2 The weekly check-in, in four steps

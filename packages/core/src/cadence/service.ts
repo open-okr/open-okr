@@ -16,11 +16,27 @@
  * change silently moving thousands of deadlines is not a setting change anybody
  * would expect.
  */
-import { activeOnly, goals, type WorkspaceTx } from "@openokr/db";
-import type { CheckInFrequency, ResolvedThresholds } from "@openokr/method";
-import { eq, isNotNull, isNull, lt } from "drizzle-orm";
-import { formatLocalDate, localDateIn } from "../cycles/generation.ts";
+import {
+  activeOnly,
+  blockers,
+  cycles,
+  goals,
+  type WorkspaceTx,
+} from "@openokr/db";
+import {
+  type CheckInFrequency,
+  type ResolvedThresholds,
+  rhythmStartsOn,
+  rhythmWindowClosesOn,
+} from "@openokr/method";
+import { eq, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm";
+import {
+  formatLocalDate,
+  localDateIn,
+  parseLocalDate,
+} from "../cycles/generation.ts";
 import { workspaceTimeZone } from "../cycles/service.ts";
+import { followGoalDueInTx } from "./blockers.ts";
 import {
   type CadenceAnchor,
   clearOfHolidays,
@@ -55,11 +71,72 @@ function resolveCadence(
 }
 
 /**
+ * The date an objective with no check-in yet is counted from: `from`, or later
+ * where its cycle is not running then (§3b of the cadence design).
+ */
+export async function rhythmStartInTx<
+  TSchema extends Record<string, unknown> = Record<string, never>,
+>(
+  tx: AnyTx<TSchema>,
+  input: {
+    readonly workspaceId: string;
+    readonly cycleId: string | null;
+    readonly level: string;
+    readonly from: Date;
+    readonly timeZone: string;
+    readonly thresholds: ResolvedThresholds;
+  },
+): Promise<string> {
+  const from = formatLocalDate(localDateIn(input.from, input.timeZone));
+  if (!input.cycleId) {
+    return from;
+  }
+  const [cycle] = await tx
+    .select({
+      mode: cycles.mode,
+      startsOn: cycles.startsOn,
+      endsOn: cycles.endsOn,
+      publishedAt: cycles.publishedAt,
+      companyPublishedAt: cycles.companyPublishedAt,
+    })
+    .from(cycles)
+    .where(
+      activeOnly(
+        cycles,
+        eq(cycles.workspaceId, input.workspaceId),
+        eq(cycles.id, input.cycleId),
+      ),
+    )
+    .limit(1);
+  if (!cycle) {
+    return from;
+  }
+  // The company set is published on its own first (§2.2).
+  const published =
+    input.level === "company"
+      ? (cycle.companyPublishedAt ?? cycle.publishedAt)
+      : cycle.publishedAt;
+  return rhythmStartsOn(
+    from,
+    {
+      mode: cycle.mode,
+      startsOn: cycle.startsOn,
+      endsOn: cycle.endsOn,
+      publishedOn: published
+        ? formatLocalDate(localDateIn(new Date(published), input.timeZone))
+        : null,
+    },
+    input.thresholds,
+  );
+}
+
+/**
  * Stamps the first due date on a goal, counted from a reference instant read as a
  * local date in the workspace timezone.
  *
  * Used at creation and again at reopen. Both are "start the rhythm from now", and
- * §8 says a reopened goal is not instantly overdue.
+ * §8 says a reopened goal is not instantly overdue. Until the first check-in the
+ * count also waits for the cycle (§3b); after it the rhythm is the goal's own.
  */
 export async function stampFirstDue<
   TSchema extends Record<string, unknown> = Record<string, never>,
@@ -71,7 +148,13 @@ export async function stampFirstDue<
   from: Date,
 ): Promise<void> {
   const [goal] = await tx
-    .select({ frequency: goals.checkInFrequency, spaceId: goals.spaceId })
+    .select({
+      frequency: goals.checkInFrequency,
+      spaceId: goals.spaceId,
+      cycleId: goals.cycleId,
+      level: goals.level,
+      lastCheckInId: goals.lastCheckInId,
+    })
     .from(goals)
     .where(
       activeOnly(
@@ -87,9 +170,19 @@ export async function stampFirstDue<
 
   const timeZone = await workspaceTimeZone(tx, workspaceId);
   const settings = resolveCadence(goal.frequency, thresholds, timeZone);
+  const start = goal.lastCheckInId
+    ? formatLocalDate(localDateIn(from, timeZone))
+    : await rhythmStartInTx(tx, {
+        workspaceId,
+        cycleId: goal.cycleId,
+        level: goal.level,
+        from,
+        timeZone,
+        thresholds,
+      });
   // Never due in a period the space marked as a holiday (§7.4, P9-T19b-a).
   const due = clearOfHolidays(
-    firstDue(localDateIn(from, timeZone), settings.frequency, settings.anchor),
+    firstDue(parseLocalDate(start), settings.frequency, settings.anchor),
     settings.frequency,
     settings.anchor,
     await spaceHolidaysInTx(tx, workspaceId, goal.spaceId),
@@ -101,6 +194,194 @@ export async function stampFirstDue<
     .update(goals)
     .set({ nextCheckInAt: dueInstant(due, timeZone), updatedAt: from })
     .where(activeOnly(goals, eq(goals.id, goalId)));
+}
+
+/**
+ * Counts again for an objective moved between cycles with no check-in yet, but
+ * only where one of the two cycles is not running: a move between running
+ * cycles must not excuse an overdue objective.
+ */
+export async function restampOnMoveInTx(
+  tx: WorkspaceTx,
+  input: {
+    readonly workspaceId: string;
+    readonly goalId: string;
+    readonly fromCycleId: string | null;
+    readonly toCycleId: string;
+    readonly thresholds: ResolvedThresholds;
+    readonly now: Date;
+  },
+): Promise<void> {
+  const [goal] = await tx
+    .select({
+      level: goals.level,
+      nextCheckInAt: goals.nextCheckInAt,
+      lastCheckInId: goals.lastCheckInId,
+    })
+    .from(goals)
+    .where(
+      activeOnly(
+        goals,
+        eq(goals.workspaceId, input.workspaceId),
+        eq(goals.id, input.goalId),
+      ),
+    )
+    .limit(1);
+  if (!goal?.nextCheckInAt || goal.lastCheckInId) {
+    return;
+  }
+  const timeZone = await workspaceTimeZone(tx, input.workspaceId);
+  const today = formatLocalDate(localDateIn(input.now, timeZone));
+  const running = async (cycleId: string | null) =>
+    (await rhythmStartInTx(tx, {
+      workspaceId: input.workspaceId,
+      cycleId,
+      level: goal.level,
+      from: input.now,
+      timeZone,
+      thresholds: input.thresholds,
+    })) === today;
+  if ((await running(input.fromCycleId)) && (await running(input.toCycleId))) {
+    return;
+  }
+  await stampFirstDue(
+    tx,
+    input.workspaceId,
+    input.goalId,
+    input.thresholds,
+    input.now,
+  );
+  await followGoalDueInTx(tx, {
+    workspaceId: input.workspaceId,
+    goalId: input.goalId,
+    now: input.now,
+  });
+}
+
+/**
+ * Publishing a set starts its objectives' rhythm (§3b). Those with no check-in
+ * yet are counted again from the publication day, unless the window has already
+ * closed: check-ins owed since then stay owed.
+ *
+ * Read and written in batches, because a set can hold thousands of objectives.
+ */
+export async function recountOnPublishInTx(
+  tx: WorkspaceTx,
+  input: {
+    readonly workspaceId: string;
+    readonly cycle: {
+      readonly id: string;
+      readonly mode: "annual" | "quarterly";
+      readonly startsOn: string;
+      readonly endsOn: string;
+    };
+    /** Which levels this publication step puts out. */
+    readonly levels: "company" | "below_company" | "all";
+    readonly thresholds: ResolvedThresholds;
+    readonly now: Date;
+  },
+): Promise<void> {
+  const timeZone = await workspaceTimeZone(tx, input.workspaceId);
+  const today = formatLocalDate(localDateIn(input.now, timeZone));
+  if (today > rhythmWindowClosesOn(input.cycle, input.thresholds)) {
+    return;
+  }
+
+  const rows = await tx
+    .select({
+      id: goals.id,
+      frequency: goals.checkInFrequency,
+      spaceId: goals.spaceId,
+    })
+    .from(goals)
+    .where(
+      activeOnly(
+        goals,
+        eq(goals.workspaceId, input.workspaceId),
+        eq(goals.cycleId, input.cycle.id),
+        isNull(goals.closedAt),
+        isNotNull(goals.nextCheckInAt),
+        isNull(goals.lastCheckInId),
+        input.levels === "company"
+          ? eq(goals.level, "company")
+          : input.levels === "below_company"
+            ? ne(goals.level, "company")
+            : undefined,
+      ),
+    );
+
+  const start = parseLocalDate(
+    rhythmStartsOn(
+      today,
+      { ...input.cycle, publishedOn: today },
+      input.thresholds,
+    ),
+  );
+  const holidays = new Map<
+    string | null,
+    Awaited<ReturnType<typeof spaceHolidaysInTx>>
+  >();
+  const byDue = new Map<string, string[]>();
+  for (const row of rows) {
+    let marked = holidays.get(row.spaceId);
+    if (!marked) {
+      marked = await spaceHolidaysInTx(tx, input.workspaceId, row.spaceId);
+      holidays.set(row.spaceId, marked);
+    }
+    const settings = resolveCadence(row.frequency, input.thresholds, timeZone);
+    const due = formatLocalDate(
+      clearOfHolidays(
+        firstDue(start, settings.frequency, settings.anchor),
+        settings.frequency,
+        settings.anchor,
+        marked,
+      ),
+    );
+    const ids = byDue.get(due);
+    if (ids) {
+      ids.push(row.id);
+    } else {
+      byDue.set(due, [row.id]);
+    }
+  }
+  for (const [due, ids] of byDue) {
+    // openokr:allow-mutation: the publishing Operation's own transaction.
+    await tx
+      .update(goals)
+      .set({
+        nextCheckInAt: dueInstant(parseLocalDate(due), timeZone),
+        updatedAt: input.now,
+      })
+      .where(activeOnly(goals, inArray(goals.id, ids)));
+  }
+  if (rows.length === 0) {
+    return;
+  }
+
+  // Only the objectives that have a blocker to carry along (§7.3).
+  const blocked = await tx
+    .selectDistinct({ goalId: blockers.goalId })
+    .from(blockers)
+    .where(
+      activeOnly(
+        blockers,
+        eq(blockers.workspaceId, input.workspaceId),
+        inArray(
+          blockers.goalId,
+          rows.map((row) => row.id),
+        ),
+        isNull(blockers.resolvedAt),
+      ),
+    );
+  for (const { goalId } of blocked) {
+    if (goalId) {
+      await followGoalDueInTx(tx, {
+        workspaceId: input.workspaceId,
+        goalId,
+        now: input.now,
+      });
+    }
+  }
 }
 
 /**

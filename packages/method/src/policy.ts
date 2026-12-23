@@ -219,6 +219,58 @@ export function planningWindow(
   };
 }
 
+/** What `rhythmStartsOn` reads of a cycle. */
+export interface RhythmCycle {
+  readonly mode: CycleFacts["mode"];
+  /** The cycle's first and last day, as local `YYYY-MM-DD`. */
+  readonly startsOn: string;
+  readonly endsOn: string;
+  /**
+   * The local day the set this objective belongs to was published, or null
+   * while it has not been. The cycle's status is not asked: a cycle nobody
+   * publishes stays `planning` and its objectives still owe check-ins.
+   */
+  readonly publishedOn: string | null;
+}
+
+const later = (a: string, b: string): string => (a > b ? a : b);
+const earlier = (a: string, b: string): string => (a < b ? a : b);
+
+/**
+ * The last day a cycle waits for its publication (§7.1): the close of the team
+ * publication window, held inside the cycle.
+ */
+export function rhythmWindowClosesOn(
+  cycle: Pick<RhythmCycle, "mode" | "startsOn" | "endsOn">,
+  thresholds: ResolvedThresholds,
+): string {
+  return earlier(
+    later(cycle.startsOn, planningWindow(cycle, thresholds).closesOn),
+    cycle.endsOn,
+  );
+}
+
+/**
+ * The date an objective's first check-in is counted from (§7.1): the day its
+ * cycle is running, and never earlier than `from`. Outside a cycle, `from`.
+ */
+export function rhythmStartsOn(
+  from: string,
+  cycle: RhythmCycle | null,
+  thresholds: ResolvedThresholds,
+): string {
+  if (!cycle) {
+    return from;
+  }
+  const closed = rhythmWindowClosesOn(cycle, thresholds);
+  return later(
+    from,
+    cycle.publishedOn === null
+      ? closed
+      : earlier(later(cycle.publishedOn, cycle.startsOn), closed),
+  );
+}
+
 /**
  * The cycle's phases, which a caller must have read when the practice makes a
  * decision depend on them. One that did not cannot be told yes on a question

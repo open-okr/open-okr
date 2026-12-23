@@ -413,13 +413,14 @@ it has passed.
 
 | Event | Effect on `next_check_in_at` |
 |---|---|
-| Goal created | `firstDue(created_on, ...)`, at its space's frequency where the space chose one (P9-T19a-d-a) |
+| Goal created | `firstDue(rhythmStartsOn(created_on, cycle), ...)` (§3b), at its space's frequency where the space chose one (P9-T19a-d-a) |
 | Check-in published | `nextAfterPublication(...)` |
-| Latest check-in deleted | Recomputed from the previous check-in's publication date, or from the goal's creation date when there is none |
+| Latest check-in deleted | Recomputed from the previous check-in's publication date, or from the goal's creation date by the §3b rule when there is none |
 | Frequency or anchor changed | `firstDue` from the later of the last publication date and today. A change never makes a goal instantly overdue |
 | Goal closed | Cleared. A closed goal is never due |
-| Goal reopened | `firstDue(reopened_on, ...)` |
-| Goal moved to another cycle | Unchanged. The rhythm belongs to the goal. The exception is a goal that arrives mid-cycle as a draft, which is cleared because a draft owes no check-in until it goes live (§2.9) |
+| Goal reopened | `firstDue(reopened_on, ...)`, by the §3b rule while there is no check-in |
+| Goal moved to another cycle | Unchanged once it has a check-in, or when both cycles are running: the rhythm belongs to the goal. Otherwise counted again from today (§3b). A goal that arrives mid-cycle as a draft is cleared, because a draft owes no check-in until it goes live (§2.9) |
+| Set published inside the window | Open goals of that step with no check-in are counted again from the publication day (§3b) |
 | Workspace default frequency changed | Nothing. Goals hold their own frequency, seeded from the default at creation |
 | A space's frequency changed | The open goals following it, with no frequency of their own or the space's previous one, take the new one and `firstDue` from today; a goal set apart keeps its own (P9-T19a-d-a) |
 
