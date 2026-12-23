@@ -474,6 +474,9 @@ export async function dueCheckInNudges(
     return answer;
   };
 
+  // Who a step can reach at all, so an empty rung is not called an escalation.
+  const receivers = await nudgeRecipientIds(tx, input.workspaceId);
+
   const due: DueNudge[] = [];
   for (const row of rows) {
     const goal = reviewersOff ? { ...row, reviewerId: null } : row;
@@ -494,14 +497,59 @@ export async function dueCheckInNudges(
     if (step.step === null) {
       continue;
     }
-    const ruleKey = RULE_FOR_STEP[step.step];
+    // Resolved once: the step and the recipients ask about the same roles.
+    const holders = new Map<EscalationRole, string | null>();
+    const holderOf = async (role: EscalationRole): Promise<string | null> => {
+      if (!holders.has(role)) {
+        holders.set(
+          role,
+          role === "peer"
+            ? await peerFor(tx, input, goal)
+            : await memberForRole(tx, goal, role),
+        );
+      }
+      return holders.get(role) ?? null;
+    };
+
+    // Steps up to 2 are the owner's own. A higher one counts only when it
+    // reaches somebody no lower one did: a step is exempt from deduplication,
+    // so an empty one reminds the owner again and calls it an escalation.
+    // The rungs are read off `escalation` day by day, so no day or target is
+    // restated here.
+    const ladder = input.thresholds["cadence.checkInLadderDays"];
+    const lastRung = Math.min(
+      past,
+      Math.max(grace + 1, ladder.coordinator, ladder.sponsor),
+    );
+    const reached = new Set([goal.championId]);
+    let toldStep = Math.min(step.step, 2);
+    for (let day = 1; day <= lastRung; day += 1) {
+      const rung = escalation(
+        day,
+        grace,
+        input.thresholds,
+        sponsorInLadders,
+        peerStep,
+      );
+      if (rung.step === null || rung.step < 3) {
+        continue;
+      }
+      for (const role of rung.targets) {
+        const memberId = await holderOf(role);
+        if (memberId && receivers.has(memberId) && !reached.has(memberId)) {
+          reached.add(memberId);
+          toldStep = rung.step;
+        }
+      }
+    }
+    const ruleKey = RULE_FOR_STEP[toldStep];
     if (!ruleKey || !isTriggerKey(ruleKey)) {
       // Loud rather than skipped. A rule key nothing defines is a defect in the
       // catalogue or in this map, and swallowing it would ship a nudge nobody
       // can trace back to a rule.
       throw new OperationError(
         "forbidden",
-        `Escalation step ${step.step} has no rule key the catalogue defines.`,
+        `Escalation step ${toldStep} has no rule key the catalogue defines.`,
       );
     }
 
@@ -531,10 +579,7 @@ export async function dueCheckInNudges(
         : null;
 
     for (const role of step.targets) {
-      const memberId =
-        role === "peer"
-          ? await peerFor(tx, input, goal)
-          : await memberForRole(tx, goal, role);
+      const memberId = await holderOf(role);
       if (!memberId) {
         continue;
       }
@@ -554,7 +599,7 @@ export async function dueCheckInNudges(
         // is the floor: it is the one channel a member cannot switch off,
         // because the review inbox is an obligation rather than a message.
         channel: "in_app",
-        escalationStep: step.step,
+        escalationStep: toldStep,
         // Urgency is a property of **this recipient**, not of the step.
         //
         // A champion at step 5 is still the champion being reminded about their
@@ -568,7 +613,8 @@ export async function dueCheckInNudges(
         // simulated month found.
         // A peer is offered a hand, not escalated to, so their quiet hours and
         // their weekly ceiling hold.
-        urgent: role !== "champion" && role !== "peer",
+        // An owner who also holds a higher role is still the owner.
+        urgent: role !== "peer" && memberId !== goal.championId,
         ...(holiday ? { onHoliday: true } : {}),
         // A pending draft for this due date rides on the nudge as it is, and
         // `recordProposalInTx` links it rather than writing a second one.

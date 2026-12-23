@@ -580,8 +580,48 @@ describe("what the product decides not to say", () => {
  * the volume ceiling per member.
  */
 describe("the ladder over a fortnight", () => {
+  const addPerson = async (userId: string, name: string) => {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "insert into users (id, name, email) values ($1, $2, $3)",
+      [userId, name, `${userId}@example.com`],
+    );
+    const { rows: added } = await wb.admin.query<{ id: string }>(
+      `insert into workspace_members (id, workspace_id, user_id, name, status)
+       values (gen_random_uuid(), $1, $2, $3, 'active') returning id`,
+      [workspaceId, userId, name],
+    );
+    return added[0]?.id as string;
+  };
+
+  /** Moves the goal into a space with a coordinator of its own. */
+  const withCoordinator = async () => {
+    const wb = await workerDb();
+    const coordinator = await addPerson("nudge-coord", "Nudge Coordinator");
+    const space = (await callAction(
+      { pool: wb.appPool, ...context() },
+      "spaces.create",
+      { name: "Support" },
+    )) as { id: string };
+    await wb.admin.query("delete from space_members where space_id = $1", [
+      space.id,
+    ]);
+    await wb.admin.query(
+      `insert into space_members (id, workspace_id, space_id, member_id, role)
+       values (gen_random_uuid(), $1, $2, $3, 'coordinator')`,
+      [workspaceId, space.id, coordinator],
+    );
+    await wb.admin.query(
+      "update goals set owner_kind = 'space', space_id = $2 where id = $1",
+      [goalId, space.id],
+    );
+  };
+
   it("advances one step at a time and never skips", async () => {
     const wb = await workerDb();
+    // A coordinator who is a third person: step 4 counts only when it reaches
+    // somebody the reviewer's step did not.
+    await withCoordinator();
     const seen: number[] = [];
     for (let day = 0; day <= 14; day += 1) {
       await wb.admin.query("delete from nudges where workspace_id = $1", [
@@ -605,15 +645,18 @@ describe("the ladder over a fortnight", () => {
 
   it("reaches the sponsor only where the workspace puts the sponsor in its ladders, through the cycle", async () => {
     const wb = await workerDb();
-    // A space has no sponsor: the cycle does.
+    // A space has no sponsor: the cycle does. A third person, because a
+    // sponsor who is already the reviewer adds no step.
+    const sponsorId = await addPerson("nudge-sponsor", "Nudge Sponsor");
+    // In a space, because the role resolver returns nothing for an objective
+    // outside one before it reads the cycle's sponsor.
+    await withCoordinator();
     await callAction({ pool: wb.appPool, ...context() }, "cycles.update", {
       id: cycleId,
-      sponsorId: secondMemberId,
+      sponsorId,
     });
     // By default the ladder stops at the coordinator, and the sponsor sees
     // stale goals in the weekly digest instead (§11, P9-T19a-c-a).
-    // (The sponsor here is also the goal's reviewer, so it is the step that
-    // tells them apart.)
     await runAt(14);
     expect((await rows()).some((row) => row.escalation_step === 5)).toBe(false);
 
@@ -626,9 +669,9 @@ describe("the ladder over a fortnight", () => {
     await runAt(14);
     const found = await rows();
     expect(found.some((row) => row.escalation_step === 5)).toBe(true);
-    expect(
-      found.some((row) => row.recipient_member_id === secondMemberId),
-    ).toBe(true);
+    expect(found.some((row) => row.recipient_member_id === sponsorId)).toBe(
+      true,
+    );
   });
 });
 

@@ -265,6 +265,90 @@ describe("the hourly run, with AI off", () => {
   });
 });
 
+describe("an escalation step reaches somebody new", () => {
+  const checkInRows = async () => {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query<{
+      rule_key: string;
+      escalation_step: number;
+      recipient_member_id: string;
+    }>(
+      `select rule_key, escalation_step, recipient_member_id from nudges
+        where workspace_id = $1 and subject_type = 'goal'
+          and rule_key like 'checkin.%'
+        order by scheduled_for`,
+      [workspaceId],
+    );
+    return rows;
+  };
+
+  /** Every role the goal has resolves to its champion. */
+  const alone = async () => {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update goals set reviewer_id = champion_id where workspace_id = $1",
+      [workspaceId],
+    );
+  };
+
+  it("holds a person on their own at step 2, one nudge a day", async () => {
+    await alone();
+    const own = {
+      rule_key: "checkin.overdue",
+      escalation_step: 2,
+      recipient_member_id: ownerMemberId,
+    };
+
+    await runAt(8);
+    expect(await checkInRows()).toEqual([own]);
+    await runAt(9);
+    expect(await checkInRows()).toEqual([own, own]);
+  });
+
+  it("is step 1 on the due day and step 2 the next", async () => {
+    await alone();
+    await runAt(0);
+    await runAt(1);
+    expect((await checkInRows()).map((row) => row.escalation_step)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it("reaches a second person who holds the reviewer role at step 3", async () => {
+    await runAt(4);
+    expect(await checkInRows()).toContainEqual({
+      rule_key: "checkin.stale",
+      escalation_step: 3,
+      recipient_member_id: secondMemberId,
+    });
+  });
+
+  it("adds no step on day seven when the reviewer is the coordinator too", async () => {
+    const wb = await workerDb();
+    const space = (await callAction(
+      { pool: wb.appPool, ...context() },
+      "spaces.create",
+      { name: "Support" },
+    )) as { id: string };
+    await wb.admin.query("delete from space_members where space_id = $1", [
+      space.id,
+    ]);
+    await wb.admin.query(
+      `insert into space_members (id, workspace_id, space_id, member_id, role)
+       values (gen_random_uuid(), $1, $2, $3, 'coordinator')`,
+      [workspaceId, space.id, secondMemberId],
+    );
+    await wb.admin.query(
+      "update goals set owner_kind = 'space', space_id = $2 where workspace_id = $1",
+      [workspaceId, space.id],
+    );
+
+    await runAt(7);
+    const found = await checkInRows();
+    expect(found.map((row) => row.escalation_step)).toEqual([3, 3]);
+  });
+});
+
 describe("a member past the weekly ceiling", () => {
   /** What is on record about the goal, for the member past the ceiling. */
   const held = async () => {
