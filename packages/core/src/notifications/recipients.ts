@@ -72,7 +72,15 @@ export async function resolveRecipients<
     ? await listSubscribers(tx, input.workspaceId, list.id)
     : [];
   const candidates: Recipient[] = [
-    ...subscribers,
+    // A subscription keeps the reason it began with, so somebody mentioned
+    // once would read "Mentioned you" on everything after it, and be messaged
+    // at once each time. They are a watcher now. The comment that does mention
+    // them says so itself, in `notifyCommentInTx`.
+    ...subscribers.map((subscriber) =>
+      subscriber.reason === "mentioned"
+        ? { ...subscriber, reason: "joined" as const }
+        : subscriber,
+    ),
     ...(await roleHolders(tx, input, list?.id ?? null, subscribers)),
   ];
   const recipients: Recipient[] = [];

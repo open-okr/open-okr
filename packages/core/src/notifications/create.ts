@@ -1,13 +1,15 @@
 /**
  * Creating notification rows (TECHNICAL-PLAN §4.11, P2-T06).
  *
- * A mention delivers immediately when the recipient's settings say so;
- * every other reason batches, coalescing bursts through
- * `ensurePendingBatch`. `sentAt` stays null either way: nothing in this
- * package calls a mailer (CLAUDE.md: vendor SDKs and their ports live only
- * in `packages/adapters`). A batch whose own `send_at` has arrived is
- * claimed by `drainNotificationBatches` in `drain.ts` (P6-G01b), which the
- * scheduler runs, and handed to the outbox, whose relay delivers it.
+ * A mention delivers immediately when the recipient's settings say so: it
+ * gets a batch of its own, already claimed, and the digest's outbox row in
+ * the same transaction. Every other reason batches, coalescing bursts through
+ * `ensurePendingBatch`. A notification's own `sentAt` stays null either way:
+ * nothing in this package calls a mailer (CLAUDE.md: vendor SDKs and their
+ * ports live only in `packages/adapters`), and the batch says when it was
+ * handed over. A batch whose own `send_at` has arrived is claimed by
+ * `drainNotificationBatches` in `drain.ts` (P6-G01b), which the scheduler
+ * runs, and handed to the outbox, whose relay delivers it.
  */
 import {
   activeOnly,
@@ -17,7 +19,8 @@ import {
   workspaceMembers,
 } from "@openokr/db";
 import { eq } from "drizzle-orm";
-import { ensurePendingBatch } from "./batching.ts";
+import { createClaimedBatch, ensurePendingBatch } from "./batching.ts";
+import { digestMessage } from "./drain.ts";
 import { inboxAddedEvent } from "./live.ts";
 import type { Recipient } from "./recipients.ts";
 import {
@@ -27,6 +30,9 @@ import {
 
 type AnyTx<TSchema extends Record<string, unknown> = Record<string, never>> =
   WorkspaceTx<TSchema>;
+
+/** The channel a member picks to get no message outside the product. */
+const IN_PRODUCT_ONLY = "app";
 
 async function primaryChannelFor<
   TSchema extends Record<string, unknown> = Record<string, never>,
@@ -135,6 +141,16 @@ export async function notifyRecipients<
       recipient.reason === "mentioned" && settings.mentionImmediate;
 
     if (sendImmediately) {
+      // "In the product only" is a choice to get no message, so there is no
+      // batch to send. The daily summary still counts the unread row.
+      const batchId =
+        channel === IN_PRODUCT_ONLY
+          ? null
+          : await createClaimedBatch(tx, {
+              workspaceId: input.workspaceId,
+              memberId: recipient.memberId,
+              channel,
+            });
       // openokr:allow-mutation: this helper is called only from inside an
       // Operation's execute, on the transaction that Operation opened.
       const [inserted] = await tx
@@ -143,6 +159,7 @@ export async function notifyRecipients<
           workspaceId: input.workspaceId,
           recipientMemberId: recipient.memberId,
           activityId: input.activityId ?? null,
+          batchId,
           // Stored rather than only used to find the recipients (migration
           // 0074). Without it a row from a producer that has no activity id has
           // no subject at all, which is two of the three (P6-G07a).
@@ -153,6 +170,19 @@ export async function notifyRecipients<
         })
         .returning({ id: notifications.id });
       await announce(tx, input, recipient, inserted?.id);
+      if (batchId) {
+        // openokr:allow-side-effect: an outbox row inside the caller's
+        // transaction, as `announce` above.
+        await enqueueOutbox(
+          tx,
+          digestMessage({
+            workspaceId: input.workspaceId,
+            batchId,
+            memberId: recipient.memberId,
+            channel,
+          }),
+        );
+      }
       immediate++;
     } else {
       const batchId = await ensurePendingBatch(tx, {
