@@ -165,8 +165,15 @@ export const startCheckIn = defineWriteAction({
         authorMemberId: memberId,
       });
 
+      const result = { id: draft.checkInId, reopened: draft.reopened };
+      // The check-in page calls this on every render, so reopening a draft
+      // records nothing. Only the first opening is an event.
+      if (draft.reopened) {
+        return { result, unchanged: true };
+      }
+
       return {
-        result: { id: draft.checkInId, reopened: draft.reopened },
+        result,
         // A draft emits nothing, so the activity row records the act of opening
         // the composer rather than anything about the goal. `test.*` is not an
         // option here: this is a real product event, just a quiet one.
@@ -1482,7 +1489,7 @@ export const importValue = defineWriteAction({
         )
         .limit(1);
       if (existing) {
-        return { result: { created: false } };
+        return { result: { created: false }, unchanged: true };
       }
 
       // openokr:allow-mutation: the calling Operation's own transaction.

@@ -895,10 +895,10 @@ export type ActivityKind = keyof typeof ACTIVITY_PAYLOAD_SCHEMAS;
  * call happened and what it cost, which is what an administrator needs, and the
  * feed is where the workspace reads about the workspace.
  *
- * Filtered by kind in `queryFeed` rather than by omitting the activity row,
- * because the pipeline requires one and an operation that could skip it would be
- * an operation that could skip the audit row too. Central, so it cannot be
- * applied to one surface and forgotten on the next.
+ * Filtered by kind in `queryFeed` rather than by omitting the activity row. The
+ * pipeline lets a write that has an audit row leave the activity out, but other
+ * readers, such as webhooks and embedding, still want the event. Central, so it
+ * cannot be applied to one surface and forgotten on the next.
  */
 export const PRIVATE_ACTIVITY_KINDS: ReadonlySet<string> = new Set([
   "billing.requested",

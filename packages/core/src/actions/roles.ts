@@ -421,6 +421,7 @@ export function assignRoleOperation(
               memberId: input.memberId,
               roleId: member?.roleId ?? null,
             },
+            unchanged: true as const,
           };
         }
 
@@ -464,6 +465,7 @@ export function assignRoleOperation(
         if (updated.length === 0) {
           return {
             result: { memberId: input.memberId, roleId: member.roleId },
+            unchanged: true as const,
           };
         }
 

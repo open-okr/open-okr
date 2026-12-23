@@ -1171,8 +1171,13 @@ export const drainNotificationBatches = defineWriteAction({
         now,
         ...(input.limit ? { limit: input.limit } : {}),
       });
+      const result = { claimed: drained.claimed, waiting: drained.waiting };
+      // The scheduler calls this all day; an idle run is not an event.
+      if (drained.claimed === 0) {
+        return { result, unchanged: true };
+      }
       return {
-        result: { claimed: drained.claimed, waiting: drained.waiting },
+        result,
         // The outbox rows the claim produced, written by the pipeline in this
         // same transaction. This is the only way a side effect leaves a write
         // path in this product.

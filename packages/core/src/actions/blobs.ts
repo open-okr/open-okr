@@ -496,6 +496,11 @@ export const reapOrphanedBlobs = defineWriteAction({
         olderThanMinutes,
       );
 
+      // A sweep that found nothing is not an event.
+      if (orphans.length === 0) {
+        return { result: { discarded: 0, bytesLeft: 0 }, unchanged: true };
+      }
+
       let bytesLeft = 0;
       for (const orphan of orphans) {
         if (context.storage) {

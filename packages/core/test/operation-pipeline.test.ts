@@ -9,7 +9,11 @@ import {
   verifyAllChains,
   verifyWorkspaceChain,
 } from "../src/audit/verify.ts";
-import { OperationError, runOperation } from "../src/operations/operation.ts";
+import {
+  OperationError,
+  type OperationOutcome,
+  runOperation,
+} from "../src/operations/operation.ts";
 import { provisionWorkspaceForUser } from "../src/workspaces/provisioning.ts";
 
 /**
@@ -472,5 +476,22 @@ describe("tampering that defeats the trigger is still caught", () => {
     const verdict = await verifyWorkspaceChain(wb.appPool, workspaceId);
     expect(verdict.ok).toBe(false);
     expect(verdict.brokenAtSeq).toBe(2);
+  });
+});
+
+describe("the outcome type", () => {
+  it("needs an audit row or the unchanged marker", () => {
+    // The package typecheck is what enforces these; running them proves little.
+    // @ts-expect-error neither an audit row nor the marker
+    const forgotten: OperationOutcome<null> = { result: null };
+    // @ts-expect-error the marker rules out an audit row
+    const both: OperationOutcome<null> = {
+      result: null,
+      unchanged: true,
+      audit: { action: "test.both", targetType: "workspace" },
+    };
+    const marked: OperationOutcome<null> = { result: null, unchanged: true };
+
+    expect([forgotten, both, marked]).toHaveLength(3);
   });
 });

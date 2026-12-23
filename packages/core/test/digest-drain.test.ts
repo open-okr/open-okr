@@ -187,6 +187,18 @@ afterAll(async () => {
   await wb.close();
 });
 
+/** What a run that changed nothing must leave untouched. */
+async function recorded() {
+  const wb = await workerDb();
+  const { rows } = await wb.admin.query(
+    `select (select count(*) from activities where workspace_id = $1)::int as activities,
+            (select count(*) from audit_events where workspace_id = $1)::int as audit,
+            (select count(*) from outbox where workspace_id = $1)::int as outbox`,
+    [workspaceId],
+  );
+  return rows[0];
+}
+
 describe("notifications.drainBatches", () => {
   it("leaves a window that has not closed alone", async () => {
     const wb = await workerDb();
@@ -451,5 +463,19 @@ describe("digestItemsFor", () => {
 
     expect(contents.items).toHaveLength(1);
     expect(contents.items[0]?.summary).toBe("You were mentioned.");
+  });
+});
+
+describe("an idle drain", () => {
+  it("records nothing when no batch is due", async () => {
+    const before = await recorded();
+
+    await callAction(
+      { pool: await pool(), ...context(OWNER) },
+      "notifications.drainBatches",
+      {},
+    );
+
+    expect(await recorded()).toEqual(before);
   });
 });
