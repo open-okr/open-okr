@@ -287,6 +287,96 @@ describe("who never hears anything", () => {
   });
 });
 
+describe("only people are nudged", () => {
+  /** A member with no user account: an agent, a placeholder or a sample. */
+  const addMember = async (name: string, kind: string) => {
+    const wb = await workerDb();
+    const { rows: added } = await wb.admin.query<{ id: string }>(
+      `insert into workspace_members (id, workspace_id, name, kind, status)
+       values (gen_random_uuid(), $1, $2, $3, 'active') returning id`,
+      [workspaceId, name, kind],
+    );
+    return added[0]?.id as string;
+  };
+
+  const addressedTo = async (memberId: string) =>
+    (await rows()).filter((row) => row.recipient_member_id === memberId);
+
+  /** Far enough past the due date for every rung below the sponsor. */
+  const atCoordinatorRung = async () => {
+    const wb = await workerDb();
+    const { thresholds } = await callAction(
+      { pool: wb.appPool, ...context() },
+      "rhythm.read",
+      {},
+    );
+    return (thresholds as unknown as Record<string, { coordinator: number }>)[
+      "cadence.checkInLadderDays"
+    ]?.coordinator as number;
+  };
+
+  it("writes no row for an agent named as reviewer", async () => {
+    // How an agent becomes a recipient: a role only asks that the member is
+    // active, so the Coach can be named.
+    const wb = await workerDb();
+    const { rows: agent } = await wb.admin.query<{ id: string }>(
+      `select id from workspace_members
+        where workspace_id = $1 and kind = 'agent' limit 1`,
+      [workspaceId],
+    );
+    const agentId = agent[0]?.id as string;
+    await wb.admin.query("update goals set reviewer_id = $2 where id = $1", [
+      goalId,
+      agentId,
+    ]);
+
+    await runAt(await atCoordinatorRung());
+    expect((await rows()).length).toBeGreaterThan(0);
+    expect(await addressedTo(agentId)).toEqual([]);
+  });
+
+  it("writes no row for a member with no account", async () => {
+    const wb = await workerDb();
+    const placeholder = await addMember("Sample Person", "human");
+    await wb.admin.query("update goals set reviewer_id = $2 where id = $1", [
+      goalId,
+      placeholder,
+    ]);
+
+    await runAt(await atCoordinatorRung());
+    expect((await rows()).length).toBeGreaterThan(0);
+    expect(await addressedTo(placeholder)).toEqual([]);
+  });
+
+  it("passes a space role held by an agent to the next holder", async () => {
+    const wb = await workerDb();
+    const space = await callAction(
+      { pool: wb.appPool, ...context() },
+      "spaces.create",
+      { name: "Support" },
+    );
+    const bot = await addMember("Bot", "agent");
+    await wb.admin.query("delete from space_members where space_id = $1", [
+      space.id,
+    ]);
+    await wb.admin.query(
+      `insert into space_members (id, workspace_id, space_id, member_id, role)
+       values (gen_random_uuid(), $1, $2, $3, 'coordinator'),
+              (gen_random_uuid(), $1, $2, $4, 'manager')`,
+      [workspaceId, space.id, bot, secondMemberId],
+    );
+    // Nobody is reviewer, so the manager is reached only as coordinator.
+    await wb.admin.query(
+      "update goals set owner_kind = 'space', space_id = $2, reviewer_id = null where id = $1",
+      [goalId, space.id],
+    );
+
+    await runAt(await atCoordinatorRung());
+    expect(await addressedTo(bot)).toEqual([]);
+    expect((await addressedTo(secondMemberId)).length).toBeGreaterThan(0);
+  });
+});
+
 describe("the nudge log", () => {
   it("reads back this member's own nudges with the rule that caused each", async () => {
     const wb = await workerDb();

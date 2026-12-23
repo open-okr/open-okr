@@ -62,12 +62,12 @@ import {
 } from "./rhythm-triggers.ts";
 import { dueCycleNudges, dueSessionNudges } from "./rituals.ts";
 import {
-  activeMemberIds,
   type DueNudge,
   decideSuppression,
   dueAcknowledgementNudges,
   dueCheckInNudges,
   loadSuppressionContext,
+  nudgeRecipientIds,
   recordNudgesInTx,
 } from "./service.ts";
 import {
@@ -484,12 +484,11 @@ export async function recordAndDeliverInTx(
             : { ...entry, onLeave: true };
         });
 
-  // A suspended member is never nudged. §4.3's access getter excludes them from
-  // every read, and a nudge to somebody who cannot open the product is an email
-  // to a former colleague.
-  const active = await activeMemberIds(tx, workspaceId);
+  // Only a person who can receive one. A suspended member is an email to a
+  // former colleague, and an agent or a member with no account reads nothing.
+  const receivers = await nudgeRecipientIds(tx, workspaceId);
   const deliverable = onePerSubject(
-    routed.filter((entry) => active.has(entry.recipientMemberId)),
+    routed.filter((entry) => receivers.has(entry.recipientMemberId)),
   );
 
   // Suppression decided before anything is written, so a swallowed nudge is a

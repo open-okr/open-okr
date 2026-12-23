@@ -84,6 +84,7 @@ import { resolveDraftLanguageInTx } from "../settings/member-language.ts";
 import { resolveCoordinator } from "../spaces/roles.ts";
 import { releaseHeldInTx } from "./held.ts";
 
+import { canReceiveNudge } from "./recipients.ts";
 /**
  * A change the agent would make, offered rather than made (P4-T05c-a).
  *
@@ -202,13 +203,21 @@ export async function memberForRole(
   if (!goal.spaceId) {
     return null;
   }
+  // A holder who cannot receive is skipped before the role is resolved, so the
+  // coordinator falls back to the manager.
   const holders = await tx
     .select({
       memberId: spaceMembers.memberId,
       role: spaceMembers.role,
     })
     .from(spaceMembers)
-    .where(activeOnly(spaceMembers, eq(spaceMembers.spaceId, goal.spaceId)))
+    .innerJoin(workspaceMembers, eq(workspaceMembers.id, spaceMembers.memberId))
+    .where(
+      and(
+        activeOnly(spaceMembers, eq(spaceMembers.spaceId, goal.spaceId)),
+        activeOnly(workspaceMembers, canReceiveNudge()),
+      ),
+    )
     .orderBy(asc(spaceMembers.createdAt));
 
   if (role === "coordinator") {
@@ -228,7 +237,22 @@ export async function memberForRole(
     .from(cycles)
     .where(activeOnly(cycles, eq(cycles.id, goal.cycleId)))
     .limit(1);
-  return cycle?.sponsorId ?? null;
+  if (!cycle?.sponsorId) {
+    return null;
+  }
+  // Checked here so a blocker is never recorded as escalated to somebody the
+  // nudge is then dropped for.
+  const [sponsor] = await tx
+    .select({ id: workspaceMembers.id })
+    .from(workspaceMembers)
+    .where(
+      activeOnly(
+        workspaceMembers,
+        and(eq(workspaceMembers.id, cycle.sponsorId), canReceiveNudge()),
+      ),
+    )
+    .limit(1);
+  return sponsor?.id ?? null;
 }
 
 /**
@@ -262,7 +286,7 @@ async function peerFor(
     .where(
       and(
         activeOnly(spaceMembers, eq(spaceMembers.spaceId, goal.spaceId)),
-        eq(workspaceMembers.status, "active"),
+        canReceiveNudge(),
       ),
     )
     .orderBy(asc(spaceMembers.createdAt));
@@ -993,8 +1017,8 @@ async function recordProposalInTx(
   return row?.id ?? null;
 }
 
-/** Members who are active, so a suspended one is never nudged. */
-export async function activeMemberIds(
+/** The members who can receive a nudge (`canReceiveNudge`). */
+export async function nudgeRecipientIds(
   tx: WorkspaceTx,
   workspaceId: string,
 ): Promise<ReadonlySet<string>> {
@@ -1004,10 +1028,7 @@ export async function activeMemberIds(
     .where(
       activeOnly(
         workspaceMembers,
-        and(
-          eq(workspaceMembers.workspaceId, workspaceId),
-          eq(workspaceMembers.status, "active"),
-        ),
+        and(eq(workspaceMembers.workspaceId, workspaceId), canReceiveNudge()),
       ),
     );
   return new Set(rows.map((row) => row.id));
