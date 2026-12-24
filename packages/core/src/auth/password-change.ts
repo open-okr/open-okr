@@ -81,6 +81,11 @@ export interface PasswordChange {
   readonly otherSessionsEnded: boolean;
   /** The caller's network address, as `callerAddress()` reads it. */
   readonly address: string;
+  /**
+   * The language of the request that changed it, where nobody is signed in to
+   * ask: a reset (languages.md L-D17). Absent, the mail uses the account's.
+   */
+  readonly language?: string;
   readonly now?: Date;
 }
 
@@ -121,6 +126,7 @@ export async function recordPasswordChange(
           via: change.via,
           otherSessionsEnded: change.otherSessionsEnded,
           at: at.toISOString(),
+          ...(change.language ? { language: change.language } : {}),
         },
         // A fresh id: two changes in the same second are two mails.
         idempotencyKey: `${PASSWORD_CHANGED_TOPIC}:${randomUUID()}`,

@@ -8,6 +8,8 @@ import {
   type PolicyIntent,
   planningWindow,
   policyNeedsPhases,
+  rhythmStartsOn,
+  rhythmWindowClosesOn,
 } from "../src/policy.ts";
 import {
   defaultOkrKind,
@@ -640,5 +642,38 @@ describe("drafts that wait for a person (§2.9, P9-T13-b-b)", () => {
         binding,
       ),
     ).toBe(false);
+  });
+});
+
+/** METHOD.md §7.1: the date a first check-in is counted from. */
+describe("when the rhythm starts", () => {
+  // A quarter from 1 July 2026, with the two-week window closing on the 14th.
+  const cycle = (publishedOn: string | null) => ({
+    mode: "quarterly" as const,
+    startsOn: "2026-07-01",
+    endsOn: "2026-09-30",
+    publishedOn,
+  });
+
+  it("closes the window on its last day, never past the cycle's", () => {
+    expect(rhythmWindowClosesOn(cycle(null), thresholds)).toBe("2026-07-14");
+    expect(
+      rhythmWindowClosesOn(
+        { ...cycle(null), endsOn: "2026-07-07" },
+        thresholds,
+      ),
+    ).toBe("2026-07-07");
+  });
+
+  it.each([
+    ["no cycle", "2026-06-10", null, "2026-06-10"],
+    ["unpublished, weeks early", "2026-06-10", cycle(null), "2026-07-14"],
+    ["unpublished, day two", "2026-07-02", cycle(null), "2026-07-14"],
+    ["published on day five", "2026-07-02", cycle("2026-07-05"), "2026-07-05"],
+    ["published early", "2026-06-10", cycle("2026-06-24"), "2026-07-01"],
+    ["published late", "2026-07-02", cycle("2026-08-01"), "2026-07-14"],
+    ["written in week six", "2026-08-05", cycle(null), "2026-08-05"],
+  ])("%s", (_case, from, of, expected) => {
+    expect(rhythmStartsOn(from, of, thresholds)).toBe(expected);
   });
 });

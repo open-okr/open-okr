@@ -32,6 +32,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { z } from "zod";
 import { ACCESS_LEVELS } from "../access/levels.ts";
 import { getAccessScoped } from "../access/reads.ts";
+import { recountOnPublishInTx } from "../cadence/service.ts";
 import { readClosureInTx } from "../cycles/archive.ts";
 import { localDateIn, parseLocalDate } from "../cycles/generation.ts";
 import {
@@ -1472,6 +1473,19 @@ export const publishCycle = defineWriteAction({
       const overrodeGates = red.map((gate) => gate.gateKey);
 
       const at = new Date();
+      // The due dates first, so that health reads the new ones.
+      await recountOnPublishInTx(tx, {
+        workspaceId,
+        cycle: {
+          id: input.cycleId,
+          mode: cycle.mode,
+          startsOn: cycle.startsOn,
+          endsOn: cycle.endsOn,
+        },
+        levels: companyStep ? "company" : companyOut ? "below_company" : "all",
+        thresholds,
+        now: at,
+      });
       // Publication is the moment the set becomes the thing everybody reads, so
       // every derived column in it is settled here rather than on the next write
       // to each goal (P3-T05).

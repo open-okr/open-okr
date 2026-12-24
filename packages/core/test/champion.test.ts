@@ -263,6 +263,208 @@ describe("the hourly run, with AI off", () => {
     expect(second.recorded).toBe(0);
     expect(await runs()).toHaveLength(2);
   });
+
+  /** A run as the scheduler makes it, or as a person pressing the button. */
+  const runNow = async (who: "scheduler" | "person") => {
+    const wb = await workerDb();
+    return callAction(
+      {
+        pool: wb.appPool,
+        ...context(),
+        ...(who === "scheduler" ? { actor: { kind: "system" as const } } : {}),
+      },
+      "agents.runChampion",
+      { now: `${dueOn}T12:00:00.000Z` },
+    );
+  };
+
+  /** Everything one recorded run would add to. */
+  const trail = async () => {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query(
+      `select (select count(*) from agent_runs)::int as runs,
+              (select count(*) from activities)::int as activities,
+              (select count(*) from audit_events)::int as audits,
+              (select count(*) from outbox)::int as outbox`,
+    );
+    return rows[0];
+  };
+
+  it("leaves nothing for a scheduled run that only repeats a held nudge", async () => {
+    // The first run sends, the second records why it holds the repeat, and
+    // from the third on there is nothing left to say or to write.
+    await runNow("scheduler");
+    await runNow("scheduler");
+    const before = await trail();
+
+    const third = await runNow("scheduler");
+
+    expect(third.runId).toBeNull();
+    expect(third.recorded).toBe(0);
+    expect(await trail()).toEqual(before);
+  });
+
+  it("keeps the row of an empty run a person started", async () => {
+    await runNow("scheduler");
+    await runNow("scheduler");
+    const before = await runs();
+
+    const manual = await runNow("person");
+
+    expect(manual.runId).not.toBeNull();
+    expect(await runs()).toHaveLength(before.length + 1);
+  });
+});
+
+describe("an escalation step reaches somebody new", () => {
+  const checkInRows = async () => {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query<{
+      rule_key: string;
+      escalation_step: number;
+      recipient_member_id: string;
+    }>(
+      `select rule_key, escalation_step, recipient_member_id from nudges
+        where workspace_id = $1 and subject_type = 'goal'
+          and rule_key like 'checkin.%'
+        order by scheduled_for`,
+      [workspaceId],
+    );
+    return rows;
+  };
+
+  /** Every role the goal has resolves to its champion. */
+  const alone = async () => {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update goals set reviewer_id = champion_id where workspace_id = $1",
+      [workspaceId],
+    );
+  };
+
+  it("holds a person on their own at step 2, one nudge a day", async () => {
+    await alone();
+    const own = {
+      rule_key: "checkin.overdue",
+      escalation_step: 2,
+      recipient_member_id: ownerMemberId,
+    };
+
+    await runAt(8);
+    expect(await checkInRows()).toEqual([own]);
+    await runAt(9);
+    expect(await checkInRows()).toEqual([own, own]);
+  });
+
+  it("is step 1 on the due day and step 2 the next", async () => {
+    await alone();
+    await runAt(0);
+    await runAt(1);
+    expect((await checkInRows()).map((row) => row.escalation_step)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it("reaches a second person who holds the reviewer role at step 3", async () => {
+    await runAt(4);
+    expect(await checkInRows()).toContainEqual({
+      rule_key: "checkin.stale",
+      escalation_step: 3,
+      recipient_member_id: secondMemberId,
+    });
+  });
+
+  it("adds no step on day seven when the reviewer is the coordinator too", async () => {
+    const wb = await workerDb();
+    const space = (await callAction(
+      { pool: wb.appPool, ...context() },
+      "spaces.create",
+      { name: "Support" },
+    )) as { id: string };
+    await wb.admin.query("delete from space_members where space_id = $1", [
+      space.id,
+    ]);
+    await wb.admin.query(
+      `insert into space_members (id, workspace_id, space_id, member_id, role)
+       values (gen_random_uuid(), $1, $2, $3, 'coordinator')`,
+      [workspaceId, space.id, secondMemberId],
+    );
+    await wb.admin.query(
+      "update goals set owner_kind = 'space', space_id = $2 where workspace_id = $1",
+      [workspaceId, space.id],
+    );
+
+    await runAt(7);
+    const found = await checkInRows();
+    expect(found.map((row) => row.escalation_step)).toEqual([3, 3]);
+  });
+});
+
+describe("a member past the weekly ceiling", () => {
+  /** What is on record about the goal, for the member past the ceiling. */
+  const held = async () => {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query<{ rows: number; items: number }>(
+      `select
+         (select count(*)::int from nudges
+           where workspace_id = $1 and recipient_member_id = $2
+             and subject_type = 'goal' and rule_key = 'checkin.due'
+             and suppressed_reason = 'ceiling') as rows,
+         (select count(*)::int from notifications n
+            join goals g on g.id = n.subject_id
+           where n.workspace_id = $1 and n.recipient_member_id = $2) as items`,
+      [workspaceId, ownerMemberId],
+    );
+    return rows[0];
+  };
+
+  const runAtHour = async (hour: number) => {
+    const wb = await workerDb();
+    const at = new Date(`${dueOn}T00:00:00Z`);
+    at.setUTCHours(hour);
+    await callAction({ pool: wb.appPool, ...context() }, "agents.runChampion", {
+      now: at.toISOString(),
+    });
+  };
+
+  it("has one held row and one inbox item after a day of hourly runs, and one more row when the step rises", async () => {
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update workspace_members set quiet_hours = null where workspace_id = $1",
+      [workspaceId],
+    );
+    // No summary to wait for, so what is held goes to the inbox at once.
+    await wb.admin.query(
+      `insert into notification_settings (id, workspace_id, member_id, daily_summary)
+       values (gen_random_uuid(), $1, $2, false)`,
+      [workspaceId, ownerMemberId],
+    );
+    // Well past the ceiling, about other subjects.
+    await wb.admin.query(
+      `insert into nudges
+         (id, workspace_id, kind, subject_type, subject_id,
+          recipient_member_id, rule_key, channel, scheduled_for, sent_at)
+       select gen_random_uuid(), $1, 'rhythm', 'goal', gen_random_uuid(), $2,
+              'checkin.due', 'in_app', $3::timestamptz, $3::timestamptz
+         from generate_series(1, 10)`,
+      [workspaceId, ownerMemberId, `${dueOn}T00:00:00Z`],
+    );
+
+    for (let hour = 0; hour < 24; hour += 1) {
+      await runAtHour(hour);
+    }
+    expect(await held()).toEqual({ rows: 1, items: 1 });
+
+    // Put the recorded step one lower, so the next run stands above it.
+    await wb.admin.query(
+      `update nudges set escalation_step = escalation_step - 1
+        where workspace_id = $1 and suppressed_reason = 'ceiling'`,
+      [workspaceId],
+    );
+    await runAtHour(23);
+    // The new row is on record, and the unread item still covers the goal.
+    expect(await held()).toEqual({ rows: 2, items: 1 });
+  });
 });
 
 describe("the cost cap", () => {

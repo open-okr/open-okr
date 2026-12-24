@@ -314,6 +314,59 @@ describe("who a comment tells", () => {
     expect(await notified(ownerMemberId)).toEqual([]);
   });
 
+  const digests = async () => {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query<{ member: string }>(
+      `select payload->>'memberId' as member from outbox
+        where topic = 'notification.digest' order by created_at`,
+    );
+    return rows.map((row) => row.member);
+  };
+
+  it("mails a mention at once, and once: the next comment is a watcher's", async () => {
+    const wb = await workerDb();
+    const goalId = await createGoal();
+    const comment = (body: RichTextDocument) =>
+      callAction({ pool: wb.appPool, ...context() }, "comments.create", {
+        subjectType: "goal",
+        subjectId: goalId,
+        body,
+      });
+    await comment(mentioning(secondMemberId, "can you take this?"));
+    expect(await digests()).toEqual([secondMemberId]);
+
+    // The subscription the mention made must not turn later news into mentions.
+    await comment(richText("Thanks, all sorted"));
+    expect((await notified(secondMemberId)).map((row) => row.reason)).toEqual([
+      "mentioned",
+      "joined",
+    ]);
+    expect(await digests()).toEqual([secondMemberId]);
+  });
+
+  it("sends nothing for a mention kept in the product, or with the setting off", async () => {
+    const wb = await workerDb();
+    const goalId = await createGoal();
+    const mention = () =>
+      callAction({ pool: wb.appPool, ...context() }, "comments.create", {
+        subjectType: "goal",
+        subjectId: goalId,
+        body: mentioning(secondMemberId, "a word?"),
+      });
+    const settings = (input: Record<string, unknown>) =>
+      callAction(
+        { pool: wb.appPool, ...context(SECOND) },
+        "notifications.updateSettings",
+        input,
+      );
+    await settings({ routing: { mentioned: "app" } });
+    await mention();
+    await settings({ routing: {}, mentionImmediate: false });
+    await mention();
+    expect(await notified(secondMemberId)).toHaveLength(2);
+    expect(await digests()).toEqual([]);
+  });
+
   it("tells the people already in the conversation about the next comment", async () => {
     const wb = await workerDb();
     const goalId = await createGoal();

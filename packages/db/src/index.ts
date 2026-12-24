@@ -13,6 +13,7 @@ export {
 // Exported so the application's own test can open what it sealed, through
 // the reader a sign-in uses (completeness review L-11).
 export { sealAccountTokens } from "./data-changes/0011_seal_account_tokens.ts";
+export { REASON_OF_RULE } from "./data-changes/0041_reminder_reasons.ts";
 export {
   APPEND_ONLY_TABLES,
   type GrantOptions,

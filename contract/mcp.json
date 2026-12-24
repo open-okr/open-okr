@@ -1978,7 +1978,9 @@
               "support_request",
               "support_ended",
               "connection_ended",
-              "self_deleted"
+              "self_deleted",
+              "session",
+              "reminder"
             ],
             "description": "One line on why, where the workspace asks for one."
           },
@@ -2148,7 +2150,9 @@
                 "support_request",
                 "support_ended",
                 "connection_ended",
-                "self_deleted"
+                "self_deleted",
+                "session",
+                "reminder"
               ]
             },
             "additionalProperties": {

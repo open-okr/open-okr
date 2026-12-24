@@ -22,7 +22,7 @@ import {
   nudges,
   type WorkspaceTx,
 } from "@openokr/db";
-import { trigger } from "@openokr/method";
+import { CEILING_CARRIER, trigger } from "@openokr/method";
 import { and, asc, desc, eq, isNotNull, isNull, lte } from "drizzle-orm";
 import { buildMessage } from "../channels/builder.ts";
 import type { ChannelProviderKey } from "../channels/capabilities.ts";
@@ -42,11 +42,14 @@ import { primaryChannelSchema } from "../settings/registry.ts";
 import { defaultMetrics, METRIC } from "../telemetry/recorder.ts";
 import { blockerDraft, isBlockerRule } from "./blocker-card.ts";
 import { releaseHeldInTx } from "./held.ts";
+import { inboxReasonFor } from "./inbox-reason.ts";
 import { nudgeDraft } from "./message.ts";
 
 export interface DeliveryResult {
   /** Nudges stamped as sent on this pass. */
   readonly delivered: number;
+  /** Queued rows this pass wrote to: sent, deferred or switched off. */
+  readonly touched: number;
   /** Of those, the ones that went to a provider rather than in-app only. */
   readonly toChannel: number;
   /**
@@ -58,7 +61,13 @@ export interface DeliveryResult {
 }
 
 /** The trigger key §6.4 gives the morning summary. */
-const DAILY_DIGEST_RULE = "digest.daily";
+const DAILY_DIGEST_RULE = CEILING_CARRIER;
+
+/**
+ * Sent to a dormant member all the same (§11): it follows a session somebody
+ * closed, so an abandoned workspace never sends one.
+ */
+const WEEKLY_DIGEST_RULE = "digest.weekly";
 
 /**
  * The morning summary's own message: the member's own unread rows (P6-G01b).
@@ -224,6 +233,8 @@ export async function deliverDueNudges(
      * so a rename reaches the next nudge. Absent says "OpenOKR".
      */
     readonly instanceName?: string;
+    /** Idle days of each dormant member (`dormantMembersInTx`). */
+    readonly dormant?: ReadonlyMap<string, number>;
   },
 ): Promise<DeliveryResult> {
   const named = input.instanceName ? { instanceName: input.instanceName } : {};
@@ -248,6 +259,8 @@ export async function deliverDueNudges(
         eq(nudges.workspaceId, input.workspaceId),
         isNull(nudges.sentAt),
         isNull(nudges.suppressedReason),
+        // Settled while it waited: the check-in it asks for is published (Q10).
+        isNull(nudges.actedAt),
         lte(nudges.scheduledFor, input.now),
       ),
     )
@@ -255,7 +268,7 @@ export async function deliverDueNudges(
     .limit(input.limit ?? 200);
 
   if (due.length === 0) {
-    return { delivered: 0, toChannel: 0, unreachable: [] };
+    return { delivered: 0, touched: 0, toChannel: 0, unreachable: [] };
   }
 
   const memberIds = [...new Set(due.map((row) => row.recipientMemberId))];
@@ -316,7 +329,22 @@ export async function deliverDueNudges(
       continue;
     }
 
-    const delivery = resolveDelivery({
+    const idleDays = input.dormant?.get(row.recipientMemberId);
+    if (idleDays !== undefined && row.ruleKey === DAILY_DIGEST_RULE) {
+      // Queued while they were still active, and due now that they are not.
+      // openokr:allow-mutation: the calling Operation's own transaction.
+      await tx
+        .update(nudges)
+        .set({ suppressedReason: "dormant", updatedAt: input.now })
+        .where(activeOnly(nudges, eq(nudges.id, row.id)));
+      metrics.count(METRIC.nudgesTotal, {
+        rule: row.ruleKey,
+        outcome: "dormant",
+      });
+      continue;
+    }
+
+    const routed = resolveDelivery({
       member,
       // An escalation past the owner is what earns a quiet hour, and the
       // ladder position is what says so. Step 3 is where §6.3 widens.
@@ -325,6 +353,17 @@ export async function deliverDueNudges(
       channelOverride: overrides.get(row.ruleKey) ?? null,
       now: input.now,
     });
+    // A dormant member keeps the inbox row and loses mail and chat (§11).
+    const delivery =
+      idleDays !== undefined &&
+      row.ruleKey !== WEEKLY_DIGEST_RULE &&
+      routed.channel !== "in_app"
+        ? {
+            ...routed,
+            channel: "in_app" as const,
+            fallbackReason: `Held from mail and chat: no activity for ${idleDays} days`,
+          }
+        : routed;
 
     if (delivery.sendAt.getTime() > input.now.getTime()) {
       // Still inside the member's night. Pushed to the window's edge and left
@@ -346,7 +385,7 @@ export async function deliverDueNudges(
       continue;
     }
 
-    if (delivery.fallbackReason) {
+    if (delivery.fallbackReason && idleDays === undefined) {
       unreachable.add(member.memberId);
       // A fixed word and the channel it landed on. The reason itself is a
       // sentence naming a provider, and since a rule's own channel can fail
@@ -372,10 +411,8 @@ export async function deliverDueNudges(
       // of them is a subject the access getter can resolve.
       subjectType: row.subjectType,
       subjectId: row.subjectId,
-      // One reason across every cadence. The inbox is a list of obligations,
-      // not a taxonomy of clocks; the rule key on the nudge row says which
-      // trigger fired.
-      reason: "check_in",
+      // The chip and the filter follow the rule's family (agents.md §17).
+      reason: inboxReasonFor(row.ruleKey),
       channel: delivery.channel,
       sentAt: input.now,
     });
@@ -550,6 +587,7 @@ export async function deliverDueNudges(
 
   return {
     delivered: delivered.length,
+    touched: due.length,
     toChannel,
     unreachable: [...unreachable],
   };

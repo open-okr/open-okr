@@ -236,6 +236,8 @@ const REASON_SUMMARIES: Readonly<Record<string, string>> = {
   // instance, and the profile it links to lists it for whoever may see it.
   self_deleted:
     "A member deleted their account. What they owned now needs an owner.",
+  session: "A reminder about this session.",
+  reminder: "A reminder is waiting for you.",
 };
 
 /**

@@ -506,6 +506,32 @@ describe("the quality pass, with no provider configured", () => {
     expect(result.ruleKeys).toEqual([]);
   });
 
+  it("records an empty run only when a person started it", async () => {
+    const wb = await workerDb();
+    const trail = async () =>
+      (
+        await wb.admin.query(
+          `select (select count(*) from agent_runs)::int as runs,
+                  (select count(*) from activities)::int as activities,
+                  (select count(*) from audit_events)::int as audits,
+                  (select count(*) from outbox)::int as outbox`,
+        )
+      ).rows[0];
+    const before = await trail();
+
+    const scheduled = await callAction(
+      { pool: wb.appPool, workspaceId, actor: { kind: "system" } },
+      "agents.runCoach",
+      {},
+    );
+    expect(scheduled.runId).toBeNull();
+    expect(await trail()).toEqual(before);
+
+    const manual = (await runCoach()) as { runId: string | null };
+    expect(manual.runId).not.toBeNull();
+    expect((await trail()).runs).toBe(before.runs + 1);
+  });
+
   it("records the run under its own trigger, separate from the Champion's", async () => {
     const goal = await createGoal("Become the preferred platform for teams");
     await addKeyResult(goal.id, "Monthly active teams", "lagging");

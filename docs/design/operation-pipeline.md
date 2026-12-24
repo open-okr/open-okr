@@ -11,10 +11,15 @@ Authority: TECHNICAL-PLAN.md §8.1 layer 3, §8.2, §14, §4.1, §4.11.
 | Guarantee | How |
 |---|---|
 | No partial writes | One transaction covers the change, the activity row, the audit row and the outbox rows |
-| The audit trail cannot drift from state | `execute` must return its audit row for the operation to compile |
+| The audit trail cannot drift from state | `execute` must return its audit row, or `unchanged: true`, for the operation to compile |
 | A side effect never fires for a rolled-back write | Side effects are outbox rows in the same transaction; the relay reads committed rows only |
 | A write cannot skip the pipeline | The boundary lint fails a Drizzle mutation outside an operation |
 | History cannot be quietly edited | Append-only grants, an append-only trigger, and a per-workspace hash chain |
+
+**An operation that changed nothing records nothing.** It returns its result
+with `unchanged: true` and no activity, audit row or outbox row. A sweep that
+found nothing is the usual case. The marker is what tells this apart from a
+forgotten audit row.
 
 ## Decision 1: authorisation runs inside the write transaction
 

@@ -244,6 +244,18 @@ describe("how it ends without a token", () => {
     expect(result.err).toBe("That login expired.");
   });
 
+  // A login the instance has purged answers as an unknown code.
+  it("ends on a code the instance no longer knows", async () => {
+    const message =
+      "That is not a login this instance is waiting on. Start another one.";
+    polls = [
+      { status: 400, body: { error: { code: "invalid_grant", message } } },
+    ];
+    const result = await login();
+    expect(result.code).toBe(1);
+    expect(result.err).toBe(message);
+  });
+
   it("carries the instance's refusal to start one at all", async () => {
     startAnswer = {
       status: 429,

@@ -1,6 +1,7 @@
 // An acknowledgement obligation is not an invitation, a join, a mention or a
 // role change (P3-T07). `review` is the reviewer's own obligation, which the
-// review inbox filters on; `check_in` is the fan-out to subscribers.
+// review inbox filters on; `check_in` is a reminder or a fan-out about a
+// check-in.
 export const NOTIFICATION_REASONS = [
   "invited",
   "joined",
@@ -17,6 +18,11 @@ export const NOTIFICATION_REASONS = [
   // Release 0.8.0, migration 0167. A member deleted their own account, to the
   // workspace's administrators and their manager (account-deletion.md §5).
   "self_deleted",
+  // Release 0.12.0 H4, migration 0184. A nudge about a session, and a nudge
+  // that is not about a check-in, a review or a session: a blocker, a KPI, a
+  // cycle (agents.md §17).
+  "session",
+  "reminder",
 ] as const;
 export type NotificationReason = (typeof NOTIFICATION_REASONS)[number];
 

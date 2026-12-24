@@ -111,6 +111,18 @@ afterAll(async () => {
   await wb.close();
 });
 
+/** What a run that changed nothing must leave untouched. */
+async function recorded() {
+  const wb = await workerDb();
+  const { rows } = await wb.admin.query(
+    `select (select count(*) from activities where workspace_id = $1)::int as activities,
+            (select count(*) from audit_events where workspace_id = $1)::int as audit,
+            (select count(*) from outbox where workspace_id = $1)::int as outbox`,
+    [workspaceId],
+  );
+  return rows[0];
+}
+
 describe("a draft", () => {
   it("moves nothing: no value history, no cadence movement, no notification", async () => {
     const wb = await workerDb();
@@ -900,5 +912,24 @@ describe("the due list the walker reads", () => {
       { withinDays: 2 },
     );
     expect(closed.goals).toEqual([]);
+  });
+});
+
+describe("reopening a draft", () => {
+  it("records the first opening once and the second not at all", async () => {
+    const wb = await workerDb();
+    const open = () =>
+      callAction({ pool: wb.appPool, ...context() }, "goals.startCheckIn", {
+        goalId,
+      });
+
+    const start = await recorded();
+    await open();
+    const first = await recorded();
+    expect(first.activities).toBe(start.activities + 1);
+    expect(first.audit).toBe(start.audit + 1);
+
+    await open();
+    expect(await recorded()).toEqual(first);
   });
 });

@@ -483,8 +483,14 @@ export const sweepToolCalls = defineWriteAction({
         more = more || ratingsDeleted === TOOL_CALL_SWEEP_BATCH;
       }
 
+      const result = { deleted, ratingsDeleted, retentionDays, more };
+      // A sweep that removed neither calls nor ratings is not an event.
+      if (deleted === 0 && ratingsDeleted === 0) {
+        return { result, unchanged: true };
+      }
+
       return {
-        result: { deleted, ratingsDeleted, retentionDays, more },
+        result,
         activity: {
           kind: "connection.tool_calls_swept",
           subjectType: "workspace",

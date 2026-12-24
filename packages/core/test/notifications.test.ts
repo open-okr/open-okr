@@ -142,7 +142,7 @@ describe("notification settings default to TECHNICAL-PLAN §11's worked example"
 });
 
 describe("a mention delivers immediately when opted", () => {
-  it("creates an unbatched notification row for a mentioned, subscribed, access-holding member", async () => {
+  it("gives the mention a batch of its own, already claimed, with its mail enqueued", async () => {
     const member = await addMember("Member");
     const doc1 = randomUUID();
     await grantViewOnNewContext(member, doc1);
@@ -166,11 +166,9 @@ describe("a mention delivers immediately when opted", () => {
             memberId: member,
             reason: "mentioned",
           });
-          const recipients = await resolveRecipients(tx, {
-            workspaceId,
-            subjectType: "blob",
-            subjectId: doc1,
-          });
+          const recipients = [
+            { memberId: member, reason: "mentioned" as const },
+          ];
           const outcome = await notifyRecipients(tx, {
             workspaceId,
             subjectType: "blob",
@@ -191,12 +189,17 @@ describe("a mention delivers immediately when opted", () => {
     );
 
     const rows = await wb.admin.query(
-      "select reason, batch_id from notifications where recipient_member_id = $1",
+      `select n.reason, b.status, b.window_minutes,
+              (select count(*)::int from outbox o
+                where o.idempotency_key = 'notification.digest:' || b.id) as mails
+         from notifications n
+         left join notification_batches b on b.id = n.batch_id
+        where n.recipient_member_id = $1`,
       [member],
     );
-    expect(rows.rows).toHaveLength(1);
-    expect(rows.rows[0].reason).toBe("mentioned");
-    expect(rows.rows[0].batch_id).toBeNull();
+    expect(rows.rows).toEqual([
+      { reason: "mentioned", status: "sent", window_minutes: 0, mails: 1 },
+    ]);
   });
 });
 

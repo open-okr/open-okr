@@ -8,6 +8,7 @@ import { createAuth } from "../src/auth/auth.ts";
 import { PASSWORD_CHANGED_TOPIC } from "../src/auth/password-change.ts";
 import { derivedProviderId } from "../src/auth/sso.ts";
 import { DEMO_PERSONAS } from "../src/demo/personas.ts";
+import { serverTranslate } from "../src/i18n/catalogue.ts";
 import { dispatchOutbox } from "../src/outbox/handlers.ts";
 import { encryptSecret, parseKeyRing } from "../src/secrets/key-ring.ts";
 
@@ -140,6 +141,7 @@ beforeEach(async () => {
     sendResetPassword: async ({ url }) => {
       resetLinks.push(url);
     },
+    requestLanguage: async () => "ms",
   });
   cookie = await signUp(EMAIL);
 });
@@ -390,7 +392,13 @@ describe("a completed reset", () => {
       { userId, via: "reset", otherSessionsEnded: true, address: HERE },
     ]);
     expect(await queued()).toEqual([
-      expect.objectContaining({ userId, to: EMAIL, via: "reset" }),
+      // With the language of the page it was reset on, for the mail.
+      expect.objectContaining({
+        userId,
+        to: EMAIL,
+        via: "reset",
+        language: "ms",
+      }),
     ]);
   });
 });
@@ -572,6 +580,37 @@ describe("the notice the relay sends", () => {
     );
     expect(sent[0]?.text).toContain(`${BASE_URL}/forgot-password`);
     expect(sent[0]?.text).not.toContain(NEW_PASSWORD);
+  });
+
+  it("is written in the reset's language, then the person's, then the instance's", async () => {
+    const wb = await workerDb();
+    const userId = await userIdOf(EMAIL);
+    const payload = {
+      userId,
+      to: EMAIL,
+      via: "reset",
+      otherSessionsEnded: true,
+      at: new Date().toISOString(),
+    };
+    const subject = async (extra: Record<string, unknown> = {}) =>
+      (await deliver({ ...payload, ...extra })).sent[0]?.subject;
+    const english = "Your Northwind OKR password was reset";
+    expect(await subject()).toBe(english);
+
+    await wb.admin.query(
+      "update workspace_members set language = 'id' where user_id = $1",
+      [userId],
+    );
+    const indonesian = await subject();
+    expect(indonesian).toBe(
+      serverTranslate("id", "passwordChanged.subjectReset", {
+        instance: "Northwind OKR",
+      }),
+    );
+    expect(indonesian).not.toBe(english);
+    expect(await subject({ language: "en" })).toBe(english);
+    // A language nobody ships is no answer.
+    expect(await subject({ language: "tlh" })).toBe(indonesian);
   });
 
   it("is skipped when the account is gone", async () => {

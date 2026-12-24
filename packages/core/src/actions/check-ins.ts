@@ -42,6 +42,7 @@ import { resolveRhythm } from "../cycles/rhythm.ts";
 import { readRhythmRow, workspaceTimeZone } from "../cycles/service.ts";
 import { ADDRESS } from "../ids/address.ts";
 import { assertLegacyKeyFree, legacyKey } from "../imports/legacy.ts";
+import { settleCheckInRemindersInTx } from "../nudges/settle.ts";
 import { OperationError, type OperationTx } from "../operations/operation.ts";
 import { leavesOnInTx } from "../people/leave.ts";
 import { richTextSchema } from "../rich-text/field-schema.ts";
@@ -165,8 +166,15 @@ export const startCheckIn = defineWriteAction({
         authorMemberId: memberId,
       });
 
+      const result = { id: draft.checkInId, reopened: draft.reopened };
+      // The check-in page calls this on every render, so reopening a draft
+      // records nothing. Only the first opening is an event.
+      if (draft.reopened) {
+        return { result, unchanged: true };
+      }
+
       return {
-        result: { id: draft.checkInId, reopened: draft.reopened },
+        result,
         // A draft emits nothing, so the activity row records the act of opening
         // the composer rather than anything about the goal. `test.*` is not an
         // option here: this is a real product event, just a quiet one.
@@ -263,6 +271,13 @@ export const publishDraftedCheckIn = defineWriteAction({
         thresholds: rhythm.thresholds,
         now,
       });
+      if (published.periodAnswered) {
+        await settleCheckInRemindersInTx(tx, {
+          workspaceId,
+          goalId: published.goalId,
+          now,
+        });
+      }
 
       await recomputeForGoal(
         tx,
@@ -359,6 +374,13 @@ export const publishCheckIn = defineWriteAction({
         thresholds: rhythm.thresholds,
         now,
       });
+      if (published.periodAnswered) {
+        await settleCheckInRemindersInTx(tx, {
+          workspaceId,
+          goalId: published.goalId,
+          now,
+        });
+      }
 
       // Health rule 3 now has a status to read, so the recompute after this is
       // what turns a published `caution` into the goal's own health.
@@ -1482,7 +1504,7 @@ export const importValue = defineWriteAction({
         )
         .limit(1);
       if (existing) {
-        return { result: { created: false } };
+        return { result: { created: false }, unchanged: true };
       }
 
       // openokr:allow-mutation: the calling Operation's own transaction.

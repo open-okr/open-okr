@@ -38,6 +38,8 @@ export interface SemanticSweepResult {
   readonly found: number;
   /** True when no provider was available, so nothing was read or retired. */
   readonly skipped: boolean;
+  /** Findings this sweep retracted. */
+  readonly cleared?: number;
 }
 
 /**
@@ -180,10 +182,11 @@ export async function sweepSemanticInTx(
   }
 
   let found = 0;
+  let cleared = 0;
   for (const kind of SEMANTIC_KINDS) {
     const wanted = byKind.get(kind) ?? [];
     found += wanted.length;
-    await reconcileFindingsInTx(tx, {
+    cleared += await reconcileFindingsInTx(tx, {
       workspaceId: input.workspaceId,
       cycleId: input.cycleId,
       scope: "workspace",
@@ -197,5 +200,5 @@ export async function sweepSemanticInTx(
     });
   }
 
-  return { examined: rows.length, found, skipped: false };
+  return { examined: rows.length, found, cleared, skipped: false };
 }

@@ -295,7 +295,7 @@ From SS11 `cadence.nudgeDeduplicationHours` (24h) and the trigger catalogue.
 | Window | 1 nudge per subject per member per day (24h) |
 | Exception | An escalation step increase bypasses deduplication |
 | Volume ceiling | SS11 `cadence.nudgeCeilingPerWeek` (5 per member per week since P9-T19a-c-b; it was 10). Anything past it waits for the member's next daily digest, `digest.daily`, which is neither held by the ceiling nor counted against it |
-| Enforcement | The nudge engine checks before inserting. A suppressed nudge writes a suppression record with the reason |
+| Enforcement | The nudge engine checks before inserting. A suppressed nudge writes a suppression record with the reason, once in the window for the same rule, subject, recipient and reason unless the escalation step rises. A held nudge makes no inbox item while an unread item for that subject and recipient exists. Publishing the check-in a period owed settles its reminders (cadence-engine.md §4), and one still waiting is not sent |
 
 ## 6. Quiet hours
 
@@ -334,7 +334,7 @@ reads what actually shipped.
 | `sent_at` | timestamp, nullable | When it did. Two columns because quiet hours and batching move delivery without changing the decision, and one timestamp could not tell "held until morning" from "never sent" |
 | `acted_at` | timestamp, nullable | When the recipient did the thing it asked for. This is what makes a nudge measurable rather than merely countable |
 | `escalation_step` | smallint | 0 for non-escalating, 1+ for ladder |
-| `suppressed_reason` | string, nullable | `dedup`, `quiet_hours`, `snooze`, `disabled`, `ceiling`, `holiday`, `leave`. Null when it was sent. Each is a decision the product made rather than an accident, which is why they are recorded |
+| `suppressed_reason` | string, nullable | `dedup`, `quiet_hours`, `snooze`, `disabled`, `ceiling`, `holiday`, `leave`, `dormant`. Null when it was sent. Each is a decision the product made rather than an accident, which is why they are recorded |
 | `fallback_reason` | text, nullable | Why it went to a channel other than the one it was routed to (migration 0102) |
 | `snoozed_until` | timestamp, nullable | |
 | `proposal_id` | uuid, nullable | The proposal this nudge carries (migration 0040) |
@@ -368,8 +368,8 @@ days, and the sponsor at fourteen only where the workspace puts the sponsor
 in its ladders, each step recorded and visible to the champion.
 
 Given a burst of triggers on one subject, when the nudge engine runs, then
-only one nudge is produced per member per day, and the suppression record
-names the deduplication rule.
+only one nudge is produced per member per day, and one suppression record in
+the window names the deduplication rule.
 
 Given a workspace with AI off, when every trigger in the catalogue fires, then
 every deterministic trigger still fires and no AI-dependent trigger is
@@ -489,8 +489,11 @@ to be offered again.
 "a snooze never hides a review-inbox obligation", seen from the other side.
 
 **The run row is written before the work.** A proposal's `run_id` is not null, so
-a run inserting its own row last could not attach one. It is also more honest: a
-run that crashes now leaves a `running` row rather than nothing at all.
+a run inserting its own row last could not attach one. A scheduled run that then
+wrote nothing and spent nothing deletes its row in the same transaction, and
+records no activity, audit or outbox row. It answers `runId: null`. A run a
+person started keeps its row, and so does a cost cap halt. The whole run is one
+transaction, so a run that fails leaves no row.
 
 `nudges.run`, the hourly queue an administrator can call by hand, passes no run
 id and therefore proposes nothing. It is not an agent run and does not invent one
@@ -756,7 +759,7 @@ The tests are `packages/core/test/coach-mention.test.ts` and
 | Q9-2 | 14 days for everybody | 14 days or two check-in periods, whichever is longer | Two-weekly and monthly rhythms are valid (METHOD.md §7.1). At 14 days a person on time with a monthly check-in would have had the next reminder held |
 | Q9-3 | Every mail is held | The weekly digest is not | It is sent only when somebody closed a weekly session, so an abandoned workspace never sends one, and it is where a sponsor sees stale goals (METHOD.md §11) |
 
-**The code waits for one more "design approved", on these three rows and what follows from them.**
+**Agung approved the changed design on 23 December 2026.**
 
 It adds a METHOD.md §11 threshold and a migration, so it is designed first. METHOD.md is not edited until the code lands, because `pnpm method:check` compares the two.
 
@@ -786,7 +789,7 @@ The last row matters for the design. "Every channel but the inbox" cannot be a p
 | Q9-9 | **No new screen in this change.** The member's notification settings page shows one line when they are held: "Mail and chat are paused because you have not used OpenOKR for N days. Anything you do here resumes them." The line goes through the message catalogue | The member can see why mail stopped. An administrator sees the reason in the nudge volume view, which already lists reasons |
 | Q9-10 | **Agents and members with no person behind them** are already skipped by the digest (`kind = 'agent'`). Q7 covers the rest. This rule adds nothing for them | No overlap with Q7 |
 
-### 15.3 METHOD.md text (approved by Akmal on 23 December 2026, not applied yet)
+### 15.3 METHOD.md text (approved by Akmal on 23 December 2026)
 
 | Where | Approved text |
 |---|---|
@@ -796,12 +799,12 @@ The last row matters for the design. "Every channel but the inbox" cannot be a p
 
 `pnpm method:check` compares the §11 table against the registry, so both land in one change, with the code.
 
-### 15.4 Migration (described, not written)
+### 15.4 Migration (0183)
 
 | Part | Detail |
 |---|---|
 | Constraint | Drop and re-add `nudges_suppressed_reason_check` with `'dormant'` added to the list, as migration 0132 did for `leave`. Row-level security untouched. No new table |
-| Index | `activities (workspace_id, actor_member_id, at desc) where actor_kind = 'human'`, because the existing indexes are by time and by subject and the sweep asks per member. On a large `activities` table this may need `create index concurrently`, which cannot run inside the migration transaction; the build decides and says which |
+| Index | `activities (workspace_id, actor_member_id, at desc) where actor_kind = 'human'`, because the existing indexes are by time and by subject and the sweep asks per member. Built as a plain `create index`: a migration runs in one transaction, and no earlier index was built concurrently. It blocks writes to `activities` while it builds |
 | Data change | None. Nothing is backfilled: dormancy is computed at sweep time |
 | Rolling upgrade | A 0.11 pod never writes `dormant`, and the wider check accepts every old value |
 | Also updated | `NUDGE_SUPPRESSION_REASONS` in `packages/db/src/schema/nudges.ts`, `SuppressionReason` in `packages/method/src/suppression.ts`, §7 of this document, DATABASE.md |
@@ -839,3 +842,116 @@ The last row matters for the design. "Every channel but the inbox" cannot be a p
 | D5 | Hold mail and chat for a member with no activity for some days? (answered) | a) After 14 days, every channel but the inbox, until they do anything. b) After 14 days go weekly, after 30 stop. c) Leave | **a)**, changed. Akmal, 23 December 2026: 14 days or two check-in periods, whichever is longer, and the weekly digest is not held |
 | Q9-Q1 | A member who only reads (signs in, looks, writes nothing, never opens an inbox item) leaves no trace inside the tenant and would be held | a) Accept it for now. b) Stamp a `last_seen_on` date on the member once a day on any signed-in page (a second column, a write on read) | **a)**, and revisit after one release of nudge volume data. Since W3, looking at a check-in draft that already exists leaves no row either. b) is a write on every read, which W3 is removing elsewhere |
 | Q9-Q2 | A member who reads the digest email every morning but never clicks would be held. Their email is their only use of the product | a) Accept: the inbox keeps everything and one click resumes it. b) Count a click on a link in a mail as activity (needs a tracked link, which the product does not have) | **a)**. Tracked links are a privacy decision of their own |
+
+## 16. The duplicate reminders already written (0.12.0 Q12)
+
+**Design approved by Agung on 23 December 2026**, with both open questions
+answered as recommended. It was designed first because it changes stored user data. Akmal decided the principle on 23 December 2026 (D6).
+Runs after Q3 and Q10, so no new duplicates arrive behind it.
+
+### 16.1 What it does
+
+A script for the data-change runner. Among unread inbox items made by a nudge,
+the newest in each group stays unread and the older ones get `read_at`.
+
+| Part | Detail |
+|---|---|
+| Rows considered | `notifications` with `nudge_id` set, `read_at` null, `deleted_at` null |
+| Group | Recipient, subject and rule family. See Q12-Q1 |
+| Subject and family | Read from the nudge the item points at, because items written before migration 0074 have no subject of their own |
+| Newest | By `created_at`, then `id` |
+| Snoozed items | Neither changed nor counted as the newest. The person asked to see them again |
+| Everything else | Untouched: mentions, comments, and any item with no nudge. No row is deleted |
+
+### 16.2 How it runs
+
+| Part | Detail |
+|---|---|
+| Tenant floor | Workspaces are listed through the read-only scan setting, then each is opened under its own `app.workspace_id`, as data change 0038 does |
+| Batches | 100 workspaces, resumed by workspace id |
+| A second run | Changes nothing: each group has one unread item left |
+| Activity | It writes no activity row, so Q9 does not read it as somebody being active |
+| The nudge row | `acted_at` is not set. Nobody acted |
+| When | With the other data changes at an upgrade. No migration requires it |
+| Reversal | None. The items stay in the inbox as read |
+
+### 16.3 Acceptance criteria
+
+- Given five unread check-in reminders about one objective for one person, then
+  the newest is unread and four are read.
+- Given the same for two people, then each keeps their own newest.
+- Given a mention and a comment about the same objective, then both stay unread.
+- Given an unread quality question and a newer check-in reminder about the same
+  objective, then both stay unread (Q12-Q1 a).
+- Given a snoozed reminder and an older unread one, then neither changes.
+- Given two workspaces, then neither affects the other.
+- Given a second run, then it reports 0 rows changed.
+- Given a member who left, whose items the script marked read, then they are
+  still dormant (§15).
+
+### 16.4 Open questions
+
+| # | Question | Options | Recommended |
+|---|---|---|---|
+| Q12-Q1 | D6 says "the newest for each subject". Different rules write about one objective: a late check-in, a quality question, a blocker | a) Keep the newest for each subject and rule family (the part of the rule key before the dot). b) Keep the newest for each subject only | **a)**. With b) a newer check-in reminder marks an unanswered quality question read, and the person never sees it |
+| Q12-Q2 | Mark the newest read too, where the objective has since been checked in or closed? | a) No. b) Yes | **a)**, as decided. The next publication settles it (Q10). A closed objective keeps one item at most |
+
+## 17. An inbox item says which kind of reminder it is (0.12.0 H4)
+
+Status: approved 23 December 2026 by Agung ("design approved H4"), built the
+same day. The plan row expected no design. It needed one, because the reasons
+are a check constraint, so a new one is a migration.
+
+### 17.1 What is wrong today
+
+`deliver.ts` and `held.ts` write `check_in` on every inbox item a nudge makes.
+So a session, blocker or KPI reminder carries the check-in chip, and the
+inbox's check-in filter lists all of them.
+
+### 17.2 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| H4-1 | Two new reasons, `session` and `reminder` | The row asks for the session one. One for each rule family would add seven chips and filters for rows that are rare |
+| H4-2 | One map from rule family to reason, used by both files | They cannot disagree |
+| H4-3 | Items already written are corrected by data change 0041 (§17.5). First decided the other way, changed by Agung on 23 December 2026 | The renamed chip made the old filing visible: an old KPI reminder read "Check-in" |
+| H4-4 | No notification preference changes | Routing by reason is read only for activity fan-out (`notifications/create.ts`). A nudge takes the member's primary channel |
+
+| Rule family | Reason |
+|---|---|
+| `checkin.*` | `check_in`, as today |
+| `ack.*` | `review`, which already means the reviewer's own obligation |
+| `session.*` | `session` |
+| Everything else | `reminder` |
+
+### 17.3 What moves with it
+
+| Part | Change |
+|---|---|
+| Migration | Widens `notifications_reason_check` and `subscriptions_reason_check`, as 0167 did. Row-level security untouched. The older items are data change 0041 (§17.5) |
+| Contract | The reason list of the notification actions gains two values, so `contract/*.json` is regenerated |
+| Inbox and digest mail | A chip label for each, through the catalogue in every language. In the mail both read amber, as obligations do |
+| Rolling upgrade | An older release has no label for the new values and falls back rather than failing. Confirmed: no action output is parsed at runtime (`callAction`, REST, the agent endpoint and the command line). The inbox shows the raw word as the chip and "Something happened here." only where the rule gives no sentence. The digest mail leaves the chip out |
+| Chip wording | The `check_in` chip read "Reminder", the word the new reason needs. It now reads the language's word for a check-in, in the inbox and the mail. In the mail, Italian, Malay and Arabic say "check-in reminder", because their word for a check-in is also the chip of `joined` |
+| Channels card | `session` and `reminder` get no routing row. A nudge never reads routing by reason, so the row would set nothing |
+
+### 17.4 Acceptance criteria
+
+- Given a session reminder, then its inbox item has the reason `session` and
+  the check-in filter does not list it.
+- Given a check-in reminder, then nothing changes.
+- Given an acknowledgement reminder, then the reason is `review`.
+- Given a blocker reminder held by the ceiling and released later, then the
+  reason is `reminder`, the same as one delivered at once.
+- Given every rule key in the catalogue, then the map returns a reason.
+- Given an item written before 0.12.0 by a KPI rule, when 0041 has run, then
+  its reason is `reminder`, and it is read or unread as before.
+
+### 17.5 Data change 0041
+
+Found in the browser on a copy of the demo data: 925 of 1,186 older items were
+filed as `check_in` by a rule that is not about a check-in. 0041 sets `reason`
+from the nudge's rule family, one workspace at a time inside its tenant
+setting. Nothing else moves, nothing is deleted, and an item with no nudge is
+left alone. No migration requires it. A second run changes 0 rows, and a test
+holds its families equal to the map the server uses.

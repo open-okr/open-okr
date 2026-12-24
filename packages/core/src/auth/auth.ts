@@ -351,6 +351,12 @@ export interface AuthOptions {
     url: string;
   }) => Promise<void>;
   /**
+   * The language of the request being answered, for a mail about it that the
+   * relay sends later. The web app reads its own cookie and the browser's
+   * languages. Absent, the mail uses the account's language.
+   */
+  readonly requestLanguage?: () => Promise<string | undefined>;
+  /**
    * Brute-force protection. On everywhere by default, including tests, so
    * the behaviour is exercised rather than assumed. Tests that are about
    * something else turn it off to stay independent of each other.
@@ -713,10 +719,14 @@ export function createAuth(options: AuthOptions) {
         // Somebody with brief access to the mailbox should not be able to
         // take the account in silence. Every session ended with it (D15 of
         // email-verification.md). Never throws.
+        const language = await options
+          .requestLanguage?.()
+          .catch(() => undefined);
         await recordPasswordChange(options.pool, {
           userId: user.id,
           via: "reset",
           otherSessionsEnded: true,
+          ...(language ? { language } : {}),
           address: authCallerAddress(request?.headers ?? new Headers()),
         });
         // **A completed reset confirms the address** (email-verification.md
@@ -808,7 +818,12 @@ export function createAuth(options: AuthOptions) {
         ) {
           return;
         }
+        // Nobody is signed in to ask, so the page's language is the person's.
+        const language = await options
+          .requestLanguage?.()
+          .catch(() => undefined);
         await queueVerificationLink(options.pool, {
+          ...(language ? { language } : {}),
           optional: optionalVerificationLinks,
           userId: user.id,
           to: user.email,

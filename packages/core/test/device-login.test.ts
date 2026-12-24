@@ -9,6 +9,7 @@ import {
   startDeviceAuthorisation,
 } from "../src/api/device.ts";
 import { hashApiToken, resolveApiToken } from "../src/api/tokens.ts";
+import { purgeSpentDeviceAuthorisations } from "../src/auth/device-authorisation-purge.ts";
 import { provisionWorkspaceForUser } from "../src/workspaces/provisioning.ts";
 
 /**
@@ -590,5 +591,89 @@ describe("the tenant floor", () => {
     // protocol has: the code is the capability. It is eight characters from a
     // thirty-one character alphabet and lives ten minutes.
     expect(started.userCode).toHaveLength(9);
+  });
+});
+
+describe("removing spent logins (agent-stdio.md §7.4)", () => {
+  const remaining = async () => {
+    const wb = await workerDb();
+    const { rows } = await wb.admin.query<{ n: number }>(
+      "select count(*)::int as n from device_authorisations",
+    );
+    return rows[0]?.n;
+  };
+
+  const purge = async () =>
+    purgeSpentDeviceAuthorisations((await workerDb()).appPool);
+
+  it("leaves a pending request and an approved one inside their ten minutes", async () => {
+    await start();
+    const approved = await start();
+    await approve(approved.userCode);
+
+    expect(await purge()).toBe(0);
+    expect(await remaining()).toBe(2);
+  });
+
+  it("removes rows consumed, denied and expired two hours ago", async () => {
+    const wb = await workerDb();
+    for (const column of ["consumed_at", "denied_at", "expires_at"]) {
+      const started = await start();
+      await wb.admin.query(
+        `update device_authorisations
+            set ${column} = now() - interval '2 hours'
+          where device_code_hash = $1`,
+        [hashDeviceCode(started.deviceCode)],
+      );
+    }
+
+    expect(await purge()).toBe(3);
+    expect(await remaining()).toBe(0);
+  });
+
+  it("leaves a row that expired 30 minutes ago", async () => {
+    const wb = await workerDb();
+    await start();
+    await wb.admin.query(
+      "update device_authorisations set expires_at = now() - interval '30 minutes'",
+    );
+
+    expect(await purge()).toBe(0);
+    expect(await remaining()).toBe(1);
+  });
+
+  it("keeps the token and the approval's audit event of a purged login", async () => {
+    const wb = await workerDb();
+    const started = await start();
+    await approve(started.userCode);
+    const token = tokenOf(
+      await pollDeviceAuthorisation(wb.appPool, {
+        deviceCode: started.deviceCode,
+        now: LATER,
+      }),
+      "rest",
+    );
+    await wb.admin.query(
+      "update device_authorisations set consumed_at = now() - interval '2 hours'",
+    );
+
+    expect(await purge()).toBe(1);
+    const resolved = await resolveApiToken(wb.appPool, {
+      raw: token,
+      audience: "rest",
+      now: LATER,
+    });
+    expect(resolved.kind).toBe("ok");
+    const audit = await wb.admin.query(
+      "select id from audit_events where workspace_id = $1 and action = 'tokens.approveDevice'",
+      [workspaceId],
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(
+      await pollDeviceAuthorisation(wb.appPool, {
+        deviceCode: started.deviceCode,
+        now: LATER,
+      }),
+    ).toEqual({ kind: "invalid" });
   });
 });

@@ -716,6 +716,8 @@ Daily, every two weeks and monthly are also valid check-in frequencies (§11). T
 
 A check-in may be posted on any day. One posted earlier than the cadence tolerance (§11) before its due date is an extra update: it moves health and progress, and the due date, its nudge and the blocker clock stay where they were, so the period is still owed. *Source:* OpenOKR default, decided after the OKRGoal UX review of October 2026.
 
+An objective's first check-in is counted from the day its cycle is running, not from the day it was written. A cycle is running once it has started and the objective's set is published (§2.2) or, where nobody publishes it, once the team publication window (§11) has closed. An objective written after that, or outside any cycle, is counted from the day it is written. *Source:* OpenOKR default.
+
 Keep check-ins forward-looking. Status lives in the product. The meeting is for decisions. *Source:* Wodtke: if only a third of the time is presentations "you are doing it right".
 
 ### 7.2 The weekly check-in, in four steps
@@ -764,6 +766,8 @@ A space marks its holiday periods. No check-in is due in them, nobody is nudged 
 Each member also has their own streak: the periods in a row in which they posted a check-in on a goal they own, by the same rule, shown on their check-in page. It is paused, not counted, while one of their goals reads on track with a key result flat past the divergence window (§3.5, §11), so a streak cannot be kept by re-entering the same number. *Source:* OpenOKR default, from the OKRGoal UX review of October 2026.
 
 A member marks their own leave, with a delegate. While they are away nobody nudges them, their reviews and acknowledgements go to the delegate, and a check-in on a goal they own is the delegate's to post, so their absence never breaks the space's streak. Leave never moves a role for good: that is a reassignment, recorded as one.
+
+A member who has done nothing in the workspace for that long (§11) is treated as away without a delegate for mail and chat. Their inbox still fills, and the ladder still escalates past them. Anything they do ends it.
 
 ### 7.5 Monthly review
 
@@ -1019,6 +1023,7 @@ Every numeric value the product enforces, computes with or fires on is a paramet
 | Blocker ladder | Owner reminded 1 day before the next check-in, coordinator when the check-in passes with the action open |
 | Nudge deduplication window | 1 nudge per subject per member per day unless the escalation step increases |
 | Nudge volume ceiling | 5 per member per week. Anything past the ceiling waits for the next digest |
+| Dormant member hold | 14 days without activity, or two check-in periods of the slowest rhythm among the objectives they own, where that is longer. Mail and chat wait until the member does anything; the inbox still fills. The weekly digest is not held |
 | Due-soon lead | 1 day before the anchor day |
 | Planning-open lead | 6 weeks before an annual cycle starts, 4 weeks before a quarterly |
 | Team publication window | 2 weeks after the cycle starts |

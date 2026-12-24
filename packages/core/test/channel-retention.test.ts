@@ -82,6 +82,18 @@ afterAll(async () => {
   await wb.close();
 });
 
+/** What a run that changed nothing must leave untouched. */
+async function recorded() {
+  const wb = await workerDb();
+  const { rows } = await wb.admin.query(
+    `select (select count(*) from activities where workspace_id = $1)::int as activities,
+            (select count(*) from audit_events where workspace_id = $1)::int as audit,
+            (select count(*) from outbox where workspace_id = $1)::int as outbox`,
+    [workspaceId],
+  );
+  return rows[0];
+}
+
 describe("retention is off unless somebody turns it on", () => {
   it("deletes nothing with nothing configured", async () => {
     // The test that matters most. "Not configured" must never mean "delete
@@ -277,5 +289,19 @@ describe("nudges and agent runs are never swept", () => {
       [workspaceId],
     );
     expect(after.rows[0]?.n).toBe(before.rows[0]?.n);
+  });
+});
+
+describe("an idle log sweep", () => {
+  it("records nothing when nothing is deleted", async () => {
+    const before = await recorded();
+
+    await callAction(
+      { pool: (await workerDb()).appPool, ...context() },
+      "channels.sweepMessageLog",
+      {},
+    );
+
+    expect(await recorded()).toEqual(before);
   });
 });
