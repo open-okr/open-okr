@@ -19,6 +19,7 @@ import {
 } from "../src/auth/account-deletion.ts";
 import { createAuth } from "../src/auth/auth.ts";
 import { DEMO_PERSONAS } from "../src/demo/personas.ts";
+import { serverTranslate } from "../src/i18n/catalogue.ts";
 import { runOperation } from "../src/operations/operation.ts";
 import { dispatchOutbox } from "../src/outbox/handlers.ts";
 import { provisionWorkspaceForUser } from "../src/workspaces/provisioning.ts";
@@ -430,6 +431,28 @@ describe("waiting", () => {
     expect((await runDueDeletions(pool, { now: dayBefore })).reminded).toBe(1);
     expect((await runDueDeletions(pool, { now: dayBefore })).reminded).toBe(0);
     expect(await queued(ACCOUNT_DELETION_TOMORROW_TOPIC)).toHaveLength(1);
+  });
+
+  it("mails in the person's language to the end, when no membership is left to read it from", async () => {
+    await (await admin()).query(
+      "update workspace_members set language = 'id' where user_id = $1",
+      [personId],
+    );
+    const words = (key: "tomorrowSubject" | "doneSubject") =>
+      serverTranslate("id", `deletion.${key}`, { instance: "OpenOKR" });
+    await ask();
+    expect((await mailed(ACCOUNT_DELETION_REQUESTED_TOPIC))?.subject).toMatch(
+      /akun/i,
+    );
+    const runsAt = (await request())?.runs_at as Date;
+    await runDueDeletions(pool, { now: new Date(runsAt.getTime() - DAY / 2) });
+    expect((await mailed(ACCOUNT_DELETION_TOMORROW_TOPIC))?.subject).toBe(
+      words("tomorrowSubject"),
+    );
+    await runDueDeletions(pool, { now: new Date(runsAt.getTime() + 60_000) });
+    expect((await mailed(ACCOUNT_DELETION_DONE_TOPIC))?.subject).toBe(
+      words("doneSubject"),
+    );
   });
 });
 

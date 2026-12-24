@@ -609,6 +609,29 @@ const confirmInvitedAddress: OutboxHandler = async (delivery, deps) => {
 };
 
 /**
+ * The language a mail about somebody's own account is written in
+ * (languages.md L-D17): the one its row carries, then the person's, then the
+ * instance's, then English. Never throws, because a mail in the wrong
+ * language is better than none.
+ */
+async function accountMailLanguage(
+  deps: OutboxHandlerDeps,
+  userId: string | null | undefined,
+  payload: Readonly<Record<string, unknown>> = {},
+): Promise<string> {
+  const carried = asString(payload.language);
+  if (isShippedLocale(carried)) {
+    return carried;
+  }
+  const own = userId
+    ? await languageForAccount(deps.pool, userId).catch(() => undefined)
+    : undefined;
+  return (
+    own ?? (await resolveInstanceDefaultLanguage(deps.pool).catch(() => "en"))
+  );
+}
+
+/**
  * Sends one link that confirms an email address (docs/design/
  * email-verification.md D5, plan 0.8.0 S3).
  *
@@ -661,9 +684,7 @@ const sendVerificationLink: OutboxHandler = async (delivery, deps) => {
     return;
   }
 
-  const language = await resolveInstanceDefaultLanguage(deps.pool).catch(
-    () => "en",
-  );
+  const language = await accountMailLanguage(deps, userId, delivery.payload);
   const built = verifyEmailMail({
     instanceName: instanceNameOr(deps.instanceName),
     locale: mailLocale(language),
@@ -716,13 +737,7 @@ const sendPasswordChanged: OutboxHandler = async (delivery, deps) => {
     return;
   }
 
-  // The reset's own request, then the person's language, then the instance's
-  // (languages.md L-D17).
-  const asked = asString(delivery.payload.language);
-  const language = isShippedLocale(asked)
-    ? asked
-    : ((await languageForAccount(deps.pool, userId).catch(() => undefined)) ??
-      (await resolveInstanceDefaultLanguage(deps.pool).catch(() => "en")));
+  const language = await accountMailLanguage(deps, userId, delivery.payload);
   const built = passwordChangedMail({
     instanceName: instanceNameOr(deps.instanceName),
     locale: mailLocale(language),
@@ -864,9 +879,7 @@ const sendChangeEmailLink: OutboxHandler = async (delivery, deps) => {
     return;
   }
 
-  const language = await resolveInstanceDefaultLanguage(deps.pool).catch(
-    () => "en",
-  );
+  const language = await accountMailLanguage(deps, userId);
   const built = changeEmailMail({
     instanceName: instanceNameOr(deps.instanceName),
     locale: mailLocale(language),
@@ -907,9 +920,7 @@ const sendEmailChangeNotice: OutboxHandler = async (delivery, deps) => {
     return;
   }
 
-  const language = await resolveInstanceDefaultLanguage(deps.pool).catch(
-    () => "en",
-  );
+  const language = await accountMailLanguage(deps, userId);
   const built = emailChangeNoticeMail({
     instanceName: instanceNameOr(deps.instanceName),
     locale: mailLocale(language),
@@ -940,9 +951,14 @@ const sendEmailChangeTaken: OutboxHandler = async (delivery, deps) => {
     deps.onSkipped?.(delivery, "no mail transport is configured");
     return;
   }
-  const language = await resolveInstanceDefaultLanguage(deps.pool).catch(
-    () => "en",
-  );
+  // The reader is whoever holds the address, not the person who asked.
+  const holder = await deps.pool
+    .query<{ id: string }>(
+      "select id from users where lower(email) = lower($1) limit 1",
+      [to],
+    )
+    .catch(() => undefined);
+  const language = await accountMailLanguage(deps, holder?.rows[0]?.id);
   const built = emailChangeTakenMail({
     instanceName: instanceNameOr(deps.instanceName),
     locale: mailLocale(language),
@@ -975,8 +991,10 @@ const sendDeletionMail =
       deps.onSkipped?.(delivery, "no mail transport is configured");
       return;
     }
-    const language = await resolveInstanceDefaultLanguage(deps.pool).catch(
-      () => "en",
+    const language = await accountMailLanguage(
+      deps,
+      asString(delivery.payload.userId),
+      delivery.payload,
     );
     const common = {
       instanceName: instanceNameOr(deps.instanceName),

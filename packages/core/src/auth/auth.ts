@@ -818,7 +818,12 @@ export function createAuth(options: AuthOptions) {
         ) {
           return;
         }
+        // Nobody is signed in to ask, so the page's language is the person's.
+        const language = await options
+          .requestLanguage?.()
+          .catch(() => undefined);
         await queueVerificationLink(options.pool, {
+          ...(language ? { language } : {}),
           optional: optionalVerificationLinks,
           userId: user.id,
           to: user.email,
