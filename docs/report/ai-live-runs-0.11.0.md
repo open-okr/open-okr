@@ -28,6 +28,8 @@ Sets with a failure: `rewriteForRule`, `suggestParent`, `refineRecoveryTitle`, `
 
 **Reading:** the writing-language instruction does not hold every time on this model, worst for Indonesian and Malay. Fixing it is a change to the built-in prompts (`withWritingLanguage`), which B-Q3 and B-Q5 govern. Not fixed in 0.11.0.
 
+**Correction, 24 December 2026: the reading above does not hold.** The replies of that run were not kept, so it cannot be checked itself. It was repeated with every reply kept. All 21 language failures were replies in the right language, or a review with nothing to say. The check knew about ten common words per language and failed any reply without one, such as "Panggilan hari kedua berjalan baik". The check now fails a reply only when it reads more as English than as the language asked for. With it, 570 live replies gave one language failure, a real one: an English reason where Portuguese was asked for. No prompt was changed.
+
 ## B3: drafting benchmark baseline
 
 `pnpm ai:benchmark --provider openrouter --model openai/gpt-6-luna`, the 30 requests of B1. A pass is no check at Block or Warn, each check at the level a fresh workspace gives it.
