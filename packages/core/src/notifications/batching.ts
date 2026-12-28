@@ -77,3 +77,35 @@ export async function ensurePendingBatch<
     .limit(1);
   return (row as { id: string }).id;
 }
+
+/**
+ * A batch for one notification that does not wait: written as already claimed,
+ * so no drain picks it up and the caller enqueues its digest itself.
+ *
+ * Beside the pending batch rather than in it. The one-pending index leaves
+ * `sent` rows alone, and joining the pending batch would send the member's
+ * other news early.
+ */
+export async function createClaimedBatch<
+  TSchema extends Record<string, unknown> = Record<string, never>,
+>(
+  tx: AnyTx<TSchema>,
+  input: Omit<EnsurePendingBatchInput, "windowMinutes">,
+): Promise<string> {
+  const now = new Date();
+  // openokr:allow-mutation: called only from inside an Operation's execute,
+  // on the transaction that Operation opened.
+  const [created] = await tx
+    .insert(notificationBatches)
+    .values({
+      workspaceId: input.workspaceId,
+      memberId: input.memberId,
+      channel: input.channel,
+      status: "sent",
+      windowMinutes: 0,
+      sendAt: now,
+      sentAt: now,
+    })
+    .returning({ id: notificationBatches.id });
+  return (created as { id: string }).id;
+}

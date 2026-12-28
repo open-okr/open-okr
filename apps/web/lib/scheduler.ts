@@ -55,6 +55,7 @@ import {
   measureAllWorkspaces,
   outboxRetentionDays,
   purgeFinishedAgentSignInRequests,
+  purgeSpentDeviceAuthorisations,
   purgeStaleSignInAttempts,
   purgeWebhookDeliveries,
   recheckSSODomains,
@@ -142,7 +143,8 @@ export interface SchedulableWorkspace {
  * Not listed, because they are instance runs and never reach the workspace
  * loop this set guards: `auth.purgeSignInAttempts`,
  * `auth.purgeAgentSignInRequests` (a request has no workspace to be frozen
- * until it completes), and the other `instance: true` runs.
+ * until it completes), `auth.purgeDeviceAuthorisations` (the same), and the
+ * other `instance: true` runs.
  *
  * Skipped, because they write through an Operation the overlay refuses
  * (none of these names is a recovery action in `freeze.ts`): the agents,
@@ -191,6 +193,8 @@ export interface ScheduledRun {
     // Agent sign-in requests finished more than an hour ago (agent-sign-up.md
     // §3.2). They hold an encrypted address and nothing reads them after.
     | "auth.purgeAgentSignInRequests"
+    // Device logins spent more than an hour ago (agent-stdio.md §7).
+    | "auth.purgeDeviceAuthorisations"
     // Cache rows past their lifetime: one for each address that ever called a
     // rate-limited door, and one for each agent that said hello and never
     // signed in (agent-sign-up.md §7.2).
@@ -334,6 +338,14 @@ const SIGN_IN_PURGE_CRON = "30 4 * * *";
  */
 const AGENT_SIGN_IN_PURGE_JOB = "auth.purgeAgentSignInRequests";
 const AGENT_SIGN_IN_PURGE_CRON = "15 * * * *";
+
+/**
+ * The device logins' purge (agent-stdio.md §7, plan 0.12.0 W6). Hourly at five
+ * past. Instance-level for the same reason as the purge above, and the
+ * migration's key decides which rows go.
+ */
+const DEVICE_PURGE_JOB = "auth.purgeDeviceAuthorisations";
+const DEVICE_PURGE_CRON = "5 * * * *";
 
 /**
  * Expired cache rows (plan 0.12.0 S5). Hourly at five to, a minute no other
@@ -532,6 +544,12 @@ export const SCHEDULED_RUNS: readonly ScheduledRun[] = [
     job: AGENT_SIGN_IN_PURGE_JOB,
     action: "auth.purgeAgentSignInRequests",
     cron: AGENT_SIGN_IN_PURGE_CRON,
+    instance: true,
+  },
+  {
+    job: DEVICE_PURGE_JOB,
+    action: "auth.purgeDeviceAuthorisations",
+    cron: DEVICE_PURGE_CRON,
     instance: true,
   },
   {
@@ -788,6 +806,13 @@ async function runInstance(run: ScheduledRun): Promise<void> {
       log(
         `auth.purgeAgentSignInRequests removed ${purged} agent sign-in request(s)`,
       );
+    }
+    return;
+  }
+  if (run.action === "auth.purgeDeviceAuthorisations") {
+    const purged = await purgeSpentDeviceAuthorisations(getPool());
+    if (purged > 0) {
+      log(`auth.purgeDeviceAuthorisations removed ${purged} device login(s)`);
     }
     return;
   }

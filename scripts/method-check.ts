@@ -883,6 +883,7 @@ const SAID_IN_WORDS: Readonly<Record<string, Readonly<Record<number, string>>>> 
       6: "Saturday",
       7: "Sunday",
     },
+    "cadence.dormantAfter": { 2: "two" },
     "cadence.nudgeDeduplicationHours": { 24: "per day" },
     "scoring.closeTooSafeShare": { 0.75: "Three quarters" },
   };

@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { callAction } from "../src/actions/registry.ts";
 import { routeCommand } from "../src/channels/router.ts";
+import { releaseHeldInTx } from "../src/nudges/held.ts";
 import { nudgeDraft } from "../src/nudges/message.ts";
 import { parseKeyRing } from "../src/secrets/key-ring.ts";
 import { provisionWorkspaceForUser } from "../src/workspaces/provisioning.ts";
@@ -462,7 +463,7 @@ describe("a channel that cannot be reached", () => {
     expect(notices.filter((row) => row.sent_at !== null)).toHaveLength(1);
     expect(
       notices.filter((row) => row.suppressed_reason === "dedup"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
   });
 
   it("says nothing when the primary channel works", async () => {
@@ -849,5 +850,98 @@ describe("a check-in asked for and answered over WhatsApp", () => {
       now: new Date(`${dueOn}T09:05:00Z`),
     });
     expect(reply.text).toMatch(/How is it going/);
+  });
+});
+
+/**
+ * The chip on the inbox item follows the rule's family (agents.md §17, 0.12.0
+ * H4). Every nudge wrote `check_in`, so the check-in filter listed sessions
+ * and blockers too.
+ */
+describe("the reason on the inbox item", () => {
+  /** The reasons of the inbox items one rule made. */
+  const reasonsOf = async (ruleKey: string) => {
+    const wb = await workerDb();
+    const found = await wb.admin.query<{ reason: string }>(
+      `select n.reason from notifications n
+       join nudges g on g.id = n.nudge_id
+       where n.workspace_id = $1 and g.rule_key = $2`,
+      [workspaceId, ruleKey],
+    );
+    return found.rows.map((row) => row.reason);
+  };
+
+  /** A nudge row the next run delivers, or one the ceiling is holding. */
+  const addNudge = async (ruleKey: string, heldBy: "ceiling" | null) => {
+    const wb = await workerDb();
+    const added = await wb.admin.query<{ id: string }>(
+      `insert into nudges
+         (id, workspace_id, kind, subject_type, subject_id,
+          recipient_member_id, rule_key, channel, scheduled_for,
+          suppressed_reason)
+       values (gen_random_uuid(), $1, 'rhythm', 'goal', gen_random_uuid(), $2,
+               $3, 'in_app', $4, $5)
+       returning id`,
+      [workspaceId, ownerMemberId, ruleKey, `${dueOn}T08:00:00Z`, heldBy],
+    );
+    return added.rows[0]?.id as string;
+  };
+
+  it("files a session reminder apart from the check-ins", async () => {
+    const wb = await workerDb();
+    const owner = { pool: wb.appPool, ...context() };
+    const spaces = (await callAction(owner, "spaces.list", {})) as {
+      id: string;
+    }[];
+    const cycle = await callAction(owner, "cycles.current", {
+      mode: "quarterly",
+    });
+    const session = (await callAction(owner, "sessions.create", {
+      spaceId: spaces[0]?.id as string,
+      cycleId: cycle?.id as string,
+      kind: "weekly",
+      title: "Weekly check-in",
+      scheduledFor: "2026-09-07T09:00:00Z",
+      facilitatorId: ownerMemberId,
+    })) as { id: string };
+
+    await callAction(owner, "agents.runChampion", {
+      now: "2026-09-06T15:00:00Z",
+      cadence: "weekly",
+    });
+
+    expect(await reasonsOf("session.due_soon")).toEqual(["session"]);
+    const checkIns = await callAction(owner, "notifications.list", {
+      reason: "check_in",
+    });
+    expect(checkIns.map((row) => row.subjectId)).not.toContain(session.id);
+  });
+
+  it("keeps a check-in reminder as a check-in", async () => {
+    await runAt(`${dueOn}T09:00:00Z`);
+    expect(await reasonsOf("checkin.due")).toEqual(["check_in"]);
+  });
+
+  it("files an acknowledgement reminder with the reviews", async () => {
+    await addNudge("ack.owed", null);
+    await runAt(`${dueOn}T09:00:00Z`);
+    expect(await reasonsOf("ack.owed")).toEqual(["review"]);
+  });
+
+  it("gives a held blocker reminder the reason a delivered one has", async () => {
+    const wb = await workerDb();
+    await addNudge("blocker.escalated", null);
+    await runAt(`${dueOn}T09:00:00Z`);
+    const held = await addNudge("blocker.warning", "ceiling");
+    await withWorkspace(drizzle(wb.appPool), workspaceId, (tx) =>
+      releaseHeldInTx(tx, {
+        workspaceId,
+        memberId: ownerMemberId,
+        now: new Date(`${dueOn}T10:00:00Z`),
+        nudgeIds: [held],
+      }),
+    );
+    expect(await reasonsOf("blocker.escalated")).toEqual(["reminder"]);
+    expect(await reasonsOf("blocker.warning")).toEqual(["reminder"]);
   });
 });

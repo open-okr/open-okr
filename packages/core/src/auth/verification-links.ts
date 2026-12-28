@@ -199,6 +199,8 @@ export async function queueVerificationLink(
     readonly reason: VerificationReason;
     /** Worded as optional, nothing waiting on it (plan 0.8.0 S4). */
     readonly optional?: boolean;
+    /** The language of the page that asked (languages.md L-D17). */
+    readonly language?: string;
   },
 ): Promise<void> {
   try {
@@ -213,6 +215,7 @@ export async function queueVerificationLink(
         ).toISOString(),
         reason: link.reason,
         ...(link.optional ? { optional: true } : {}),
+        ...(link.language ? { language: link.language } : {}),
       },
       idempotencyKey: `${VERIFY_EMAIL_TOPIC}:${createHash("sha256").update(link.token).digest("hex")}`,
     });

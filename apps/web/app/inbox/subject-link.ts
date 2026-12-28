@@ -68,6 +68,8 @@ export const REASON_FALLBACK_KEYS: Readonly<Record<string, string>> = {
   support_ended: "inbox.fallback.supportEnded",
   connection_ended: "inbox.fallback.connectionEnded",
   self_deleted: "inbox.fallback.selfDeleted",
+  session: "inbox.fallback.session",
+  reminder: "inbox.fallback.reminder",
 };
 
 export const REASON_LABEL_KEYS: Readonly<Record<string, string>> = {
@@ -81,4 +83,6 @@ export const REASON_LABEL_KEYS: Readonly<Record<string, string>> = {
   support_ended: "inbox.reason.supportEnded",
   connection_ended: "inbox.reason.connectionEnded",
   self_deleted: "inbox.reason.selfDeleted",
+  session: "inbox.reason.session",
+  reminder: "inbox.reason.reminder",
 };

@@ -84,6 +84,7 @@ import { resolveDraftLanguageInTx } from "../settings/member-language.ts";
 import { resolveCoordinator } from "../spaces/roles.ts";
 import { releaseHeldInTx } from "./held.ts";
 
+import { canReceiveNudge } from "./recipients.ts";
 /**
  * A change the agent would make, offered rather than made (P4-T05c-a).
  *
@@ -202,13 +203,21 @@ export async function memberForRole(
   if (!goal.spaceId) {
     return null;
   }
+  // A holder who cannot receive is skipped before the role is resolved, so the
+  // coordinator falls back to the manager.
   const holders = await tx
     .select({
       memberId: spaceMembers.memberId,
       role: spaceMembers.role,
     })
     .from(spaceMembers)
-    .where(activeOnly(spaceMembers, eq(spaceMembers.spaceId, goal.spaceId)))
+    .innerJoin(workspaceMembers, eq(workspaceMembers.id, spaceMembers.memberId))
+    .where(
+      and(
+        activeOnly(spaceMembers, eq(spaceMembers.spaceId, goal.spaceId)),
+        activeOnly(workspaceMembers, canReceiveNudge()),
+      ),
+    )
     .orderBy(asc(spaceMembers.createdAt));
 
   if (role === "coordinator") {
@@ -228,7 +237,22 @@ export async function memberForRole(
     .from(cycles)
     .where(activeOnly(cycles, eq(cycles.id, goal.cycleId)))
     .limit(1);
-  return cycle?.sponsorId ?? null;
+  if (!cycle?.sponsorId) {
+    return null;
+  }
+  // Checked here so a blocker is never recorded as escalated to somebody the
+  // nudge is then dropped for.
+  const [sponsor] = await tx
+    .select({ id: workspaceMembers.id })
+    .from(workspaceMembers)
+    .where(
+      activeOnly(
+        workspaceMembers,
+        and(eq(workspaceMembers.id, cycle.sponsorId), canReceiveNudge()),
+      ),
+    )
+    .limit(1);
+  return sponsor?.id ?? null;
 }
 
 /**
@@ -262,7 +286,7 @@ async function peerFor(
     .where(
       and(
         activeOnly(spaceMembers, eq(spaceMembers.spaceId, goal.spaceId)),
-        eq(workspaceMembers.status, "active"),
+        canReceiveNudge(),
       ),
     )
     .orderBy(asc(spaceMembers.createdAt));
@@ -450,6 +474,9 @@ export async function dueCheckInNudges(
     return answer;
   };
 
+  // Who a step can reach at all, so an empty rung is not called an escalation.
+  const receivers = await nudgeRecipientIds(tx, input.workspaceId);
+
   const due: DueNudge[] = [];
   for (const row of rows) {
     const goal = reviewersOff ? { ...row, reviewerId: null } : row;
@@ -470,14 +497,59 @@ export async function dueCheckInNudges(
     if (step.step === null) {
       continue;
     }
-    const ruleKey = RULE_FOR_STEP[step.step];
+    // Resolved once: the step and the recipients ask about the same roles.
+    const holders = new Map<EscalationRole, string | null>();
+    const holderOf = async (role: EscalationRole): Promise<string | null> => {
+      if (!holders.has(role)) {
+        holders.set(
+          role,
+          role === "peer"
+            ? await peerFor(tx, input, goal)
+            : await memberForRole(tx, goal, role),
+        );
+      }
+      return holders.get(role) ?? null;
+    };
+
+    // Steps up to 2 are the owner's own. A higher one counts only when it
+    // reaches somebody no lower one did: a step is exempt from deduplication,
+    // so an empty one reminds the owner again and calls it an escalation.
+    // The rungs are read off `escalation` day by day, so no day or target is
+    // restated here.
+    const ladder = input.thresholds["cadence.checkInLadderDays"];
+    const lastRung = Math.min(
+      past,
+      Math.max(grace + 1, ladder.coordinator, ladder.sponsor),
+    );
+    const reached = new Set([goal.championId]);
+    let toldStep = Math.min(step.step, 2);
+    for (let day = 1; day <= lastRung; day += 1) {
+      const rung = escalation(
+        day,
+        grace,
+        input.thresholds,
+        sponsorInLadders,
+        peerStep,
+      );
+      if (rung.step === null || rung.step < 3) {
+        continue;
+      }
+      for (const role of rung.targets) {
+        const memberId = await holderOf(role);
+        if (memberId && receivers.has(memberId) && !reached.has(memberId)) {
+          reached.add(memberId);
+          toldStep = rung.step;
+        }
+      }
+    }
+    const ruleKey = RULE_FOR_STEP[toldStep];
     if (!ruleKey || !isTriggerKey(ruleKey)) {
       // Loud rather than skipped. A rule key nothing defines is a defect in the
       // catalogue or in this map, and swallowing it would ship a nudge nobody
       // can trace back to a rule.
       throw new OperationError(
         "forbidden",
-        `Escalation step ${step.step} has no rule key the catalogue defines.`,
+        `Escalation step ${toldStep} has no rule key the catalogue defines.`,
       );
     }
 
@@ -507,10 +579,7 @@ export async function dueCheckInNudges(
         : null;
 
     for (const role of step.targets) {
-      const memberId =
-        role === "peer"
-          ? await peerFor(tx, input, goal)
-          : await memberForRole(tx, goal, role);
+      const memberId = await holderOf(role);
       if (!memberId) {
         continue;
       }
@@ -530,7 +599,7 @@ export async function dueCheckInNudges(
         // is the floor: it is the one channel a member cannot switch off,
         // because the review inbox is an obligation rather than a message.
         channel: "in_app",
-        escalationStep: step.step,
+        escalationStep: toldStep,
         // Urgency is a property of **this recipient**, not of the step.
         //
         // A champion at step 5 is still the champion being reminded about their
@@ -544,7 +613,8 @@ export async function dueCheckInNudges(
         // simulated month found.
         // A peer is offered a hand, not escalated to, so their quiet hours and
         // their weekly ceiling hold.
-        urgent: role !== "champion" && role !== "peer",
+        // An owner who also holds a higher role is still the owner.
+        urgent: role !== "peer" && memberId !== goal.championId,
         ...(holiday ? { onHoliday: true } : {}),
         // A pending draft for this due date rides on the nudge as it is, and
         // `recordProposalInTx` links it rather than writing a second one.
@@ -759,6 +829,8 @@ export async function recordNudgesInTx(
       readonly deliverAt?: Date;
     }[];
     readonly at: Date;
+    /** For the deduplication window, which also bounds held rows. */
+    readonly thresholds: ResolvedThresholds;
     /**
      * The agent run these proposals belong to (P4-T05c-a).
      *
@@ -809,6 +881,21 @@ export async function recordNudgesInTx(
             proposal: nudge.proposal,
           })
         : null;
+    // Held once in the window, or a member past the ceiling gains a row and an
+    // inbox item every hour. The proposal above is written either way: holding
+    // the message does not withdraw the change it offers.
+    if (
+      suppressedReason !== null &&
+      (await alreadyHeld(tx, {
+        workspaceId: input.workspaceId,
+        nudge,
+        reason: suppressedReason,
+        at: input.at,
+        windowHours: input.thresholds["cadence.nudgeDeduplicationHours"],
+      }))
+    ) {
+      continue;
+    }
     // openokr:allow-mutation: runs on the transaction the calling Operation
     // opened, so the nudge rows and that Operation's audit row commit together.
     const [row] = await tx
@@ -846,6 +933,15 @@ export async function recordNudgesInTx(
         held.push(row.id);
         heldFor.set(nudge.recipientMemberId, held);
       }
+      // The summary is what carries held messages into the inbox. With it held
+      // for dormancy they go in now, so the inbox still fills.
+      if (suppressedReason === "dormant") {
+        await releaseHeldInTx(tx, {
+          workspaceId: input.workspaceId,
+          memberId: nudge.recipientMemberId,
+          now: input.at,
+        });
+      }
     }
   }
 
@@ -874,6 +970,47 @@ export async function recordNudgesInTx(
     }
   }
   return written;
+}
+
+/**
+ * Whether this silence is already on record: the same rule, subject, recipient
+ * and reason inside the deduplication window, at this escalation step or a
+ * higher one. A step that rises is new and gets its own row.
+ */
+async function alreadyHeld(
+  tx: WorkspaceTx,
+  input: {
+    readonly workspaceId: string;
+    readonly nudge: DueNudge;
+    readonly reason: SuppressionReason;
+    readonly at: Date;
+    readonly windowHours: number;
+  },
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: nudges.id })
+    .from(nudges)
+    .where(
+      activeOnly(
+        nudges,
+        and(
+          eq(nudges.workspaceId, input.workspaceId),
+          eq(nudges.ruleKey, input.nudge.ruleKey),
+          eq(nudges.subjectType, input.nudge.subjectType),
+          eq(nudges.subjectId, input.nudge.subjectId),
+          eq(nudges.recipientMemberId, input.nudge.recipientMemberId),
+          eq(nudges.suppressedReason, input.reason),
+          gte(nudges.escalationStep, input.nudge.escalationStep),
+          // `scheduledFor` rather than `createdAt`: it carries the run's clock.
+          gt(
+            nudges.scheduledFor,
+            new Date(input.at.getTime() - input.windowHours * 3_600_000),
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /**
@@ -935,8 +1072,8 @@ async function recordProposalInTx(
   return row?.id ?? null;
 }
 
-/** Members who are active, so a suspended one is never nudged. */
-export async function activeMemberIds(
+/** The members who can receive a nudge (`canReceiveNudge`). */
+export async function nudgeRecipientIds(
   tx: WorkspaceTx,
   workspaceId: string,
 ): Promise<ReadonlySet<string>> {
@@ -946,10 +1083,7 @@ export async function activeMemberIds(
     .where(
       activeOnly(
         workspaceMembers,
-        and(
-          eq(workspaceMembers.workspaceId, workspaceId),
-          eq(workspaceMembers.status, "active"),
-        ),
+        and(eq(workspaceMembers.workspaceId, workspaceId), canReceiveNudge()),
       ),
     );
   return new Set(rows.map((row) => row.id));
@@ -1186,6 +1320,8 @@ export async function decideSuppression(
     readonly now: Date;
     readonly context: SuppressionContext;
     readonly thresholds: ResolvedThresholds;
+    /** Whether the recipient has stopped (`dormantMembersInTx`). */
+    readonly dormant?: boolean;
   },
 ): Promise<SuppressionReason | null> {
   const rule = input.context.rules.get(input.nudge.ruleKey);
@@ -1222,6 +1358,7 @@ export async function decideSuppression(
         input.context.sentThisWeek.get(input.nudge.recipientMemberId) ?? 0,
       onHoliday: input.nudge.onHoliday ?? false,
       onLeave: input.nudge.onLeave ?? false,
+      dormant: input.dormant ?? false,
     },
     input.thresholds,
   );

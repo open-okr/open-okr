@@ -35,7 +35,8 @@ const REASON_WORDS: Record<string, string> = {
   review: "watchControl.becauseReview",
   check_in: "watchControl.becauseCheckIn",
   // Plan 0.7.0. Inbox reasons rather than subscriptions: nothing subscribes a
-  // member with them, but every reason the table stores has its words here.
+  // member with them. `session` and `reminder` (0.12.0 H4) have no words here
+  // for the same cause, and a reason without words shows no sentence.
   support_request: "watchControl.becauseSupport",
   support_ended: "watchControl.becauseSupport",
   connection_ended: "watchControl.becauseConnection",

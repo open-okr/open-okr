@@ -40,6 +40,15 @@ export const SAME_AS_ENGLISH: Record<string, Record<string, string>> = {
   pt: {
     ...ENDONYMS,
     ...VENDOR_NAMES,
+    "admin.sample.kind.kpis.one": "A count and the abbreviation KPI.",
+    "admin.sample.kind.kpis.other": "A count and the abbreviation KPI.",
+    "admin.sample.kind.kpis.many": "A count and the abbreviation KPI.",
+    "admin.sample.kind.checkIns.one":
+      "A count and a word Portuguese uses as it is (check-in).",
+    "admin.sample.kind.checkIns.other":
+      "A count and a word Portuguese uses as it is (check-in).",
+    "admin.sample.kind.checkIns.many":
+      "A count and a word Portuguese uses as it is (check-in).",
     "search.exportButton.excel": "Product name",
     "error.budget.metric.tokens":
       'The AI term "tokens" is used as is in this language.',
@@ -52,16 +61,25 @@ export const SAME_AS_ENGLISH: Record<string, Record<string, string>> = {
   de: {
     ...ENDONYMS,
     ...VENDOR_NAMES,
+    "admin.sample.kind.kpis.one": "A count and the abbreviation KPI.",
+    "admin.sample.kind.kpis.other": "A count and the abbreviation KPI.",
     "search.exportButton.excel": "Product name",
   },
   fr: {
     ...ENDONYMS,
     ...VENDOR_NAMES,
+    "admin.sample.kind.cycles.one":
+      "A count and a word French shares with English.",
+    "admin.sample.kind.cycles.other":
+      "A count and a word French shares with English.",
+    "admin.sample.kind.cycles.many":
+      "A count and a word French shares with English.",
     "search.exportButton.excel": "Product name",
   },
   it: {
     ...ENDONYMS,
     ...VENDOR_NAMES,
+    "admin.sample.kind.kpis.one": "A count and the abbreviation KPI.",
     "search.exportButton.excel": "Product name",
   },
   id: {

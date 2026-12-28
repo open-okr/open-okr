@@ -621,6 +621,7 @@ export {
   unresolvedCallersSeen,
 } from "./auth/caller-address.ts";
 export { recordCallerAddressReading } from "./auth/caller-address-audit.ts";
+export { purgeSpentDeviceAuthorisations } from "./auth/device-authorisation-purge.ts";
 export {
   CONFIRM_INVITED_ADDRESS_TOPIC,
   confirmAddressThrough,

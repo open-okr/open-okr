@@ -23,7 +23,8 @@ export type SuppressionReason =
   | "disabled"
   | "ceiling"
   | "holiday"
-  | "leave";
+  | "leave"
+  | "dormant";
 
 export interface SuppressionInput {
   /** The rule this nudge cites, for the exemption check. */
@@ -84,6 +85,13 @@ export interface SuppressionInput {
    * nobody nudges them." Absent reads as not away.
    */
   readonly onLeave?: boolean;
+  /**
+   * Set when the recipient has done nothing for long enough to be treated as
+   * away without a delegate (§7.4, §11 "Dormant member hold"). Only the daily
+   * summary is suppressed by it: every other nudge still reaches the inbox,
+   * and the caller keeps it off mail and chat.
+   */
+  readonly dormant?: boolean;
 }
 
 /** `HH:MM` as minutes past midnight, or null when it is not a time. */
@@ -190,6 +198,11 @@ export function suppressionFor(
   // it, and an escalation that reaches an empty desk is not an escalation.
   if (input.onLeave) {
     return "leave";
+  }
+
+  // The summary has no inbox row of its own, so holding it is the whole of it.
+  if (input.dormant && input.ruleKey === CEILING_CARRIER) {
+    return "dormant";
   }
 
   // Deduplication: one per subject per member per window, unless the step

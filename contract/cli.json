@@ -2352,7 +2352,9 @@
             "support_request",
             "support_ended",
             "connection_ended",
-            "self_deleted"
+            "self_deleted",
+            "session",
+            "reminder"
           ]
         },
         {
@@ -2568,7 +2570,9 @@
             "support_request",
             "support_ended",
             "connection_ended",
-            "self_deleted"
+            "self_deleted",
+            "session",
+            "reminder"
           ]
         }
       ],

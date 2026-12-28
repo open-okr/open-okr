@@ -33,6 +33,25 @@ import { and, asc, count, eq, lte } from "drizzle-orm";
 /** The outbox topic one closed batch is delivered under. */
 export const DIGEST_TOPIC = "notification.digest";
 
+/** The outbox row that sends one claimed batch. */
+export function digestMessage(batch: {
+  readonly workspaceId: string;
+  readonly batchId: string;
+  readonly memberId: string;
+  readonly channel: string;
+}): OutboxMessage {
+  return {
+    topic: DIGEST_TOPIC,
+    // The workspace travels on the payload, the way channel.message carries
+    // it: the queue row describes the job and not the tenant, and the handler
+    // has to open its transaction under one.
+    payload: { ...batch },
+    // The batch id alone. A batch is claimed once, so this key can never
+    // collide with itself, and it is what makes a retried write one mail.
+    idempotencyKey: `${DIGEST_TOPIC}:${batch.batchId}`,
+  };
+}
+
 /** How many batches one pass claims. A pass is a poll, not a backlog sweep. */
 const DRAIN_BATCH_LIMIT = 100;
 
@@ -134,21 +153,14 @@ export async function claimDueBatches(
       continue;
     }
     claimed++;
-    outbox.push({
-      topic: DIGEST_TOPIC,
-      payload: {
-        // The workspace travels on the payload, the way channel.message
-        // carries it: the queue row describes the job and not the tenant, and
-        // the handler has to open its transaction under one.
+    outbox.push(
+      digestMessage({
         workspaceId: input.workspaceId,
         batchId: batch.id,
         memberId: batch.memberId,
         channel: batch.channel,
-      },
-      // The batch id alone. A batch is claimed once, so this key can never
-      // collide with itself, and it is what makes a retried write one mail.
-      idempotencyKey: `${DIGEST_TOPIC}:${batch.id}`,
-    });
+      }),
+    );
   }
 
   return {

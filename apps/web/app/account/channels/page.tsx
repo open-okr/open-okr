@@ -1,6 +1,7 @@
 import { callAction } from "@openokr/core";
 import { NOTIFICATION_REASONS } from "@openokr/db";
 import { Card, CardBody, CardHeader } from "@openokr/ui";
+import { getInstanceName } from "../../../lib/instance-name";
 import { pageTitle } from "../../../lib/page-title.ts";
 import { getPool } from "../../../lib/pool";
 import { getTranslations } from "../../../lib/translations";
@@ -48,6 +49,14 @@ const REASON_LABELS: Readonly<Record<string, string>> = {
   connection_ended: "account.channels.reasonConnectionEnded",
   self_deleted: "account.channels.reasonSelfDeleted",
 };
+
+/**
+ * Reasons only a nudge writes get no routing row. A nudge takes the member's
+ * primary channel and never reads routing by reason, which is for activity
+ * fan-out (`notifications/create.ts`). A row here would set nothing
+ * (agents.md §17, H4-4).
+ */
+const NUDGE_ONLY_REASONS = new Set<string>(["session", "reminder"]);
 
 const CHOICES = [
   {
@@ -113,6 +122,17 @@ export default async function AccountChannelsPage() {
         <p className="max-w-prose text-sm text-ink-3">
           {t("account.channels.yourRemindersAlwaysAppear")}
         </p>
+        {cadence.mailPausedDays === null ? null : (
+          <p
+            className="max-w-prose text-sm text-ink-2"
+            data-testid="channels-mail-paused"
+          >
+            {t("account.channels.mailPaused", {
+              days: String(cadence.mailPausedDays),
+              instanceName: await getInstanceName(),
+            })}
+          </p>
+        )}
       </header>
 
       <DeliveryForm
@@ -175,7 +195,9 @@ export default async function AccountChannelsPage() {
         action={saveCadence}
         settings={cadence}
         timezone={settings.timezone}
-        reasons={NOTIFICATION_REASONS.map((reason) => {
+        reasons={NOTIFICATION_REASONS.filter(
+          (reason) => !NUDGE_ONLY_REASONS.has(reason),
+        ).map((reason) => {
           const labelKey = REASON_LABELS[reason];
           return { id: reason, label: labelKey ? t(labelKey) : reason };
         })}

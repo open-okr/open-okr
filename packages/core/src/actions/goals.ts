@@ -62,6 +62,7 @@ import {
   clearDue,
   daysPastDue,
   dueLocalDate,
+  restampOnMoveInTx,
   stampFirstDue,
 } from "../cadence/service.ts";
 import { seedGoalFrequencyInTx } from "../cadence/space-frequency.ts";
@@ -2200,6 +2201,18 @@ export const moveGoalToCycle = defineWriteAction({
         throw new OperationError("not_found", "No such goal.");
       }
 
+      // Before the recompute, which reads the due date.
+      if (arrives && !waits) {
+        await restampOnMoveInTx(tx, {
+          workspaceId,
+          goalId: moved.id,
+          fromCycleId: before.cycleId,
+          toCycleId: input.cycleId,
+          thresholds: resolveRhythm(await readRhythmRow(tx, workspaceId))
+            .thresholds,
+          now: new Date(),
+        });
+      }
       await recompute(tx, workspaceId, moved.id);
       await realign(tx, workspaceId, moved.id, before?.cycleId ?? null);
       // OBJ-3 reads whether the goal is in a cycle at all, so a move can flip
