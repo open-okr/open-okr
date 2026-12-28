@@ -25,7 +25,7 @@ The two halves belong in this order. An agent that creates a workspace and then 
 | Left | What it waits for |
 |---|---|
 | H5 | Measured and built. PR #277, the objective draft prompt, waits for Akmal's written yes. PR #278, the language check, waits for review |
-| Section 8 | Done, see [the report](../report/release-checks-0.12.0.md). Its findings 3, 5 and 9 wait for a decision |
+| Section 8 | Done, see [the report](../report/release-checks-0.12.0.md). Findings 3 and 5 are settled. Finding 9 moves to 0.13.0 |
 
 The table below is the order the rows were built in.
 
@@ -652,7 +652,7 @@ Run on 23 December 2026. The results, the counts and the findings are in [releas
 | The same through a hosted chat client | Add the instance as a connector, with no account. Expect the consent screen to ask for an email address and no password, and the first tool call to be repeated by the client after consent |
 | An invited person | Invite a second address from the first agent. Join from a second agent with that address alone |
 | A fresh self-hosted instance | `sh deploy/docker/smoke-test.sh` still passes unchanged. Then claim a second fresh instance through `/api/mcp` with the setup code and no mail transport |
-| Closed doors stay closed | With `invite_only`: an uninvited address gets no approvable request and the agent's answer is the same as for an invited one. With the instance setting off: the sign-in tools are not listed |
+| Closed doors stay closed | With `invite_only`: an uninvited address gets no approvable request and the agent's answer is the same as for an invited one. With the instance setting off: the sign-in tools are still listed, and a start is refused with the same sentence for every address (decision D9 in [agent-sign-up.md](../design/agent-sign-up.md); this row said "not listed" until 28 December) |
 | Nothing leaks | Call the start tool for an address with an account and one without, a hundred times each. The answers have the same shape and the same range of times |
 | A slow rhythm is not held (Q9) | A member whose objectives are checked in monthly, last active 25 days ago, still gets their mail. A member on a weekly rhythm, last active 15 days ago, does not |
 | AI off | All of the above with no provider configured |
@@ -685,6 +685,6 @@ Run on 23 December 2026. The results, the counts and the findings are in [releas
 | Found in | What | Why it waits |
 |---|---|---|
 | S7 | The consent-screen sign-in is audited with channel `oauth`, not `mcp` | A naming choice for Akmal |
-| Q8 | An objective with no space never reaches its cycle's sponsor, even where the workspace puts the sponsor in the ladder. `memberForRole` in `packages/core/src/nudges/service.ts` returns before it reads the cycle | The fix changes who receives messages |
+| Q8 | An objective with no space never reaches its cycle's sponsor, even where the workspace puts the sponsor in the ladder. `memberForRole` in `packages/core/src/nudges/service.ts` returns before it reads the cycle | The fix changes who receives messages. Moved to 0.13.0, row H5 |
 | S1-Q4 | If the first workspace is deleted, nobody may change instance settings from the screen | Fails closed on purpose; a recovery path is a product decision |
 

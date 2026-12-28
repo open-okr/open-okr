@@ -481,6 +481,7 @@
   "agentSignIn.scope.write": "إنشاء ما يمكنك تغييره وتغييره",
   "agentSignIn.stepUpFor": "هذا الاتصال وحده يحصل عليها، لمدة {minutes} دقيقة. لا يتغيّر رمزه.",
   "agentSignIn.subject": "وافق على وكيل الذكاء الاصطناعي الخاص بك على {instance}",
+  "agentSignIn.subjectNoLink": "بخصوص طلب تسجيل دخول على {instance}",
   "agentSignIn.workspaceFullBody": "وافقت على أن ينضم وكيل ذكاء اصطناعي إلى {workspace} للعنوان {address}، لكن كل المقاعد في {workspace} مستخدمة. لم يُنشأ شيء. اطلب ممن دعاك أن يحرر مقعدًا، ثم ابدأ من جديد.",
   "agentSignIn.workspaceFullHeading": "تعذّر انضمامك إلى {workspace}",
   "agentSignIn.workspaceFullInviterBody": "حاول {address} قبول دعوتك إلى {workspace} من وكيل ذكاء اصطناعي، لكن كل المقاعد مستخدمة. حرّر مقعدًا أو أضف مقاعد، ثم اطلب منه المحاولة مرة أخرى.",
