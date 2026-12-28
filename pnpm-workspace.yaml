@@ -47,9 +47,9 @@ catalog:
   pg-boss: ^12.43.0
   ws: ^8.23.4
   "@types/ws": ^8.18.2
-  better-auth: ^1.7.31
-  "@better-auth/passkey": ^1.7.31
-  "@better-auth/sso": ^1.7.31
+  better-auth: ^1.7.32
+  "@better-auth/passkey": ^1.7.32
+  "@better-auth/sso": ^1.7.32
   samlify: ^2.15.1
   # The SMTP client, approved in P1-T09. MIT-0, and it carries no runtime
   # dependencies of its own. Confined to packages/adapters like every vendor
@@ -71,8 +71,8 @@ catalog:
   # openrouter, ollama and openai-compatible: all three speak the same
   # OpenAI-shaped chat completions API, just a different base URL and key,
   # so one client covers four of the six real drivers.
-  "@anthropic-ai/sdk": ^1.23.0
-  openai: ^7.80.0
+  "@anthropic-ai/sdk": ^1.25.0
+  openai: ^7.82.1
   "@google/genai": ^3.12.0
   # The design system (P2-T10), approved by the human alongside P2-T11's
   # TipTap. CLAUDE.md's locked stack already names Tailwind, Base UI and
@@ -87,7 +87,7 @@ catalog:
   postcss: ^8.5.35
   "@base-ui-components/react": 1.0.0-rc.0
   motion: ^15.0.3
-  lucide-react: ^1.94.0
+  lucide-react: ^1.96.0
   clsx: ^2.1.1
   tailwind-merge: ^3.7.3
   class-variance-authority: ^0.7.1
