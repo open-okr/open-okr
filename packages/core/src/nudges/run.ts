@@ -431,22 +431,19 @@ export async function runDueNudgesInTx(
       reviewed +
       cleared >
     0;
+  // Read back by run rather than counted from the nudges: a nudge can point at
+  // a proposal an earlier run left pending, and this run did not propose that.
+  const proposed = input.runId
+    ? await tx.$count(
+        proposedChanges,
+        and(
+          eq(proposedChanges.workspaceId, workspaceId),
+          eq(proposedChanges.runId, input.runId),
+        ),
+      )
+    : 0;
   // A nudge already held writes no row, but its proposal is written first.
-  const wrote =
-    changed ||
-    (input.runId !== undefined &&
-      (
-        await tx
-          .select({ id: proposedChanges.id })
-          .from(proposedChanges)
-          .where(
-            and(
-              eq(proposedChanges.workspaceId, workspaceId),
-              eq(proposedChanges.runId, input.runId),
-            ),
-          )
-          .limit(1)
-      ).length > 0);
+  const wrote = changed || proposed > 0;
   return {
     wrote,
     recorded: sent,
@@ -456,11 +453,7 @@ export async function runDueNudgesInTx(
     staleFlipped,
     diverged,
     reviewed,
-    // Distinct rows, not linked nudges: two nudges pointing at one already
-    // pending proposal proposed nothing new, and counting them twice would
-    // report activity the run did not cause.
-    proposed: new Set(ids.map((written) => written.proposalId).filter(Boolean))
-      .size,
+    proposed,
     ruleKeys: [
       ...new Set(
         decided
@@ -496,7 +489,6 @@ export async function recordAndDeliverInTx(
   readonly ids: readonly {
     readonly id: string;
     readonly sent: boolean;
-    readonly proposalId: string | null;
   }[];
   readonly decided: readonly {
     readonly nudge: DueNudge;

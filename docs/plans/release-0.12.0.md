@@ -24,8 +24,8 @@ The two halves belong in this order. An agent that creates a workspace and then 
 
 | Left | What it waits for |
 |---|---|
-| H5 | A model key for the measurements, then Akmal's yes on each prompt change |
-| Section 8 | The checks before the release |
+| H5 | Measured and built. PR #277, the objective draft prompt, waits for Akmal's written yes. PR #278, the language check, waits for review |
+| Section 8 | Done, see [the report](../report/release-checks-0.12.0.md). Its findings 3, 5 and 9 wait for a decision |
 
 The table below is the order the rows were built in.
 

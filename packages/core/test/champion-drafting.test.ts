@@ -256,6 +256,42 @@ describe("with a drafter", () => {
     ]);
   });
 
+  it("does not count a proposal an earlier run left waiting", async () => {
+    await overdueGoal(6);
+    const { drafter } = workingDrafter();
+    expect((await runHourly(drafter)).proposed).toBe(1);
+
+    // The reminders are gone and the proposal is not, so the next run writes
+    // new reminders that point at the proposal already in the queue.
+    const wb = await workerDb();
+    await wb.admin.query("delete from nudges where workspace_id = $1", [
+      workspaceId,
+    ]);
+    const second = await runHourly(drafter);
+
+    expect(second.recorded).toBeGreaterThan(0);
+    expect(second.proposed).toBe(0);
+    expect(await proposals()).toHaveLength(1);
+  });
+
+  it("asks for no draft when the champion has no account to receive it", async () => {
+    await overdueGoal(6);
+    const wb = await workerDb();
+    await wb.admin.query(
+      "update workspace_members set user_id = null where id = $1",
+      [ownerMemberId],
+    );
+    const { drafter, calls } = workingDrafter();
+    const run = await callAction(
+      { pool: wb.appPool, workspaceId, actor: { kind: "system" }, drafter },
+      "agents.runChampion",
+      { cadence: "hourly" },
+    );
+
+    expect(run).toMatchObject({ proposed: 0 });
+    expect(calls).toEqual([]);
+  });
+
   it("drafts once for a goal however many people the ladder reaches", async () => {
     // Six days overdue brings in the reviewer beside the champion. They are
     // looking at one check-in, and only the champion can publish it.
