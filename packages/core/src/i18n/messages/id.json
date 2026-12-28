@@ -481,6 +481,7 @@
   "agentSignIn.scope.write": "Membuat dan mengubah hal yang dapat Anda ubah",
   "agentSignIn.stepUpFor": "Hanya koneksi ini yang mendapatkannya, selama {minutes} menit. Tokennya tidak berubah.",
   "agentSignIn.subject": "Setujui agen AI Anda di {instance}",
+  "agentSignIn.subjectNoLink": "Tentang permintaan masuk di {instance}",
   "agentSignIn.workspaceFullBody": "Anda menyetujui agen AI bergabung ke {workspace} untuk {address}, tetapi semua kursi di {workspace} sudah terpakai. Tidak ada yang dibuat. Minta orang yang mengundang Anda mengosongkan satu kursi, lalu mulai lagi.",
   "agentSignIn.workspaceFullHeading": "Anda belum bisa bergabung ke {workspace}",
   "agentSignIn.workspaceFullInviterBody": "{address} mencoba menerima undangan Anda ke {workspace} dari agen AI, tetapi semua kursi sudah terpakai. Kosongkan satu kursi atau tambah kursi, lalu minta mereka mencoba lagi.",

@@ -481,6 +481,7 @@
   "agentSignIn.scope.write": "Create and change things you can change",
   "agentSignIn.stepUpFor": "Only this connection gets it, for {minutes} minutes. Its token does not change.",
   "agentSignIn.subject": "Approve your AI agent on {instance}",
+  "agentSignIn.subjectNoLink": "About a sign-in request on {instance}",
   "agentSignIn.workspaceFullBody": "You approved an AI agent to join {workspace} for {address}, but every seat in {workspace} is in use. Nothing was made. Ask the person who invited you to free a seat, then start again.",
   "agentSignIn.workspaceFullHeading": "You could not join {workspace}",
   "agentSignIn.workspaceFullInviterBody": "{address} tried to accept your invitation to {workspace} from an AI agent, but every seat is in use. Free a seat or add seats, then ask them to try again.",

@@ -11,7 +11,10 @@ import {
   viewAgentSignInRequest,
 } from "../src/auth/agent-sign-in.ts";
 import type { LimiterCache } from "../src/auth/limiter-storage.ts";
-import { AGENT_SIGN_IN_MAIL_TOPIC } from "../src/mail/agent-sign-in.ts";
+import {
+  AGENT_SIGN_IN_MAIL_TOPIC,
+  agentSignInMail,
+} from "../src/mail/agent-sign-in.ts";
 import { dispatchOutbox } from "../src/outbox/handlers.ts";
 import { writeSettings } from "../src/secrets/instance-settings.ts";
 import { parseKeyRing } from "../src/secrets/key-ring.ts";
@@ -581,4 +584,32 @@ describe("view, the approval page's GET (S4)", () => {
       state: "used",
     });
   });
+
+  it.each([
+    "closed",
+    "cannot",
+    "workspace_full",
+    "workspace_full_inviter",
+    "workspace_limit",
+  ] as const)(
+    "asks for no approval when there is none to give: %s",
+    (mailCase) => {
+      const mail = agentSignInMail({
+        instanceName: "Northwind OKR",
+        locale: "en",
+        baseUrl: BASE_URL,
+        to: NEW_EMAIL,
+        mailCase,
+        clientName: "Claude Desktop",
+        at: new Date("2026-12-28T02:00:00Z"),
+        scopes: ["read"],
+        workspaceName: "Northwind",
+        invitee: NEW_EMAIL,
+        linkMinutes: 15,
+      });
+      expect(mail.subject).toBe("About a sign-in request on Northwind OKR");
+      expect(mail.html).not.toContain("waiting for you to approve");
+      expect(mail.text).not.toContain("/agent-approval");
+    },
+  );
 });

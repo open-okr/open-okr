@@ -481,6 +481,7 @@
   "agentSignIn.scope.write": "Creare e modificare ciò che puoi modificare",
   "agentSignIn.stepUpFor": "Solo questa connessione lo ottiene, per {minutes} minuti. Il suo token non cambia.",
   "agentSignIn.subject": "Approva il tuo agente IA su {instance}",
+  "agentSignIn.subjectNoLink": "Informazioni su una richiesta di accesso a {instance}",
   "agentSignIn.workspaceFullBody": "Hai approvato che un agente IA si unisse a {workspace} per {address}, ma tutti i posti di {workspace} sono occupati. Non è stato creato nulla. Chiedi a chi ti ha invitato di liberare un posto, poi ricomincia.",
   "agentSignIn.workspaceFullHeading": "Non sei riuscito a unirti a {workspace}",
   "agentSignIn.workspaceFullInviterBody": "{address} ha provato ad accettare il tuo invito a {workspace} da un agente IA, ma tutti i posti sono occupati. Libera un posto o aggiungi posti, poi chiedigli di riprovare.",

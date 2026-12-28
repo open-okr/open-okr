@@ -312,7 +312,9 @@ Not rows of their own unless sized. A migration cannot merge without its duties,
 |---|---|---|---|
 | H1 | The KPI tree edit panel on S-18 | 0.12.0 plan, decision N11 | L |
 | H2 | Workspace archives over 512 MB | 0.12.0 plan, decision N11 | L |
-| H3 | Whatever 0.12.0 does not finish: H5, Q9, H6, W6, Q12 may move on | 0.12.0 plan, section 0 | Unknown |
+| H3 | Whatever 0.12.0 does not finish: H5 may move on. Q9, H6, W6 and Q12 are built | 0.12.0 plan, section 0 | Unknown |
+| H4 | A drafted check-in says what confidence means: how likely the objective is to be reached. One sentence in `CHECK_IN_SYSTEM`, measured on a live model before and after. Needs Akmal's yes (B-Q3) | 0.12.0 release checks, finding 9 | S |
+| H5 | Whether an objective without a space reaches its cycle's sponsor. Today it never does. It changes who receives messages, so it needs a decision first | 0.12.0 plan, follow-ups | S |
 
 Decision K19 asks whether H1 and H2 stay.
 
