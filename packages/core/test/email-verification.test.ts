@@ -16,6 +16,7 @@ import {
   EMAIL_VERIFICATION_LINK_SECONDS,
   VERIFY_EMAIL_TOPIC,
 } from "../src/auth/verification-links.ts";
+import { serverTranslate } from "../src/i18n/catalogue.ts";
 import {
   dispatchOutbox,
   type OutboxHandlerDeps,
@@ -631,12 +632,12 @@ describe("the relay's delivery", () => {
   };
 
   it("sends the link, in the instance's language, saying how long it works", async () => {
-    const payload = await queuedFor("waiting@example.com");
     const wb = await workerDb();
     await wb.admin.query(
       `insert into system_settings (key, value, source)
        values ('instance.language', '"ms"'::jsonb, 'admin')`,
     );
+    const payload = await queuedFor("waiting@example.com");
 
     const { sent, skipped } = await deliver(payload);
     expect(skipped).toEqual([]);
@@ -647,6 +648,34 @@ describe("the relay's delivery", () => {
     );
     expect(sent[0]?.text).toContain(String(payload.url));
     expect(sent[0]?.text).toContain("24 jam");
+  });
+
+  it("follows the page it was asked from, and English when nothing is known", async () => {
+    auth = build((await workerDb()).appPool, {
+      requestLanguage: async () => "id",
+    });
+    const payload = await queuedFor("waiting@example.com");
+    expect(payload.language).toBe("id");
+    const subject = async (over: Record<string, unknown>) =>
+      (await deliver({ ...payload, ...over })).sent[0]?.subject;
+    const words = (locale: "id" | "en") =>
+      serverTranslate(locale, "verify.subject", { instance: "Northwind OKR" });
+    expect(await subject({})).toBe(words("id"));
+    expect(words("id")).not.toBe(words("en"));
+    // No language, or one nobody ships: English, and the mail still goes.
+    expect(await subject({ language: undefined })).toBe(words("en"));
+    expect(await subject({ language: "tlh" })).toBe(words("en"));
+  });
+
+  it("still queues the link when the page's language cannot be read", async () => {
+    auth = build((await workerDb()).appPool, {
+      requestLanguage: async () => {
+        throw new Error("no request");
+      },
+    });
+    expect(await queuedFor("waiting@example.com")).not.toHaveProperty(
+      "language",
+    );
   });
 
   it("skips an account confirmed since, one gone, and one whose address changed", async () => {

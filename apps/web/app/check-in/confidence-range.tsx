@@ -36,7 +36,8 @@ export function ConfidenceRange({
   /** The field's name, naming its key result. */
   readonly label: string;
   readonly name: string;
-  readonly defaultValue: number;
+  /** Null for a key result nobody has rated, which posts nothing until set. */
+  readonly defaultValue: number | null;
   readonly kind: OkrKind;
   readonly thresholds: ResolvedThresholds;
   readonly display: ConfidenceDisplay;

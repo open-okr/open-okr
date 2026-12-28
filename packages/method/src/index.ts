@@ -191,6 +191,9 @@ export {
   type PolicyIntent,
   planningWindow,
   policyNeedsPhases,
+  type RhythmCycle,
+  rhythmStartsOn,
+  rhythmWindowClosesOn,
 } from "./policy.ts";
 export {
   CHECK_ENFORCEMENT,

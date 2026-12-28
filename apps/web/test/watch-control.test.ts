@@ -54,11 +54,15 @@ describe("the watch control", () => {
     expect(action).toContain('"subscriptions.read"');
   });
 
-  test("names every reason the table can store", () => {
+  test("names every reason a watch can have", () => {
     // A reason the component does not know would render as nothing at all,
     // which is worse than the raw word: the member would be told they are
     // watching and not told why.
+    // `session` and `reminder` are written on nudges' inbox items only, never
+    // on a subscription (agents.md §17).
+    const inboxOnly = new Set<string>(["session", "reminder"]);
     for (const reason of NOTIFICATION_REASONS) {
+      if (inboxOnly.has(reason)) continue;
       expect(control, `no wording for ${reason}`).toContain(`${reason}:`);
     }
   });

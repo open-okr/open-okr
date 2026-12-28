@@ -170,7 +170,7 @@ describe("every write that changes a run announces it", () => {
 
     const rows = await runEvents();
     expect(rows).toHaveLength(1);
-    const listed = await listedRun(result.runId);
+    const listed = await listedRun(result.runId as string);
     expect(rows[0]?.payload).toEqual({
       channel: `workspace:${workspaceId}:agent-runs`,
       workspaceId,
@@ -205,7 +205,7 @@ describe("every write that changes a run announces it", () => {
 
     const rows = await runEvents();
     expect(rows).toHaveLength(1);
-    const listed = await listedRun(result.runId);
+    const listed = await listedRun(result.runId as string);
     expect(rows[0]?.payload.runId).toBe(result.runId);
     expect(rows[0]?.payload.version).toBe(
       agentRunVersion({ status: listed.status, logLength: listed.log.length }),

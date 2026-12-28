@@ -100,6 +100,18 @@ afterAll(async () => {
   await wb.close();
 });
 
+/** What a run that changed nothing must leave untouched. */
+async function recorded() {
+  const wb = await workerDb();
+  const { rows } = await wb.admin.query(
+    `select (select count(*) from activities where workspace_id = $1)::int as activities,
+            (select count(*) from audit_events where workspace_id = $1)::int as audit,
+            (select count(*) from outbox where workspace_id = $1)::int as outbox`,
+    [workspaceId],
+  );
+  return rows[0];
+}
+
 describe("the administrator's list", () => {
   it("shows a colleague's connections and agent tokens, and nothing secret", async () => {
     await memberGrant();
@@ -321,5 +333,23 @@ describe("reading the agent call record", () => {
       copilot: { calls: 0, recent: [], refused: 0 },
     });
     expect(JSON.stringify(summary)).not.toContain(memberId);
+  });
+});
+
+describe("an idle tool call sweep", () => {
+  it("records nothing when nothing is deleted", async () => {
+    const before = await recorded();
+
+    await callAction(
+      {
+        pool: (await workerDb()).appPool,
+        workspaceId,
+        actor: { kind: "system" },
+      },
+      "connections.sweepToolCalls",
+      {},
+    );
+
+    expect(await recorded()).toEqual(before);
   });
 });

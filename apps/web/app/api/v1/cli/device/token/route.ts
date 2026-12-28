@@ -45,9 +45,12 @@ const REFUSALS = {
     code: "access_denied",
     message: "That login was refused in the browser.",
   },
+  // A purged login lands here too (agent-stdio.md §7.3), so it says what to
+  // do next, as the expired one does.
   invalid: {
     code: "invalid_grant",
-    message: "That is not a login this instance is waiting on.",
+    message:
+      "That is not a login this instance is waiting on. Start another one.",
   },
 } as const;
 

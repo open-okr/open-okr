@@ -20,6 +20,15 @@ The two halves belong in this order. An agent that creates a workspace and then 
 
 ## 0. Continue here
 
+**Built on 23 December 2026, on `agung`:** Q1 with W3, Q3, Q4, Q7, Q8, Q9, Q10, Q12, W6, W7, H4 and H6. Agung approved the designs of Q9, H6, W6, Q12 and H4 the same day.
+
+| Left | What it waits for |
+|---|---|
+| H5 | A model key for the measurements, then Akmal's yes on each prompt change |
+| Section 8 | The checks before the release |
+
+The table below is the order the rows were built in.
+
 What is left, in the order to build it. Each row is one change in the CLAUDE.md change loop.
 
 | Order | Row | Size | Can it start? | Where the detail is |
@@ -631,6 +640,8 @@ There are two places to cut early.
 
 ## 8. Checks before the release
 
+Run on 23 December 2026. The results, the counts and the findings are in [release-checks-0.12.0.md](../report/release-checks-0.12.0.md). Not done: the hosted chat client, a real chat provider, and the Champion's draft, which needs an AI provider.
+
 | Check | How |
 |---|---|
 | An idle workspace is quiet | Start a fresh instance, run `pnpm db:seed --quarter`, sign nobody in, leave the server and the scheduler running for two hours. Count the seeded workspace's audit rows of those two hours by action. Expect none from `notifications.drainBatches`, the three sweeps or a scheduled `agents.runChampion`, apart from runs that did something. Put the counts in the release pull request |
@@ -674,5 +685,6 @@ There are two places to cut early.
 | Found in | What | Why it waits |
 |---|---|---|
 | S7 | The consent-screen sign-in is audited with channel `oauth`, not `mcp` | A naming choice for Akmal |
+| Q8 | An objective with no space never reaches its cycle's sponsor, even where the workspace puts the sponsor in the ladder. `memberForRole` in `packages/core/src/nudges/service.ts` returns before it reads the cycle | The fix changes who receives messages |
 | S1-Q4 | If the first workspace is deleted, nobody may change instance settings from the screen | Fails closed on purpose; a recovery path is a product decision |
 

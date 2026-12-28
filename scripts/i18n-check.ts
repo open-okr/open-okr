@@ -49,12 +49,14 @@ async function checkDirectory(
     catalogues[locale] = JSON.parse(raw);
   }
 
-  // Filter sameAsEnglish entries to those in this directory's en catalogue
+  // Filter sameAsEnglish entries to those in this directory's catalogues. The
+  // locale's own counts too: Spanish, French, Italian and Portuguese have a
+  // "many" form English has no key for.
   const scopedSameAsEnglish: Record<string, Record<string, string>> = {};
   for (const [loc, entries] of Object.entries(sameAsEnglish)) {
     scopedSameAsEnglish[loc] = {};
     for (const [key, reason] of Object.entries(entries)) {
-      if (en[key] !== undefined) {
+      if (en[key] !== undefined || catalogues[loc]?.[key] !== undefined) {
         scopedSameAsEnglish[loc][key] = reason;
       }
     }

@@ -87,6 +87,7 @@ export const runNudges = defineWriteAction({
         proposed: _proposed,
         diverged: _diverged,
         reviewed: _reviewed,
+        wrote: _wrote,
         ruleKeys,
         ...counts
       } = await runDueNudgesInTx(tx as WorkspaceTx, {

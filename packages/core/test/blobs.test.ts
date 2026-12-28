@@ -54,6 +54,18 @@ async function setQuota(bytes: number) {
   );
 }
 
+/** What a run that changed nothing must leave untouched. */
+async function recorded() {
+  const wb = await workerDb();
+  const { rows } = await wb.admin.query(
+    `select (select count(*) from activities where workspace_id = $1)::int as activities,
+            (select count(*) from audit_events where workspace_id = $1)::int as audit,
+            (select count(*) from outbox where workspace_id = $1)::int as outbox`,
+    [workspaceId],
+  );
+  return rows[0];
+}
+
 describe("prepare, upload, claim", () => {
   it("prepares, claims, and the row is readable back with its content type", async () => {
     const wb = await workerDb();
@@ -442,5 +454,19 @@ describe("blobs.reapOrphans (P6-G01c)", () => {
     );
     expect(rows.rows).toHaveLength(1);
     expect(rows.rows[0].payload).toMatchObject({ discarded: 1, bytesLeft: 0 });
+  });
+});
+
+describe("an idle orphan reap", () => {
+  it("records nothing when there is no orphan", async () => {
+    const before = await recorded();
+
+    await callAction(
+      { pool: (await workerDb()).appPool, ...context() },
+      "blobs.reapOrphans",
+      {},
+    );
+
+    expect(await recorded()).toEqual(before);
   });
 });

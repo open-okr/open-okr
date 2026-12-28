@@ -10,6 +10,7 @@ import {
   workspaceMembers,
   workspaces,
 } from "@openokr/db";
+import { isShippedLocale, type ShippedLocaleCode } from "@openokr/formats";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
@@ -102,6 +103,39 @@ export async function timezoneForAccount(
     }
   }
   return "UTC";
+}
+
+/**
+ * The language an account-level mail is written in when no request says: the
+ * person's own in their first workspace, then that workspace's. Undefined
+ * leaves the instance's language to the caller, which is the order the
+ * signed-in screens use (`apps/web/lib/locale.ts`).
+ */
+export async function languageForAccount(
+  pool: Pool,
+  userId: string,
+): Promise<ShippedLocaleCode | undefined> {
+  if (userId === "") {
+    return undefined;
+  }
+  const [first] = await withUser(drizzle(pool), userId, (tx) =>
+    tx
+      .select({
+        member: workspaceMembers.language,
+        workspace: sql<string | null>`${workspaces.settings}->>'language'`,
+      })
+      .from(workspaceMembers)
+      .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+      .where(
+        and(
+          activeOnly(workspaceMembers, eq(workspaceMembers.userId, userId)),
+          activeOnly(workspaces),
+        ),
+      )
+      .orderBy(asc(workspaces.createdAt), asc(workspaces.id))
+      .limit(1),
+  );
+  return [first?.member, first?.workspace].find(isShippedLocale);
 }
 
 function knownZone(zone: string): boolean {

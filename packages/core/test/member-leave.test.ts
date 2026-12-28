@@ -46,10 +46,16 @@ const richText = (text: string) =>
 
 async function member(name: string, status = "active"): Promise<string> {
   const wb = await workerDb();
+  // An account behind them, or nothing is ever addressed to them.
+  const userId = `leave-${name}-${workspaceId}`;
+  await wb.admin.query(
+    "insert into users (id, name, email) values ($1, $2, $3)",
+    [userId, name, `${userId}@example.com`],
+  );
   const { rows } = await wb.admin.query<{ id: string }>(
-    `insert into workspace_members (id, workspace_id, name, kind, status)
-     values (gen_random_uuid(), $1, $2, 'human', $3) returning id`,
-    [workspaceId, name, status],
+    `insert into workspace_members (id, workspace_id, user_id, name, kind, status)
+     values (gen_random_uuid(), $1, $2, $3, 'human', $4) returning id`,
+    [workspaceId, userId, name, status],
   );
   return rows[0]?.id as string;
 }
