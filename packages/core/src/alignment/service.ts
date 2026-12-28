@@ -534,7 +534,7 @@ export async function reconcileFindingsInTx(
      */
     readonly subjectGoalIds?: ReadonlySet<string>;
   },
-): Promise<void> {
+): Promise<number> {
   const scopeMatch = and(
     eq(alignmentFindings.workspaceId, input.workspaceId),
     eq(alignmentFindings.cycleId, input.cycleId),
@@ -646,6 +646,8 @@ export async function reconcileFindingsInTx(
         ),
       );
   }
+  // Clearing is a write that no count of wanted findings shows.
+  return stale.length;
 }
 
 /**

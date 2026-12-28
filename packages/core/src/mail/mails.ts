@@ -108,7 +108,17 @@ const REASON_WORDS: Readonly<Record<string, MailWordKey>> = {
   support_ended: "digest.reason.support_ended",
   connection_ended: "digest.reason.connection_ended",
   self_deleted: "digest.reason.self_deleted",
+  session: "digest.reason.session",
+  reminder: "digest.reason.reminder",
 };
+
+/** Reasons that ask something of the reader, so their chip reads amber. */
+const OBLIGATION_REASONS = new Set([
+  "review",
+  "check_in",
+  "session",
+  "reminder",
+]);
 
 /** One digest line as a row: its reason as a chip, who did it, where to go. */
 function digestRows(
@@ -126,7 +136,7 @@ function digestRows(
                 label: mail.words(reason),
                 // An obligation reads amber; news reads in the brand colour.
                 tone:
-                  item.reason === "review" || item.reason === "check_in"
+                  item.reason && OBLIGATION_REASONS.has(item.reason)
                     ? ("warn" as const)
                     : ("brand" as const),
               },

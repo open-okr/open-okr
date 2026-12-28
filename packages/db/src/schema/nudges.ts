@@ -52,6 +52,7 @@ export const NUDGE_SUPPRESSION_REASONS = [
   "ceiling",
   "holiday",
   "leave",
+  "dormant",
 ] as const;
 export type NudgeSuppressionReason = (typeof NUDGE_SUPPRESSION_REASONS)[number];
 

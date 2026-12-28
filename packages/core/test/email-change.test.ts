@@ -19,6 +19,7 @@ import {
 import { derivedProviderId } from "../src/auth/sso.ts";
 import { DEMO_PERSONAS } from "../src/demo/personas.ts";
 import { directoryManagesAccount } from "../src/directory-sync/managed.ts";
+import { serverTranslate } from "../src/i18n/catalogue.ts";
 import { dispatchOutbox } from "../src/outbox/handlers.ts";
 import { encryptSecret, parseKeyRing } from "../src/secrets/key-ring.ts";
 import { createSCIMToken } from "./sso-create-helper.ts";
@@ -722,6 +723,79 @@ describe("the mails the relay sends", () => {
       "It already has an account here, so nothing changed.",
     );
     expect(sent[0]?.text).toContain(`${BASE_URL}/forgot-password`);
+  });
+
+  it("falls back to the instance's language, then to English", async () => {
+    const wb = await workerDb();
+    // An address nobody holds here any more, so there is no person to ask.
+    const subject = async () =>
+      (await deliver(EMAIL_CHANGE_TAKEN_TOPIC, { to: "nobody@example.com" }))
+        .sent[0]?.subject;
+    const instanceSpeaks = (language: string) =>
+      wb.admin.query(
+        `insert into system_settings (key, value, source)
+         values ('instance.language', to_jsonb($1::text), 'admin')
+         on conflict (key) do update set value = excluded.value`,
+        [language],
+      );
+    const words = (locale: "id" | "en") =>
+      serverTranslate(locale, "emailChangeTaken.subject", {
+        instance: "Northwind OKR",
+      });
+    expect(await subject()).toBe(words("en"));
+    await instanceSpeaks("id");
+    expect(await subject()).toBe(words("id"));
+    await instanceSpeaks("tlh");
+    expect(await subject()).toBe(words("en"));
+  });
+
+  it("writes each mail in its reader's language", async () => {
+    const wb = await workerDb();
+    const speaks = (email: string, language: string) =>
+      wb.admin.query(
+        `update workspace_members set language = $2
+          where user_id = (select id from users where email = $1)`,
+        [email, language],
+      );
+    await signUp(NEW);
+    await ask(NEW);
+    await speaks(EMAIL, "id");
+    const rows = await queued();
+    const subjectOf = async (topic: string) =>
+      (
+        await deliver(
+          topic,
+          rows.find((row) => row.topic === topic)?.payload as Record<
+            string,
+            unknown
+          >,
+        )
+      ).sent[0]?.subject;
+    const words = (
+      locale: "id" | "en",
+      key: "changeEmail" | "emailChangeNotice" | "emailChangeTaken",
+    ) =>
+      serverTranslate(locale, `${key}.subject`, { instance: "Northwind OKR" });
+
+    expect(await subjectOf(EMAIL_CHANGE_NOTICE_TOPIC)).toBe(
+      words("id", "emailChangeNotice"),
+    );
+    // Whoever holds the address reads this one, not the person who asked.
+    expect(await subjectOf(EMAIL_CHANGE_TAKEN_TOPIC)).toBe(
+      words("en", "emailChangeTaken"),
+    );
+    const { rows: users } = await wb.admin.query<{ id: string }>(
+      "select id from users where email = $1",
+      [EMAIL],
+    );
+    const link = await deliver(CHANGE_EMAIL_TOPIC, {
+      userId: users[0]?.id,
+      from: EMAIL,
+      to: "free@example.com",
+      url: `${BASE_URL}/api/auth/verify-email?token=t`,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(link.sent[0]?.subject).toBe(words("id", "changeEmail"));
   });
 });
 

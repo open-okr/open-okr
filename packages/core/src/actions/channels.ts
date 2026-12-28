@@ -1346,6 +1346,11 @@ export const sweepMessageLogRetention = defineWriteAction({
         now: new Date(),
       });
 
+      // Retention is off by default, so most runs delete nothing.
+      if (swept.deleted === 0) {
+        return { result: swept, unchanged: true };
+      }
+
       return {
         result: swept,
         activity: {

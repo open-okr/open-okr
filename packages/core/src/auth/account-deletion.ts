@@ -64,6 +64,7 @@ import {
   isLastFullAccessHolder,
   workspaceAdministratorIds,
 } from "../people/lifecycle.ts";
+import { languageForAccount } from "../workspaces/memberships.ts";
 import {
   linkedProviders,
   type SignInAgainProvider,
@@ -655,6 +656,10 @@ async function runOne(
 
   // Read before anything changes: the last workspace's erasure anonymises it.
   const to = await withInstanceAdmin(db, (tx) => addressOf(tx, request.userId));
+  // The last mail is sent when no membership is left to read a language from.
+  const language = await languageForAccount(pool, request.userId).catch(
+    () => undefined,
+  );
 
   // Before the first erasure, which is also a pass resumed after one that
   // erased nothing: the refusals are asked again whenever nothing is done.
@@ -671,7 +676,7 @@ async function runOne(
 
   try {
     for (const membership of await membershipsOf(pool, request.userId)) {
-      await eraseForDeletion(pool, membership, to);
+      await eraseForDeletion(pool, membership, to, language);
       await withInstanceAdmin(db, async (tx) => {
         // openokr:allow-mutation: the ledger, on the instance flag.
         await tx
@@ -686,7 +691,7 @@ async function runOne(
     if ((await membershipsOf(pool, request.userId)).length > 0) {
       throw new Error("A membership appeared while the account was erased.");
     }
-    await finish(pool, request, to);
+    await finish(pool, request, to, language);
     return "completed";
   } catch (error) {
     // The driver's own reason rather than Drizzle's wrapper, which leads with
@@ -755,6 +760,7 @@ async function eraseForDeletion(
   pool: Pool,
   membership: Membership,
   to: string | null,
+  language: string | undefined,
 ): Promise<void> {
   await runOperation(
     { pool },
@@ -788,7 +794,11 @@ async function eraseForDeletion(
         if (erasure.account?.anonymised && to !== null) {
           await enqueueOutbox(tx, {
             topic: ACCOUNT_DELETION_DONE_TOPIC,
-            payload: { userId: loaded.userId, to },
+            payload: {
+              userId: loaded.userId,
+              to,
+              ...(language ? { language } : {}),
+            },
             idempotencyKey: `${ACCOUNT_DELETION_DONE_TOPIC}:${randomUUID()}`,
           });
         }
@@ -913,6 +923,7 @@ async function finish(
   pool: Pool,
   request: { readonly id: string; readonly userId: string },
   to: string | null,
+  language: string | undefined,
 ): Promise<void> {
   await withInstanceAdmin(drizzle(pool), async (tx) => {
     const [row] = await tx
@@ -926,7 +937,11 @@ async function finish(
       if (to !== null) {
         await enqueueOutbox(tx, {
           topic: ACCOUNT_DELETION_DONE_TOPIC,
-          payload: { userId: request.userId, to },
+          payload: {
+            userId: request.userId,
+            to,
+            ...(language ? { language } : {}),
+          },
           idempotencyKey: `${ACCOUNT_DELETION_DONE_TOPIC}:${randomUUID()}`,
         });
       }

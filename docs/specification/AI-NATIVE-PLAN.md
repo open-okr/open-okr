@@ -198,8 +198,10 @@ Every inbound message is signature-verified, resolved to a linked member, rate-l
 ### 5.4 Routing and volume
 
 - Each member has a primary channel and quiet hours in their own timezone.
+- Only a human or guest member who is active and has a user account receives a nudge. A space role held by anybody else is skipped.
 - A nudge outside quiet hours goes to the primary channel. Inside them it queues to the next open window, unless it is urgent: an escalation that has widened past the owner, step 3 or later.
 - One nudge per subject per member per day, except when the escalation step increases.
+- A held nudge is recorded once in that window for each rule and reason, and adds no inbox item while an unread one for the same subject exists.
 - A workspace quiet mode silences everything except escalations.
 - Snoozing a nudge never silences the review inbox. The obligation stays visible in the product.
 
@@ -266,6 +268,8 @@ Blockers run their ladder against the next check-in, the clock METHOD.md §7.3 g
 
 Escalation is always visible to the person being escalated past. Nobody is reported behind their back.
 
+A dormant member (METHOD.md §11, "Dormant member hold") gets no mail or chat message, an urgent escalation included. Their inbox still fills, and the weekly digest is not held.
+
 ### 6.4 The full trigger catalogue
 
 Every proactive message the product sends. Each row is a rule key, and each writes a nudge record. Where METHOD.md §10 gives a situation a line, the message carries it under its headline, in the document's words from `packages/method` (P9-T21). The catalogue's keys, default recipients and default timings ship as data in `packages/method`; a message citing a key the package does not define fails the build.
@@ -293,7 +297,7 @@ Every proactive message the product sends. Each row is a rule key, and each writ
 | `session.left_open` | A weekly session still running past its §11 length (`sessions.weeklyMinutes`, upper bound), for one day; carries the Champion's proposal to close it (plan 0.7.0 A13) | Facilitator, or the space's coordinator where the session names none |
 | `streak.at_risk` | The week would break the streak | Coordinator |
 | `digest.weekly` | After the session closes | Space and leadership |
-| `digest.daily` | The member's local morning | Everyone opted in |
+| `digest.daily` | The member's local morning | Everyone opted in who is not dormant |
 | `kpi.watch` | A KPI enters the watch corridor | KPI owner |
 | `kpi.unhealthy` | A KPI enters the unhealthy corridor | KPI owner, and the active cycle's sponsor where one exists |
 | `kpi.recovery_proposed` | Unhealthy for two periods | KPI owner, with a drafted recovery OKR |

@@ -181,6 +181,18 @@ export const THRESHOLDS = {
     default: { reminder: 1 },
     schema: z.object({ reminder: wholeDays }),
   }),
+  "cadence.dormantAfter": param({
+    group: "cadence",
+    label: "Dormant member hold",
+    section: "11",
+    why: "Fourteen days without activity, or two check-in periods where that is longer, so nobody on time is held. Mail and chat stop for somebody who has stopped; the inbox still fills.",
+    default: { days: 14, periods: 2 },
+    // `days: 0` turns the hold off.
+    schema: z.object({
+      days: z.number().int().min(0).max(365),
+      periods: z.number().int().min(0).max(12),
+    }),
+  }),
   "cadence.nudgeDeduplicationHours": param({
     group: "cadence",
     label: "Nudge deduplication window",

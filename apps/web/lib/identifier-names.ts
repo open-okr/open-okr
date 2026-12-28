@@ -287,6 +287,8 @@ export const THRESHOLD_PART_NAME_KEYS: Readonly<Record<string, string>> = {
   green: "cycle.ruleVerdict.green",
   amber: "cycle.ruleVerdict.amber",
   red: "cycle.ruleVerdict.red",
+  days: "admin.rhythm.part.days",
+  periods: "admin.rhythm.part.periods",
   low: "admin.rhythm.part.low",
   high: "admin.rhythm.part.high",
 };

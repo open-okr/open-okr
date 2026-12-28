@@ -148,6 +148,8 @@ describe("the run table", () => {
   // `auth.purgeAgentSignInRequests` since plan 0.12.0 S2 (agent-sign-up.md
   // §3.2): a request has no workspace until it completes, and letting a caller
   // empty the table would be a way to end somebody's sign-in.
+  // `auth.purgeDeviceAuthorisations` since plan 0.12.0 W6 (agent-stdio.md §7):
+  // the same, for a terminal's login.
   // `cache.sweep` since plan 0.12.0: it deletes cache rows past their
   // lifetime, which belong to no workspace and which nothing can read.
   // `alignment.fillScores` since plan 0.7.0 D2 (alignment-engine.md §10): it
@@ -172,6 +174,7 @@ describe("the run table", () => {
     "support.sweepExpired",
     "auth.purgeSignInAttempts",
     "auth.purgeAgentSignInRequests",
+    "auth.purgeDeviceAuthorisations",
     "cache.sweep",
     "cloud.sweepTrials",
     "cycles.sweepEnded",
@@ -209,6 +212,7 @@ describe("the run table", () => {
       "support.sweepExpired",
       "auth.purgeSignInAttempts",
       "auth.purgeAgentSignInRequests",
+      "auth.purgeDeviceAuthorisations",
       "cache.sweep",
       "cloud.sweepTrials",
       "cycles.sweepEnded",
@@ -226,6 +230,7 @@ describe("the run table", () => {
       "alignment.fillScores",
       "audit.chain",
       "auth.purgeAgentSignInRequests",
+      "auth.purgeDeviceAuthorisations",
       "auth.purgeSignInAttempts",
       "cache.sweep",
       "cloud.measureUsage",
@@ -300,6 +305,14 @@ describe("the run table", () => {
     );
     expect(purge?.instance).toBe(true);
     expect(purge?.cron).toBe("15 * * * *");
+  });
+
+  test("purges spent device logins for the instance, hourly", () => {
+    const purge = SCHEDULED_RUNS.find(
+      (run) => run.action === "auth.purgeDeviceAuthorisations",
+    );
+    expect(purge?.instance).toBe(true);
+    expect(purge?.cron).toBe("5 * * * *");
   });
 
   // A caller with no account can write one with every `initialize`, and reads

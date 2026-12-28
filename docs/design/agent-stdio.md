@@ -129,3 +129,54 @@ Status: approved 21 December 2026 and built the same day. It changes what a devi
 | # | Question | Options | Recommended |
 |---|---|---|---|
 | W2-Q1 | The migration. The plan row did not expect one | a) Add the column as above. b) No column: mint both whenever the client name ends in a marker | **a)**. b) lets a client string decide what is minted |
+
+## 7. Spent device logins are removed (0.12.0 W6)
+
+**Design approved by Agung on 23 December 2026.** Akmal decided
+on 23 December 2026 to build an hourly purge. It adds a policy, so it is
+designed first.
+
+### 7.1 What is wrong today
+
+Nothing deletes a `device_authorisations` row. `POST /api/v1/cli/device` answers
+a caller with no account, so anybody can add rows that stay for good. Row-level
+security is forced, and the only policy needs a workspace or one of the row's
+codes, so a purge that holds neither deletes nothing.
+
+### 7.2 Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| W6-1 | A migration adds one policy, `device_authorisation_purge`, `for delete` only, under a key of its own, `app.device_authorisation_purge` | The pattern of migration 0178. The key gives no read and no write |
+| W6-2 | The policy admits only a row consumed, denied or expired more than one hour ago | A live request cannot be deleted, whatever the statement says |
+| W6-3 | A request approved but never collected goes one hour after it expires | It minted nothing. The token is minted on collection |
+| W6-4 | A bare `delete` with no `where` and no `returning`, in `packages/core/src/auth/`, beside `agent-sign-in-purge.ts` | Reading nothing keeps the read policy out of it |
+| W6-5 | An hourly job `auth.purgeDeviceAuthorisations` in `apps/web/lib/scheduler.ts`, beside `auth.purgeAgentSignInRequests`. It logs the count only when it is above zero | One pattern for both |
+| W6-6 | An index on `expires_at` | The purge scans by age |
+| W6-7 | No activity and no audit row | There is no workspace and no actor. The approval's own audit event stays |
+
+### 7.3 What a person sees afterwards
+
+| Where | After the purge |
+|---|---|
+| The token a login minted | Stays, with its name, in Your account > API tokens |
+| The audit event of the approval | Stays |
+| The person export | Unchanged. `people/export.ts` already leaves this table out as a credential |
+| The workspace archive | Unchanged. `portability/policy.ts` already excludes this table |
+| A terminal polling with an old code | An unknown code, where it said expired. The command line must treat both as "start again" |
+
+### 7.4 Acceptance criteria
+
+- Given a pending request and an approved one, both inside their ten minutes,
+  when the purge runs, then both remain.
+- Given rows consumed, denied and expired two hours ago, then one run removes
+  all three.
+- Given a row that expired 30 minutes ago, then it remains.
+- Given the same `delete` without the key, then nothing is removed.
+- Given the key, then a `select` still returns no row.
+- Given a purged login, then its token still works and its audit event is there.
+
+### 7.5 Migration
+
+Forward only, no data change. An older release ignores the policy and the index.
+TECHNICAL-PLAN §4 and DATABASE.md get the policy in the same change.

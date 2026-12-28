@@ -164,16 +164,27 @@ export interface AuditInput {
 }
 
 /**
- * What an operation must hand back. Activity and audit are recorded when the
- * write lands. Scoped conditional paths (such as demo preparation) may omit
- * them when the write is a no-op.
+ * What an operation must hand back.
+ *
+ * A write records an audit row, or says `unchanged: true` and records nothing
+ * at all. The marker is required so that an operation which simply forgot its
+ * audit row does not compile, while a sweep that found nothing does not fill
+ * the trail every hour.
  */
-export interface OperationOutcome<TResult> {
-  readonly result: TResult;
-  readonly activity?: ActivityInput;
-  readonly audit?: AuditInput;
-  readonly outbox?: readonly OutboxMessage[];
-}
+export type OperationOutcome<TResult> = { readonly result: TResult } & (
+  | {
+      readonly unchanged?: never;
+      readonly activity?: ActivityInput;
+      readonly audit: AuditInput;
+      readonly outbox?: readonly OutboxMessage[];
+    }
+  | {
+      readonly unchanged: true;
+      readonly activity?: never;
+      readonly audit?: never;
+      readonly outbox?: never;
+    }
+);
 
 export interface OperationContext<TLoaded> {
   readonly tx: OperationTx;

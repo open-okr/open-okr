@@ -370,6 +370,11 @@ async function CheckInForGoal({
           kind={goal.kind}
           thresholds={thresholds}
           display={display}
+          // Newest first, with drafts among them, which have said nothing yet.
+          lastConfidence={
+            timeline.checkIns.find((one) => one.state === "published")
+              ?.confidence ?? null
+          }
           keyResults={goal.keyResults}
           nextGoalId={updating ? null : nextGoalId}
           update={updating}

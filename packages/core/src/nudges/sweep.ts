@@ -68,6 +68,7 @@ import { workspaceAdministratorIds } from "../people/lifecycle.ts";
 import { practiceFromRow } from "../practice/settings.ts";
 import { resolveDraftLanguageInTx } from "../settings/member-language.ts";
 import { resolveCoordinator } from "../spaces/roles.ts";
+import { canReceiveNudge } from "./recipients.ts";
 import {
   type DueNudge,
   goalRolesFor,
@@ -587,7 +588,6 @@ export async function dueDailyDigestNudges(
   const rows = await tx
     .select({
       id: workspaceMembers.id,
-      kind: workspaceMembers.kind,
       timezone: workspaceMembers.timezone,
       dailySummary: notificationSettings.dailySummary,
       dailySummaryTime: notificationSettings.dailySummaryTime,
@@ -605,18 +605,13 @@ export async function dueDailyDigestNudges(
         workspaceMembers,
         and(
           eq(workspaceMembers.workspaceId, input.workspaceId),
-          eq(workspaceMembers.status, "active"),
+          canReceiveNudge(),
         ),
       ),
     );
 
   const due: DueNudge[] = [];
   for (const member of rows) {
-    // An agent is a member row and reads no summaries. Sending the Champion its
-    // own morning digest is a loop, not a feature.
-    if (member.kind === "agent") {
-      continue;
-    }
     // No row means the table's default, which is on. Only an explicit false
     // turns it off.
     if (member.dailySummary === false) {
