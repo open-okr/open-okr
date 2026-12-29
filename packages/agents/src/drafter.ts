@@ -1877,7 +1877,9 @@ export function createProviderDrafter(
           model: options.model,
           schema: OBJECTIVE_SHAPE,
           jsonSchema: OBJECTIVE_JSON_SCHEMA,
-          maxTokens: 900,
+          // A model that thinks first spends this on its thinking too. At 900
+          // about one draft in ten was cut off and lost.
+          maxTokens: 2_500,
           onUsage: charge,
           messages: [
             {

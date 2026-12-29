@@ -1,5 +1,13 @@
 # @openokr/method
 
+## 0.12.0
+
+### Patch Changes
+
+- [#276](https://github.com/open-okr/open-okr/pull/276) [`da36120`](https://github.com/open-okr/open-okr/commit/da36120c586a4379c5f63c3600649ac1db0b749a) Thanks [@agungksidik](https://github.com/agungksidik)! - An objective's first check-in now waits for its cycle to be running: the cycle has started and the set is published, or the team publication window has closed. An objective written weeks before its cycle is no longer overdue when the cycle begins. Publishing a set inside the window counts again for its objectives that have no check-in. After the first check-in nothing changes.
+
+- [#276](https://github.com/open-okr/open-okr/pull/276) [`ab14fc1`](https://github.com/open-okr/open-okr/commit/ab14fc161fde6685587b95ffacb3d76320b629f6) Thanks [@agungksidik](https://github.com/agungksidik)! - Mail and chat are held for a member who has stopped. After 14 days without activity, or two of their check-in periods where that is longer, reminders reach the inbox only and the daily summary is not sent. The weekly digest still goes. Anything the member does ends it. Set it under the rhythm settings; 0 days turns it off.
+
 ## 0.11.0
 
 No changes in this release.

@@ -564,17 +564,25 @@ export async function dueCheckInNudges(
     // until somebody publishes, so this runs every hour for the same due
     // date. A draft already made for it, in any state, means no model call:
     // a pending one is reused and a dismissed one is the person's answer.
-    const existingDraft =
-      input.drafter && past > 0 && !holiday
-        ? await existingDraftFor(
-            tx,
-            input.workspaceId,
-            goal.id,
-            new Date(goal.nextCheckInAt),
-          )
-        : null;
+    //
+    // Nor for a champion who cannot receive it. The draft rides on their nudge
+    // alone and leaves no row without one, so it was asked for again every hour.
+    const wantsDraft =
+      input.drafter !== undefined &&
+      past > 0 &&
+      !holiday &&
+      goal.championId !== null &&
+      receivers.has(goal.championId);
+    const existingDraft = wantsDraft
+      ? await existingDraftFor(
+          tx,
+          input.workspaceId,
+          goal.id,
+          new Date(goal.nextCheckInAt),
+        )
+      : null;
     const drafted =
-      input.drafter && past > 0 && !holiday && !existingDraft
+      wantsDraft && !existingDraft
         ? await draftFor(tx, input, goal, past)
         : null;
 
@@ -846,13 +854,11 @@ export async function recordNudgesInTx(
   readonly {
     readonly id: string;
     readonly sent: boolean;
-    readonly proposalId: string | null;
   }[]
 > {
   const written: {
     id: string;
     sent: boolean;
-    proposalId: string | null;
   }[] = [];
   const heldFor = new Map<string, string[]>();
   for (const { nudge, suppressedReason, deliverAt } of input.due) {
@@ -926,7 +932,6 @@ export async function recordNudgesInTx(
       written.push({
         id: row.id,
         sent: suppressedReason === null,
-        proposalId,
       });
       if (suppressedReason === "ceiling") {
         const held = heldFor.get(nudge.recipientMemberId) ?? [];

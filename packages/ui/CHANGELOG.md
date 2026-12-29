@@ -1,5 +1,28 @@
 # @openokr/ui
 
+## 0.12.0
+
+### Minor Changes
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`1664f1f`](https://github.com/open-okr/open-okr/commit/1664f1fdb2ae9bb27c7af39caf2e60fe11c33863) Thanks [@agungksidik](https://github.com/agungksidik)! - The agent setup instructions at `/agent-setup/prompt.md` lead with the email sign-in address, `/api/mcp?signin=email`, while agent sign-in is on. The sign-up page links to them under "Sign up from your AI agent". The documentation covers signing up from an agent and the `auth.agentSignIn` setting.
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`b5348ee`](https://github.com/open-okr/open-okr/commit/b5348ee9592edfbe8d853425c80fcc26a2b4da8f) Thanks [@agungksidik](https://github.com/agungksidik)! - `okr login --url <instance> --mcp` now gets an agent token for `okr mcp` from the same browser approval as the script token, so nobody copies one by hand. The approval page names each kind of token being asked for, and the audit row names them too. A plain `okr login`, and every older `okr`, still receives a script token alone (migration 0179).
+
+### Patch Changes
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`dd66314`](https://github.com/open-okr/open-okr/commit/dd663140907f9cb46f2b0e23ca5db6b9c5586a8b) Thanks [@agungksidik](https://github.com/agungksidik)! - The retired `cycle_calibrations` table is dropped (migration 0177). `workflow.read` no longer returns the `calibration` key, which has been `null` since 0.11.0. The person export no longer lists calibration notes, and phase 6 of the cycle screen no longer has a branch for a recorded calibration.
+
+- [#276](https://github.com/open-okr/open-okr/pull/276) [`ad02508`](https://github.com/open-okr/open-okr/commit/ad025080ee09d7a71aac79610137f59a4dc86d60) Thanks [@agungksidik](https://github.com/agungksidik)! - A reminder in the inbox says which kind it is. Sessions have their own label and filter, and blocker, KPI and cycle reminders are filed as reminders. They no longer sit under check-ins, whose label now reads "Check-in" rather than "Reminder". A data change files the reminders already in the inbox the same way.
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`d4fa4cb`](https://github.com/open-okr/open-okr/commit/d4fa4cb3b2796ce07a87bdf42f43f9bb7fb3d483) Thanks [@agungksidik](https://github.com/agungksidik)! - A public approval page at `/agent-approval` (S-52): a person opens it from the mail their AI agent caused, sees which agent asked, when, for which address and what it will be able to do, and approves by typing the two-digit number the agent shows. "This was not me" refuses. A second factor or single sign-on is explained with no Approve button. The page signs nobody in, sends no referrer and is not cached or indexed.
+
+- [#276](https://github.com/open-okr/open-okr/pull/276) [`593bbc1`](https://github.com/open-okr/open-okr/commit/593bbc14efaa8aae10249a13d81eccdae29189bf) Thanks [@agungksidik](https://github.com/agungksidik)! - The 0.12.0 screens are translated into German, Spanish, French, Italian and Portuguese: approving an AI agent, signing in from one, removing the sample company and the paused mail line.
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`a6d3610`](https://github.com/open-okr/open-okr/commit/a6d36102f7b61025504b62319f21ad1b4437ec4b) Thanks [@agungksidik](https://github.com/agungksidik)! - The check-in composer marks the narrative as required and says so under the field before Publish submits. A goal with no key results links to adding one.
+- Updated dependencies [[`da36120`](https://github.com/open-okr/open-okr/commit/da36120c586a4379c5f63c3600649ac1db0b749a), [`ab14fc1`](https://github.com/open-okr/open-okr/commit/ab14fc161fde6685587b95ffacb3d76320b629f6)]:
+  - @openokr/method@0.12.0
+  - @openokr/formats@0.12.0
+
 ## 0.11.0
 
 ### Patch Changes

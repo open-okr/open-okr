@@ -1,5 +1,19 @@
 # @openokr/adapters
 
+## 0.12.0
+
+### Minor Changes
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`5a5eff9`](https://github.com/open-okr/open-okr/commit/5a5eff9de4786dedfc6b05a70241fc2fd4e10cdc) Thanks [@agungksidik](https://github.com/agungksidik)! - An agent connected to a new workspace is told what to do first. A new read tool, `workspace.setupChecklist`, lists what is left to set up (name and time zone, rhythm, cycle, first objective, first key result, first check-in, a second person, and the plan on a cloud) with the tool that does each step. It stores nothing. The agent server can also send an `instructions` string at `initialize`, built from the tools the connection is offered.
+
+### Patch Changes
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`30cf927`](https://github.com/open-okr/open-okr/commit/30cf927fa201b145adc94526ad9603a25781104e) Thanks [@agungksidik](https://github.com/agungksidik)! - Expired cache rows are deleted every hour. They were skipped on every read and never removed, so the rate limit counters of every address that ever called stayed in the database.
+
+- [#273](https://github.com/open-okr/open-okr/pull/273) [`aabc830`](https://github.com/open-okr/open-okr/commit/aabc8304ebedea7b93a6a629898163ee9daf316a) Thanks [@dependabot](https://github.com/apps/dependabot)! - Runtime libraries move to their latest minor and patch releases: the Anthropic, Google, OpenAI and AWS clients, Stripe, Better Auth, TipTap, nodemailer, OpenTelemetry, the agent protocol SDK, pg-boss, mysql2, TanStack Query and the spreadsheet readers. `hono`, which the agent protocol SDK brings, moves past GHSA-fchq-xxfc-3c5m.
+- Updated dependencies []:
+  - @openokr/config@0.12.0
+
 ## 0.11.0
 
 ### Patch Changes

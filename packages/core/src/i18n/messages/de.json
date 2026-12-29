@@ -481,6 +481,7 @@
   "agentSignIn.scope.write": "Dinge anlegen und ändern, die du ändern kannst",
   "agentSignIn.stepUpFor": "Nur diese Verbindung erhält sie, für {minutes} Minuten. Ihr Token ändert sich nicht.",
   "agentSignIn.subject": "Genehmige deinen KI-Agenten auf {instance}",
+  "agentSignIn.subjectNoLink": "Zu einer Anmeldeanfrage auf {instance}",
   "agentSignIn.workspaceFullBody": "Du hast einem KI-Agenten erlaubt, für {address} {workspace} beizutreten, aber alle Plätze in {workspace} sind belegt. Es wurde nichts angelegt. Bitte die Person, die dich eingeladen hat, einen Platz freizugeben, und beginne dann neu.",
   "agentSignIn.workspaceFullHeading": "Du konntest {workspace} nicht beitreten",
   "agentSignIn.workspaceFullInviterBody": "{address} wollte deine Einladung zu {workspace} über einen KI-Agenten annehmen, aber alle Plätze sind belegt. Gib einen Platz frei oder füge Plätze hinzu und bitte die Person dann, es erneut zu versuchen.",
