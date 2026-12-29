@@ -481,6 +481,7 @@
   "agentSignIn.scope.write": "创建和更改你可以更改的内容",
   "agentSignIn.stepUpFor": "只有此连接获得这些权限，持续 {minutes} 分钟。其令牌不变。",
   "agentSignIn.subject": "在 {instance} 上批准你的 AI 代理",
+  "agentSignIn.subjectNoLink": "关于 {instance} 上的登录请求",
   "agentSignIn.workspaceFullBody": "你已批准 AI 代理以 {address} 加入 {workspace}，但 {workspace} 的席位已全部占用。没有创建任何内容。请让邀请你的人腾出一个席位，然后重新开始。",
   "agentSignIn.workspaceFullHeading": "你未能加入 {workspace}",
   "agentSignIn.workspaceFullInviterBody": "{address} 尝试通过 AI 代理接受你发出的 {workspace} 邀请，但席位已全部占用。请腾出一个席位或增加席位，然后让对方再试一次。",

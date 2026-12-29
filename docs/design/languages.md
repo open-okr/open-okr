@@ -179,7 +179,7 @@ Hard-coded locales are listed in section 12.
 | L-D14 | Server text lives in `packages/core/src/i18n/messages/<locale>.json`; the message engine moves to `packages/formats` | `packages/core` may not import `packages/ui` (review 12) | Decided here |
 | L-D15 | Nudges and notifications keep storing keys and arguments; text is rendered at delivery or read time in the recipient's locale | The rows already store no text (1.3). No schema change | Decided here |
 | L-D16 | Export headers are human-facing in the requester's locale; values stay machine values | Review 13 | Needs Akmal (A-11), because plan L14 also names dates and numbers |
-| L-D17 | Account mail uses the request's locale when a request exists, the instance language otherwise | Review 12 | Needs Akmal (A-8) |
+| L-D17 | Account mail uses the request's locale when the person is not signed in (sign-up, password reset). Otherwise the person's own language, then their first workspace's, then the instance's, then English | Review 12 | Built in 0.12.0. The person's own language was added on 28 December 2026, Agung. Akmal to confirm (A-8) |
 | L-D18 | The method change is a proposal keyed on the text's script, not the member's locale | Review 5 | Needs Akmal (A-4 to A-7, A-13) |
 | L-D19 | Every AI capability that writes text a person reads receives the locale; language names come from the registry | L-Q9 | Approved, detail decided here |
 | L-D20 | Signed-out cookie `openokr_locale` as in 8.3 | L-Q3, review 18 | Decided here, A-9 on the notice |
@@ -632,7 +632,7 @@ Each has a recommendation and a one-word answer.
 | A-5 | OBJ-2 length for Han text | Skip the length condition | "skip" or "limit" |
 | A-6 | Count Arabic-Indic digits as digits in the method | Yes | "yes" or "no" |
 | A-7 | Translate rule names, prompts and coach lines | Yes, generated from `packages/method` | "yes" or "no" |
-| A-8 | Account mail language | The request's locale when there is a request, the instance language otherwise | "request", "instance" or "column" (a new account-level setting, a schema change) |
+| A-8 | Account mail language | The request's locale when there is a request, the person's own language next (added in 0.12.0), the instance language otherwise | "request", "instance" or "column" (a new account-level setting, a schema change) |
 | A-9 | Cookie notice for `openokr_locale` | List the cookies in the admin docs, no banner | "docs" or "banner" |
 | A-10 | Chinese text on non-Chinese pages | System CJK font; the SC stylesheet only on `zh-Hans` pages | "system" or "everywhere" |
 | A-11 | Export values | Headers translated, values machine values | "headers" or "all" |

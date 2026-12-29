@@ -1,5 +1,33 @@
 # @openokr/db
 
+## 0.12.0
+
+### Minor Changes
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`dd66314`](https://github.com/open-okr/open-okr/commit/dd663140907f9cb46f2b0e23ca5db6b9c5586a8b) Thanks [@agungksidik](https://github.com/agungksidik)! - The retired `cycle_calibrations` table is dropped (migration 0177). `workflow.read` no longer returns the `calibration` key, which has been `null` since 0.11.0. The person export no longer lists calibration notes, and phase 6 of the cycle screen no longer has a branch for a recorded calibration.
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`feb6e41`](https://github.com/open-okr/open-okr/commit/feb6e4148f5865e7a112c86af2ac8cc284ff960d) Thanks [@agungksidik](https://github.com/agungksidik)! - The sample company can be removed. A workspace that loaded it from the setup wizard sees a Sample company card on Admin, General, with a preview of what goes, what people wrote on sample rows that goes with it, and what is kept. Removing it soft-deletes the sample people, spaces, goals, KPIs and sessions in one step and writes one audit row. Real goals are kept, and so is a sample space that holds a real goal, KPI, task, initiative or session; a pointer they held to a sample row is cleared or passed to the person removing it. Migration 0180 adds the sample ledger, and a data change records the sample in workspaces that loaded it before this release, from their audit trail.
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`05f97a7`](https://github.com/open-okr/open-okr/commit/05f97a70144a5a5d192882d29b959d311d317971) Thanks [@agungksidik](https://github.com/agungksidik)! - Migration 0178 adds the record an AI agent's sign-in request lives in, `agent_sign_in_requests`, with its row-level security policy. An MCP session may now be bound to an agent token instead of an OAuth grant, and a token may expire after a number of days unused. Every existing session and token keeps its meaning.
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`ae3ec27`](https://github.com/open-okr/open-okr/commit/ae3ec279091a78a5a93e75f9861ecb198c62becb) Thanks [@agungksidik](https://github.com/agungksidik)! - An invited person can join from their own AI agent with only their email address. When an agent starts a sign-in for an address with an open personal invitation, the mail asks to join the inviting workspace, and on approval the invitation is accepted as it is on the web. A full workspace refuses the join and tells both the invited person and the inviter by mail. An agent may also pass the invitation's own token to `account.startSignIn`, which joins without a mail when the address has no account yet; an address that has one approves from its mail. An approval holds for the invitation it named and ends when that invitation is revoked. The invitation mail now says how to join from an agent. Migration 0181 adds the address lookup and a new refusal value.
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`b5348ee`](https://github.com/open-okr/open-okr/commit/b5348ee9592edfbe8d853425c80fcc26a2b4da8f) Thanks [@agungksidik](https://github.com/agungksidik)! - `okr login --url <instance> --mcp` now gets an agent token for `okr mcp` from the same browser approval as the script token, so nobody copies one by hand. The approval page names each kind of token being asked for, and the audit row names them too. A plain `okr login`, and every older `okr`, still receives a script token alone (migration 0179).
+
+### Patch Changes
+
+- [#269](https://github.com/open-okr/open-okr/pull/269) [`6a53cb1`](https://github.com/open-okr/open-okr/commit/6a53cb17ae309aabc592035a79d633b44a8be7d0) Thanks [@agungksidik](https://github.com/agungksidik)! - The retired `kpi_shares` table is dropped (migration 0176). KPI shares have lived in access bindings tagged `share` since 0.10.0, and nothing has read the table since 0.11.0.
+
+- [#276](https://github.com/open-okr/open-okr/pull/276) [`ad02508`](https://github.com/open-okr/open-okr/commit/ad025080ee09d7a71aac79610137f59a4dc86d60) Thanks [@agungksidik](https://github.com/agungksidik)! - A reminder in the inbox says which kind it is. Sessions have their own label and filter, and blocker, KPI and cycle reminders are filed as reminders. They no longer sit under check-ins, whose label now reads "Check-in" rather than "Reminder". A data change files the reminders already in the inbox the same way.
+
+- [#276](https://github.com/open-okr/open-okr/pull/276) [`330ec1d`](https://github.com/open-okr/open-okr/commit/330ec1d17fbd4b5904fdf5fd2e04ed5e01e056e9) Thanks [@agungksidik](https://github.com/agungksidik)! - An upgrade marks older duplicate reminders in the inbox as read, keeping the newest one unread for each person, subject and kind of rule. Nothing is deleted. Mentions, comments and snoozed items are left as they are.
+
+- [#276](https://github.com/open-okr/open-okr/pull/276) [`ab14fc1`](https://github.com/open-okr/open-okr/commit/ab14fc161fde6685587b95ffacb3d76320b629f6) Thanks [@agungksidik](https://github.com/agungksidik)! - Mail and chat are held for a member who has stopped. After 14 days without activity, or two of their check-in periods where that is longer, reminders reach the inbox only and the daily summary is not sent. The weekly digest still goes. Anything the member does ends it. Set it under the rhythm settings; 0 days turns it off.
+
+- [#276](https://github.com/open-okr/open-okr/pull/276) [`5b3dd89`](https://github.com/open-okr/open-okr/commit/5b3dd8996206ec8eab3c8ce969a2fea401b49cbc) Thanks [@agungksidik](https://github.com/agungksidik)! - Device logins that were used, refused or expired more than an hour ago are now removed by an hourly job. Tokens already issued and the audit trail stay. A terminal polling an old code is told to start another login.
+- Updated dependencies []:
+  - @openokr/config@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes

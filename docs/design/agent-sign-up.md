@@ -194,7 +194,7 @@ Through the outbox, built with the kit in [email-templates](email-templates.md),
 
 | Part | Text (English) |
 |---|---|
-| Subject | "Approve your AI agent on {instance}" |
+| Subject | "Approve your AI agent on {instance}". A mail with nothing to approve (registration closed, the address cannot be connected, no seat, the workspace limit) has "About a sign-in request on {instance}", and its preview line is its heading |
 | First line | "{client} asked to {create an account and a workspace / join {workspace} / connect to your account} for {address}, at {time}." `{client}` is shown as "an agent that calls itself {client}" |
 | What it can do | The scope sentences from `SCOPE_DESCRIPTIONS`. `destructive` in its own line |
 | Button | "Review and approve", to `/agent-approval?k=<secret>` |

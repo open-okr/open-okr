@@ -229,15 +229,27 @@ export function agentSignInMail(input: AgentSignInMailInput): BuiltMail {
     });
   }
 
+  const outcome = blocks.find((block) => block.kind === "heading")?.text ?? "";
   const { html, text } = renderEmail(
     {
       lang: input.locale,
       brand: { name: instance },
-      preheader: t("agentSignIn.preheader"),
+      // Only an approval mail has something waiting. The others say their
+      // outcome, so an inbox never asks for an approval that does not exist.
+      preheader: input.url ? t("agentSignIn.preheader") : outcome,
       footer: [t("agentSignIn.footer", { instance, host })],
       labels: { linkFallback: t("linkFallback") },
     },
     blocks,
   );
-  return { subject: t("agentSignIn.subject", { instance }), html, text };
+  return {
+    subject: t(
+      input.url ? "agentSignIn.subject" : "agentSignIn.subjectNoLink",
+      {
+        instance,
+      },
+    ),
+    html,
+    text,
+  };
 }

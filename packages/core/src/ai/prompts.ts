@@ -19,9 +19,11 @@
  * `packages/agents/src/drafter.ts` and naming it in both languages; its
  * evaluation set already exists, so the gate covers it from its first version.
  *
- * Imports nothing, so the web page and the drafter can both read it without
- * pulling an action module and its import graph in behind it.
+ * Imports the pure method package and nothing else, so the web page and the
+ * drafter can both read it without pulling an action module and its import
+ * graph in behind it.
  */
+import { resolveThresholds } from "@openokr/method";
 
 /** The editable prompts, by the capability that sends each one. */
 export const PROMPT_KEYS = {
@@ -31,17 +33,39 @@ export const PROMPT_KEYS = {
 
 export type PromptKey = (typeof PROMPT_KEYS)[keyof typeof PROMPT_KEYS];
 
+// The limits the canon judges a draft by (METHOD.md §4.1, §4.2, §11), so the
+// prompt never asks for something the checks then refuse. The built-in text is
+// one for every workspace, so it carries the defaults.
+const LIMITS = resolveThresholds();
+const OBJECTIVE_WORDS = LIMITS["quality.objectiveLengthLimit"];
+const KEY_RESULTS = LIMITS["quality.keyResultsPerObjective"];
+
 export const DEFAULT_PROMPTS: Readonly<Record<PromptKey, string>> = {
   // §2.1's objective draft. Whether the numbers are any good is not the
   // model's claim: core runs §4 over whatever comes back and reports what
   // genuinely passes.
   "draft.objective":
     "You turn an ambition somebody typed into one objective and the measures " +
-    "under it. The objective says what changes, not what gets done. Each " +
-    "measure carries a baseline and a target as real numbers, and its sentence " +
-    "carries them too. Never repeat an objective that already exists. Never " +
-    "invent a number you were not given: if you have to choose one, choose a " +
-    "round figure the writer will obviously want to correct.",
+    "under it.\n" +
+    "The objective says what will be different for somebody when it is done, " +
+    `in one short sentence of at most ${OBJECTIVE_WORDS} words, without any ` +
+    "digit, not even in the name of a team or a year group. It describes the " +
+    'end state, for example "New customers finish onboarding by themselves", ' +
+    "so it does not open with a verb for work or for moving a metric (build, " +
+    "launch, deliver, complete, improve, increase, reduce). Never repeat an " +
+    "objective that already exists.\n" +
+    `Write ${KEY_RESULTS.low} to ${KEY_RESULTS.high} measures, never ` +
+    `${KEY_RESULTS.low - 1} and never ${KEY_RESULTS.high + 1}. Given one ` +
+    "measure, keep it and add another that proves the change from a " +
+    `different angle. Given more than ${KEY_RESULTS.high}, keep the few that ` +
+    "prove the objective best. A measure tracks the effect on people or the " +
+    "business. When the ambition lists activities or things to ship, measure " +
+    "the effect they are for (revenue, adoption, satisfaction, retention, " +
+    "quality, time saved), not their number.\n" +
+    "Each measure carries a baseline and a target as real numbers, and its " +
+    'sentence carries them too, as "from X to Y". Keep every number you were ' +
+    "given. Never invent a number you were not given: if you have to choose " +
+    "one, choose a round figure the writer will obviously want to correct.",
   // The assist is told the rule and asked for one sentence. It is **not**
   // asked to claim it fixed anything: the caller re-runs §4 over whatever
   // comes back and reports what actually passes, so a persuasive rewrite that
