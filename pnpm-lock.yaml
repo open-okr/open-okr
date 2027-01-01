@@ -97,8 +97,8 @@ catalogs:
       specifier: ^15.0.3
       version: 15.0.3
     nodemailer:
-      specifier: ^10.6.8
-      version: 10.6.8
+      specifier: ^11.4.1
+      version: 11.4.1
     openai:
       specifier: ^7.80.0
       version: 7.80.0
@@ -323,7 +323,7 @@ importers:
         version: 2.12.0(@opentelemetry/api@1.10.0)
       nodemailer:
         specifier: 'catalog:'
-        version: 10.6.8
+        version: 11.4.1
       openai:
         specifier: 'catalog:'
         version: 7.80.0(@aws-sdk/credential-provider-node@3.973.2)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)
@@ -3752,8 +3752,8 @@ packages:
   node-int64@0.4.0:
     resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
 
-  nodemailer@10.6.8:
-    resolution: {integrity: sha512-Z4WeCSM29G73P3h4ootS2M78AmFIqj5Th4mPT4oiJCZQr+UARQjS41qrqVGvdnt6roD341TXliqT0tuqD1Gg1A==}
+  nodemailer@11.4.1:
+    resolution: {integrity: sha512-Vfj6SpGMgdMBoWm9YD3Z90aNNc8Aln5fUYFeaBebKzcAsgTJ1oBqqW/QqtQOHVbBlyMkl+6W/1ms2B7tz7K+zg==}
     engines: {node: '>=20.0.0'}
 
   non-error@0.1.0:
@@ -7404,7 +7404,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  nodemailer@10.6.8: {}
+  nodemailer@11.4.1: {}
 
   non-error@0.1.0: {}
 
