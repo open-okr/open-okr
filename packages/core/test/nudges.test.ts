@@ -92,6 +92,13 @@ beforeEach(async () => {
     { mode: "quarterly" },
   );
   cycleId = current?.id as string;
+  // Published, so the first check-in is counted from today. An unpublished
+  // cycle counts from the close of its planning window (METHOD.md §7.1), which
+  // in a quarter's first weeks is further off than the dormant hold's fourteen
+  // days, and every member here would read as dormant on the due day.
+  await wb.admin.query("update cycles set published_at = now() where id = $1", [
+    cycleId,
+  ]);
 
   const members = await wb.admin.query<{ id: string; user_id: string | null }>(
     "select id, user_id from workspace_members where workspace_id = $1",
