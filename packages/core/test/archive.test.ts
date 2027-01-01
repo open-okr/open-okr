@@ -19,6 +19,18 @@ const thresholds = canonThresholds();
 
 let workspaceId: string;
 let cycleId: string;
+/** The last day of the current quarter, which the next one starts after. */
+let currentEndsOn: string;
+
+/**
+ * A day inside the quarter after the current one. It was a fixed date, which
+ * stopped meaning the next quarter on the day that quarter began.
+ */
+const nextQuarterDay = (): string => {
+  const day = new Date(`${currentEndsOn}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 45);
+  return day.toISOString().slice(0, 10);
+};
 let memberId: string;
 
 const context = () => ({
@@ -122,6 +134,7 @@ beforeEach(async () => {
     { mode: "quarterly" },
   );
   cycleId = current?.id as string;
+  currentEndsOn = current?.endsOn as string;
 });
 
 afterAll(async () => {
@@ -208,7 +221,7 @@ describe("the feed-forward", () => {
       "cycles.create",
       // A date inside the next quarter, not the period's own start: the cycle
       // service works out the bounds from the cadence.
-      { on: "2027-02-15", firstCycle: false },
+      { on: nextQuarterDay(), firstCycle: false },
     );
 
     const result = await inOperation((tx) =>
@@ -259,7 +272,7 @@ describe("the feed-forward", () => {
       "cycles.create",
       // A date inside the next quarter, not the period's own start: the cycle
       // service works out the bounds from the cadence.
-      { on: "2027-02-15", firstCycle: false },
+      { on: nextQuarterDay(), firstCycle: false },
     );
 
     await inOperation((tx) =>
