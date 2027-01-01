@@ -126,6 +126,13 @@ beforeEach(async () => {
     "cycles.current",
     { mode: "quarterly" },
   );
+  // Published, so the first check-in is counted from today. An unpublished
+  // cycle counts from the close of its planning window (METHOD.md §7.1), which
+  // in a quarter's first weeks is further off than the dormant hold's fourteen
+  // days, and every member here would read as dormant on the due day.
+  await wb.admin.query("update cycles set published_at = now() where id = $1", [
+    cycle?.id,
+  ]);
   const goal = (await callAction(
     { pool: wb.appPool, ...context() },
     "goals.create",
