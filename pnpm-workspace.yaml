@@ -47,9 +47,9 @@ catalog:
   pg-boss: ^12.43.0
   ws: ^8.23.4
   "@types/ws": ^8.18.2
-  better-auth: ^1.7.31
-  "@better-auth/passkey": ^1.7.31
-  "@better-auth/sso": ^1.7.31
+  better-auth: ^1.7.32
+  "@better-auth/passkey": ^1.7.32
+  "@better-auth/sso": ^1.7.32
   samlify: ^2.15.1
   # The SMTP client, approved in P1-T09. MIT-0, and it carries no runtime
   # dependencies of its own. Confined to packages/adapters like every vendor
@@ -71,8 +71,8 @@ catalog:
   # openrouter, ollama and openai-compatible: all three speak the same
   # OpenAI-shaped chat completions API, just a different base URL and key,
   # so one client covers four of the six real drivers.
-  "@anthropic-ai/sdk": ^1.23.0
-  openai: ^7.80.0
+  "@anthropic-ai/sdk": ^1.25.0
+  openai: ^7.82.1
   "@google/genai": ^3.12.0
   # The design system (P2-T10), approved by the human alongside P2-T11's
   # TipTap. CLAUDE.md's locked stack already names Tailwind, Base UI and
@@ -87,16 +87,16 @@ catalog:
   postcss: ^8.5.35
   "@base-ui-components/react": 1.0.0-rc.0
   motion: ^15.0.3
-  lucide-react: ^1.94.0
+  lucide-react: ^1.96.0
   clsx: ^2.1.1
   tailwind-merge: ^3.7.3
   class-variance-authority: ^0.7.1
   # The persisted client cache (P2-T10 item 9), part of the locked stack's
   # "TanStack Query, Table and Virtual" line — its own persistence add-ons,
   # not a new stack decision.
-  "@tanstack/react-query": ^5.108.9
-  "@tanstack/react-query-persist-client": ^5.108.9
-  "@tanstack/query-sync-storage-persister": ^5.108.9
+  "@tanstack/react-query": ^5.109.0
+  "@tanstack/react-query-persist-client": ^5.109.0
+  "@tanstack/query-sync-storage-persister": ^5.109.0
   # Test tooling for P2-T10's own required "keyboard and focus component
   # tests" and accessibility checks (UIUX-PLAN.md §9) — inferred from the
   # human's UI-dependency approval rather than asked separately, because
